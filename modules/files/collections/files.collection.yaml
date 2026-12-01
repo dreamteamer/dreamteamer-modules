@@ -1,6 +1,6 @@
 name: files
-description: One file or folder under a `file-drives` folder — its path, size, date, hash, whether its bytes are on disk, a text preview when it is text, and the records that point at it. The id is `<drive>/<relative path>` and the record sits at the same relative path under `data/files/`, so the index mirrors the tree. Sync writes the derived fields; `description`, `tags` and the notes body are yours and sync never writes them.
-use_when: asked what is in a folder, which files nothing references, what landed in an inbox, or what you noted about a document — list here; to point at a file from another record use either the string `${env:NAME}/<relative path>` or the reference `files/<drive>/<relative path>`, both of which this record's `referenced_by` counts. After files change on disk, `dt files sync`.
+description: One file or folder under a `file-drives` folder.
+use_when: asked what a folder holds, which files nothing references or what was noted on one, or pointing a record at one.
 storage:
   path: data/files
   format: md
@@ -14,13 +14,13 @@ fields:
     required: true
     display:
       editable: create
-    description: The drive this entry is under. The id begins with the drive's id.
+    description: The drive this entry is under. The id begins with the drive's id. Records here are written by `dt files sync`; run it after files change on disk.
   path:
     type: string
     required: true
     display:
       editable: create
-    description: The path relative to the drive's folder, verbatim — `rnd/projects/plan.pdf`.
+    description: The path relative to the drive's folder, verbatim — `rnd/projects/plan.pdf`. The record's id is `<drive>/<path>`, and the record sits at the same relative path under `data/files/`, so the index mirrors the tree.
   name:
     type: string
     required: true
@@ -90,7 +90,7 @@ fields:
     description: Every record that points at this entry — as a `files/<id>` reference or as the string `${env:NAME}/<relative path>`. Rebuilt by sync. Empty is the answer to "which files does nothing reference".
   description:
     type: string
-    description: One line, yours — what this file is, why it is kept.
+    description: One line, yours — what this file is, why it is kept. Sync writes the derived fields and never this one, `tags` or the notes.
   tags:
     type: string
     many: true

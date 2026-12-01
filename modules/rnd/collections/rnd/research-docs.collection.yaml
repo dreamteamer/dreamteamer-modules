@@ -1,8 +1,8 @@
 name: rnd/research-docs
 description: >-
-  A finding gathered from OUTSIDE sources — what was read, and what it settles.
+  A finding gathered from outside sources: what was read and what it settles.
 use_when: >-
-  before researching anything — search here first, it may be settled; after reading OUTSIDE sources, write what was read and what it settles here, and hand what it could not settle to `rnd/open-questions`
+  about to research something, or outside sources have just been read.
 storage:
   path: data/rnd/research-docs
   format: md
@@ -13,7 +13,7 @@ fields:
   name:
     type: string
     required: true
-    description: What was researched.
+    description: What was researched. Before researching, search here, because the question may already be settled.
   description:
     type: string
     description: One line on the question this went after.
@@ -30,7 +30,7 @@ fields:
   content:
     type: markdown
     body: true
-    description: The findings, with the sources they rest on.
+    description: The findings, with the sources they rest on. Hand what the sources could not settle to `rnd/open-questions`.
   tags:
     type: string
     many: true

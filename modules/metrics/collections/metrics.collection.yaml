@@ -3,9 +3,9 @@
 name: metrics
 singular: metric
 description: >-
-  One named measure a workspace watches — agent hours per project, open tasks per person, sessions per week, a utilisation percentage — with its unit, what it is scoped to, its target, and the dated readings that make its series. The definition and the numbers in one record, so "how is X trending" is one file.
+  One named measure a workspace watches, with its dated readings.
 use_when: >-
-  a number is to be tracked over time rather than stated once — define it here with `unit` and `scope`, append a reading whenever it is measured, and copy the latest into `current` and `as_of`; asked "what are we measuring" or "how is X doing against target", list here
+  a number is tracked over time, or you ask what is measured or how it stands against target.
 storage:
   path: data/metrics
   format: md
@@ -16,7 +16,8 @@ fields:
   name:
     type: string
     required: true
-    description: What is measured, as a noun phrase — "agent hours", "open tasks", "sessions per week".
+    description: >-
+      What is measured, as a noun phrase — "agent hours", "open tasks", "sessions per week". A record here is a number tracked over time, not one stated once.
   description:
     type: string
     description: How it is defined and measured, in one line — the thing two people could disagree about.
@@ -63,7 +64,8 @@ fields:
       note:
         type: string
         description: Why it moved, when known.
-    description: The series — one row per reading, oldest first.
+    description: >-
+      The series — one row per reading, oldest first. Append a reading whenever it is measured. The definition and the numbers sit in one record, so a trend is read from one file.
   status:
     type: string
     default: active

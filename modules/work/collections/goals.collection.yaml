@@ -1,6 +1,6 @@
 name: goals
-description: A concrete desired outcome anchoring a session before tasks, documents or CRs; not a timeless principle or product Design Goal.
-use_when: At session start or when selecting and verifying work against a specific outcome.
+description: A concrete desired outcome that anchors a session, not a timeless principle.
+use_when: a session starts, or work is selected or verified against a specific outcome.
 sensitive: true
 storage:
   path: data/goals
@@ -14,7 +14,7 @@ fields:
   name:
     type: string
     required: true
-    description: Concrete name identifying the outcome or reusable pattern.
+    description: Concrete name identifying the outcome or reusable pattern. Name the goal before writing tasks, documents or change requests. A record here is not a product Design Goal.
   description:
     type: string
     required: true

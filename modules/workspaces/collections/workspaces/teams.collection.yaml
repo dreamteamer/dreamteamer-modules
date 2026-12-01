@@ -1,11 +1,17 @@
 {
   "name": "workspaces/teams",
-  "description": "Proposed organization-local team membership and workspace access policy. Never applied to Bitbucket.",
+  "description": "A proposed organization-local team and its workspace access policy, never applied to Bitbucket.",
+  "use_when": "reviewing or preparing an organization's proposed teams.",
   "storage": { "path": "data/workspaces/teams", "format": "md", "suffix": "team" },
   "ids": { "from": "{{ name | slug }}", "pattern": "^[a-z0-9][a-z0-9-]*$" },
   "fields":
     {
-      "name": { "type": "string", "description": "Team label.", "required": true },
+      "name":
+        {
+          "type": "string",
+          "description": "Team label. A record here is a proposal and is never applied to Bitbucket.",
+          "required": true,
+        },
       "organization":
         { "type": "workspaces/organizations", "description": "The owning organization.", "required": true },
       "read_workspaces":

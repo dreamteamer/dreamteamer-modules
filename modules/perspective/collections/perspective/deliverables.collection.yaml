@@ -17,9 +17,9 @@
 # Spelling them alike would assert the two mean the same thing in the one place the difference is
 # visible for free. Same for `last_touched_by` against `owner`: touched, not authored, not accountable.
 name: perspective/deliverables
-description: An artefact a contributor produced — a document, deck, sheet or video — as the evidence store found it.
+description: An artefact a contributor produced, as the evidence store found it.
 use_when: >-
-  the drive (or another artefact store) reader runs; an activity or goal needs the THING that came out of it; asked what someone actually produced rather than what they were assigned — list here by last_touched_on. For a contributor whose work is documents rather than tickets this is the primary evidence, and its absence is a fact about the SOURCE, never about the person
+  an artefact reader runs, or someone asks what a contributor produced, not what was assigned.
 storage: {path: data/perspective/deliverables, format: md}
 ids:
   from: "{{ contributor }}/{{ last_touched_on | date }}--{{ name | slug }}"
@@ -30,7 +30,7 @@ fields:
   retrospective: {type: perspective/retrospective-sessions, required: true, description: The retrospective session that FIRST wrote this record.}
   last_seen_in: {type: perspective/retrospective-sessions, description: 'The most recent session that confirmed or updated it. Absent means exactly one session has ever touched it, which is how "new since last time" is answered without a diff.'}
   contributor: {type: string, required: true, pattern: '^[a-z0-9-]+$', description: 'WHOSE this is, as a slug — and the FIRST SEGMENT OF THE ID. That is what makes a second retrospective UPDATE this record instead of writing one beside it. A plain slug rather than a reference, because an id segment cannot be one; the person''s own observed-world record is perspective/users/<contributor>/<their-name-slug>.'}
-  name: {type: string, required: true, description: The artefact's own title}
+  name: {type: string, required: true, description: 'The artefact''s own title. An activity or goal cites this record for the thing that came out of it.'}
   kind:
     type: string
     required: true
@@ -46,12 +46,12 @@ fields:
   # deliverables to a week reads this rather than guessing from `last_touched_by`: that guess is
   # right only when the contributor read their own Drive, and wrong for every file when one person's
   # store is read through a colleague's login.
-  source: {type: perspective/sources, description: 'The source record of the read that found this artefact — the READING account, never the person who touched it (that is `last_touched_by`).'}
+  source: {type: perspective/sources, description: 'The source record of the read that found this artefact — the READING account, never the person who touched it (that is `last_touched_by`). For a contributor whose work is documents rather than tickets this is the primary evidence, and its absence is a fact about the source, never about the person.'}
   external_id: {type: string, description: The store's own id — a Drive file id. The handle every later call is addressed to.}
   location: {type: string, description: A link a human can open. Not a path — this artefact does not live in the workspace.}
   container: {type: string, description: The shared drive}
   created_on: {type: date}
-  last_touched_on: {type: date}
+  last_touched_on: {type: date, description: 'List deliverables by this date to see what someone actually produced rather than what they were assigned.'}
   # TOUCHED, NOT AUTHORED, and the field is named for what the evidence supports. Drive keeps ONE
   # lastModifyingUser: a document five people wrote reports the last of them. Calling this `author`
   # would turn a weak fact into a strong-sounding claim on every record in the collection.

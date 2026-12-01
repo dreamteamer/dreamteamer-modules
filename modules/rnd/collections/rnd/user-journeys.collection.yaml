@@ -1,6 +1,6 @@
 name: rnd/user-journeys
-description: A traceable end-to-end user journey across products, including entry, handoffs, failures and outcome.
-use_when: when tracing a user outcome across screens or products, record entry, handoffs, failures and acceptance here and link its stories
+description: An end-to-end user journey across products, from entry to outcome.
+use_when: tracing a user outcome across screens or products, with its handoffs and failures.
 storage:
   path: data/rnd/user-journeys
   format: md

@@ -2,9 +2,9 @@
 # can be tracked to fixed on its own while the review keeps its verdict.
 name: rnd/reviews
 description: >-
-  One review of something being built — a design doc, a prototype, a screen, a product, or a change in a repo — by a person or an agent, with its scope, method and verdict. Each problem it raises is a separate `rnd/review-findings` record.
+  One review of something being built, with its scope, method and verdict.
 use_when: >-
-  something is reviewed — a design, a prototype, a pull request, a release candidate — write the review here and one `rnd/review-findings` record per problem BEFORE fixing anything, so "what did the review find, and what is still open" is a list rather than a chat scroll; asked whether a thing was reviewed, list here by `subject`
+  something built is reviewed, before fixing anything, or asked whether it was reviewed.
 storage:
   path: data/rnd/reviews
   format: md
@@ -15,7 +15,7 @@ fields:
   name:
     type: string
     required: true
-    description: What was reviewed and for what, in one line — `Grantee portal PRD — compliance pass`.
+    description: What was reviewed and for what, in one line — `Grantee portal PRD — compliance pass`. Write the review and one `rnd/review-findings` record per problem before fixing anything, so what it found and what is still open is a list rather than a chat scroll.
   description:
     type: string
     description: One line of context for a list view.
@@ -26,7 +26,7 @@ fields:
     description: 'The lens. `design` judges a spec for gaps and contradictions; `acceptance` a change request''s acceptance lines — each failable, each naming what a person sees; `code` a change in a repo; `ux` a prototype or screen in use; `test` whether the proof is enough.'
   subject:
     type: [rnd/design-docs, rnd/prototypes, rnd/screens, rnd/products, rnd/user-stories, rnd/user-journeys, rnd/change-requests, rnd/features, rnd/issues, rnd/research-docs, rnd/design-systems, rnd/tests, rnd/implementation-plans]
-    description: The record that was reviewed. Empty when the subject is only a change in a repo — then `repo` and `change_ref` say what. The subject lists its reviews back (`reviews`) on a design doc, a plan, a test, an issue and a feature; a change request lists them through `change_request` instead.
+    description: The record that was reviewed. Empty when the subject is only a change in a repo — then `repo` and `change_ref` say what. The subject lists its reviews back (`reviews`) on a design doc, a plan, a test, an issue and a feature; a change request lists them through `change_request` instead. To see whether a thing was reviewed, list reviews by `subject`.
   change_request:
     type: rnd/change-requests
     description: 'The change request this review belongs to, whatever it judged — the request itself, its design doc, its plan, its code, its tests. Set on EVERY review in a request''s lifecycle, including one whose `subject` is the request, so the request''s `reviews` lists them all. Empty for a review outside any request.'

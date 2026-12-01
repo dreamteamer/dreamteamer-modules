@@ -1,9 +1,8 @@
 name: conversation-patterns
-description: A portable method for leading an interaction toward a
-  conversational purpose, independently or from an operational playbook; not a
-  particular meeting or customer case.
-use_when: When discovery, co-design, feedback or a demonstration requires human
-  interaction and validated outputs.
+description: A portable method for leading a conversation, not a particular
+  meeting.
+use_when: discovery, co-design, feedback or a demo needs human interaction and
+  validated outputs.
 sensitive: true
 storage:
   path: data/conversation-patterns
@@ -17,7 +16,9 @@ fields:
   name:
     type: string
     required: true
-    description: Concrete name identifying the outcome or reusable pattern.
+    description: Concrete name identifying the outcome or reusable pattern. A
+      record here can be used on its own or from an operational playbook, and is
+      not a customer case.
   description:
     type: string
     required: true

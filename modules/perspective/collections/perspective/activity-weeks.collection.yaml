@@ -1,9 +1,9 @@
 # perspective/activity-weeks — ONE PERIOD × ONE SOURCE, mechanical counts only. The timeline every later
 # report is drawn on. No judged field lives here, ever.
 name: perspective/activity-weeks
-description: One ISO week of one source — commits and lines for a repo, sessions and turns for a transcripts tree. Counted, never judged.
+description: One ISO week of one evidence source, as mechanical counts.
 use_when: >-
-  asked what a person's hands have been on and when — filter by source and period; written by read-git and read-claude-transcripts, one record per source per ISO week
+  a reader writes a week's counts, or someone asks what a contributor worked on and when.
 storage:
   path: data/perspective/activity-weeks
   format: md
@@ -26,11 +26,11 @@ fields:
   source:
     type: perspective/sources
     required: true
-    description: The source this window counts.
+    description: The source this window counts. The readers `read-git` and `read-claude-transcripts` write one record per source per ISO week.
   period:
     type: string
     required: true
-    description: 'ISO week, `2026-W36`. THE FORCING FIELD.'
+    description: 'ISO week, `2026-W36`. THE FORCING FIELD. Filter by `source` and `period` to see what a contributor worked on and when.'
   # ── the week as two dates, so a gantt can draw it ────────────────────────────────────────────
   # DERIVED from `period`, once, by the reader (`isoWeekRange`) — never typed, never disagreeing with
   # it. A timeline view needs a start and an end field; `2026-W36` is neither. Monday to Sunday, ISO.

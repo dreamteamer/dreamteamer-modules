@@ -1,8 +1,8 @@
 name: meetings
 description: >-
-  One calendar meeting — the anchor every prep, recording, summary and analysis hangs off.
+  One calendar meeting; preps, recordings, summaries and analyses hang off it.
 use_when: >-
-  anything with a date and attendees. Before planning work that spans more than one sitting, read the next seven days here; before writing a prep, summary or analysis, find the meeting it hangs off — or create it (by hand, with `/create-meeting`, or with the Google Calendar sync where the Google Workspace connector is installed)
+  something has a date and attendees, or work is planned beyond one sitting.
 storage:
   path: data/meetings
   format: md
@@ -19,13 +19,13 @@ fields:
   name:
     type: string
     required: true
-    description: The meeting's title, as it reads on the calendar.
+    description: The meeting's title, as it reads on the calendar. Before writing a prep, summary or analysis, find the meeting it hangs off, or create it by hand, with `/create-meeting`, or with the Google Calendar sync where the Google Workspace connector is installed.
   # One instant per endpoint, offset included, so meetings sort and range-filter directly.
   # `timezone` names the zone the offset came from, which survives DST.
   starts:
     type: datetime
     required: true
-    description: When the meeting begins, as one instant with its local offset. Everything sorts and range-filters on this.
+    description: When the meeting begins, as one instant with its local offset. Everything sorts and range-filters on this. Before planning work that spans more than one sitting, read the next seven days here.
   ends:
     type: datetime
     description: When the meeting ends, as one instant with its local offset.

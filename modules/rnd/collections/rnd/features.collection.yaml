@@ -11,9 +11,9 @@
 # It is also the home for a capability removed from a repo that someone still wants: a record here is
 # cheaper than an abstraction kept alive on the argument that it might be needed.
 name: rnd/features
-description: A wanted capability for one of this workspace's repos — the problem it solves, and who asked.
+description: A capability wanted in one of this workspace's repos, and the problem it solves.
 use_when: >-
-  a capability is wanted in one of this workspace's repos — before proposing or building it, search here (it may be filed, with who asked); file it here rather than building straight from a conversation
+  a capability is wanted in one of those repos, before proposing or building it.
 storage: {path: data/rnd/features, format: md}
 ids:
   from: "{{ created | date }}--{{ name | slug }}"
@@ -22,7 +22,7 @@ fields:
   name:
     type: string
     required: true
-    description: The capability in one line — what would exist that does not today.
+    description: The capability in one line — what would exist that does not today. Before adding one, search here, because it may already be filed with who asked. File it here rather than building straight from a conversation.
   description:
     type: string
     description: One line for a list view, when the name alone is not enough.

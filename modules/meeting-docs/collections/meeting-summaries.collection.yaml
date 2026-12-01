@@ -1,8 +1,8 @@
 name: meeting-summaries
 description: >-
-  A neutral written record of what a call actually held. Not a judgement of it — that is `meeting-analyses`.
+  A neutral record of what a call held; a judgement of it is `meeting-analyses`.
 use_when: >-
-  asked what was said or agreed on a call — read here, not the transcript; written by /summarize-meeting once a recording is transcribed, and it is what tasks and engagement updates are extracted from
+  asked what was said or agreed on a call, or a transcribed call needs its summary.
 storage: {path: data/meeting-summaries, format: md, suffix: summary}
 ids:
   # The generator is a FALLBACK, not the convention. A summary's id IS its meeting's id, so the
@@ -17,7 +17,7 @@ fields:
   name:
     type: string
     required: true
-    description: What this summary is of — normally the meeting's own title.
+    description: What this summary is of — normally the meeting's own title. `/summarize-meeting` writes the record once the call's recording is transcribed.
   description:
     type: string
     description: One line on what the call was about, for a list view.
@@ -53,7 +53,7 @@ fields:
   content:
     type: markdown
     body: true
-    description: The summary itself — what was said, decided and left open.
+    description: The summary itself — what was said, decided and left open. Read it, not the transcript, for what was said or agreed; tasks and engagement updates are extracted from it.
   author:
     type: string
     examples: ['agents/claude-code', 'scripts/read-git@2']

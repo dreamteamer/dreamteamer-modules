@@ -1,9 +1,9 @@
 # topics — WHAT THE WORK IS ABOUT. A recurring subject, found by clustering sessions, commits and
 # tickets. Distinct from concepts: a topic is a thing you work ON, a concept is a word you use.
 name: perspective/topics
-description: A recurring subject a contributor's work is about — the axis activities cluster on.
+description: A recurring subject that a contributor's activities cluster on.
 use_when: >-
-  the cluster stage names what a group of sessions and commits share; an activity, decision or finding needs its subject; a gantt or a report groups by topic. Search here before creating one — aliases exist so 'vat close' and 'the VAT return' are one topic
+  the cluster stage names a shared subject, or a record or report needs its topic.
 storage: {path: data/perspective/topics, format: md}
 ids:
   from: "{{ contributor }}/{{ name | slug }}"
@@ -14,7 +14,7 @@ fields:
   retrospective: {type: perspective/retrospective-sessions, required: true, description: The retrospective session that FIRST wrote this record.}
   last_seen_in: {type: perspective/retrospective-sessions, description: 'The most recent session that confirmed or updated it. Absent means exactly one session has ever touched it, which is how "new since last time" is answered without a diff.'}
   contributor: {type: string, required: true, pattern: '^[a-z0-9-]+$', description: 'WHOSE this is, as a slug — and the FIRST SEGMENT OF THE ID. That is what makes a second retrospective UPDATE this record instead of writing one beside it. A plain slug rather than a reference, because an id segment cannot be one; the person''s own observed-world record is perspective/users/<contributor>/<their-name-slug>.'}
-  name: {type: string, required: true}
+  name: {type: string, required: true, description: 'The subject. Before adding one, search here, aliases included: ''vat close'' and ''the VAT return'' are one topic. Gantts and reports group by topic.'}
   aliases: {type: string, many: true, description: Other spellings the evidence uses for the same subject.}
   evidence_count: {type: integer, description: Distinct sessions}
   first_seen: {type: date}

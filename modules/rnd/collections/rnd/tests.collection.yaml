@@ -2,9 +2,9 @@
 # `covers` is what the test PROVES, and the mirror on each covered record answers "is this covered".
 name: rnd/tests
 description: >-
-  A test case or test plan against a product — what it exercises (a screen, a story, a change request, an issue), the steps, what is expected, and the last result. `status` is the last verdict, never a hope.
+  A test case or test plan against a product, with its last result.
 use_when: >-
-  a capability has to be PROVED rather than claimed — write the case here before calling a story done or an issue fixed, point `covers` at what it proves, and record each run on `last_run` and `status`; asked "what is failing", "is this story covered" or "what does the acceptance plan hold", list here
+  a capability has to be proved rather than claimed, or asked what is failing or covered.
 storage:
   path: data/rnd/tests
   format: md
@@ -22,7 +22,7 @@ fields:
   name:
     type: string
     required: true
-    description: The test in one line — what it proves, not how.
+    description: The test in one line — what it proves, not how. Write the case before calling a story done or an issue fixed.
   description:
     type: string
     description: One line of context for a list view.

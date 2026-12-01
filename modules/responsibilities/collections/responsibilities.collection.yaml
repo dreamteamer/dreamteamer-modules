@@ -2,9 +2,9 @@
 name: responsibilities
 singular: responsibility
 description: >-
-  An area of ownership — release sign-off, the relationship with a client, the CI pipeline, onboarding. One record per area; a person lists the responsibilities they carry on `users.responsibilities`. Not a task (a commitment with an end), not a role (a position), and never project-bound.
+  An area someone owns, such as release sign-off; not a task or a role.
 use_when: >-
-  someone is said to "own" or "be responsible for" an area — find or create it here, then list it on the person's `responsibilities`; asked "who owns X", read here
+  someone is said to own or be responsible for an area, or you ask who owns one.
 storage:
   path: data/responsibilities
   format: md
@@ -16,7 +16,8 @@ fields:
   name:
     type: string
     required: true
-    description: The area, as a noun phrase — "release sign-off", "client onboarding".
+    description: >-
+      The area, as a noun phrase — "release sign-off", "client onboarding". Before adding one, search for the area, because there is one record per area. A record here is not a task (a commitment with an end), not a role (a position), and is never bound to a project.
   description:
     type: string
     description: What owning it means, in one line.

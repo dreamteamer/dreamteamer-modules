@@ -2,9 +2,9 @@
 # domain concept, and it does so in the engine's own language: the body of a `collection` proposal
 # IS the draft descriptor. Once materialised, `materialized_as` points at the real one.
 name: perspective/proposals
-description: One proposed collection, field, skill, command, routine or view — the findings that justify it, the person's decision, and where it landed.
+description: One proposed collection, field, skill, command, routine or view.
 use_when: >-
-  the propose stage writes what the brain should keep and do; the person accepts, edits or rejects each in chat; materialise reads the accepted ones. Asked "why does this collection exist", the answer is here
+  the propose stage writes one, or someone asks why a collection or skill exists.
 storage: {path: data/perspective/proposals, format: md}
 ids:
   from: "{{ retrospective | basename }}/{{ kind }}--{{ name | slug }}"
@@ -35,6 +35,7 @@ fields:
     required: true
     default: proposed
     enum: [proposed, accepted, edited, rejected, materialised]
+    description: The person's decision. They accept, edit or reject each proposal in chat, and materialise reads the accepted ones.
   target_module:
     type: string
     description: The workspace module it lands in — `default` for a one-person brain.

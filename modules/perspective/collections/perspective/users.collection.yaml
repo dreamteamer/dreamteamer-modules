@@ -17,9 +17,9 @@ name: perspective/users
 # draws as a thumbnail rather than spelling out; a collaborator with no matched
 # avatar renders the name alone, because an empty token renders to nothing.
 record_title: "{{ avatar }} {{ name }}"
-description: A person observed in a contributor's evidence — commits, tickets, sessions — with every handle they appear under. The observed half of `users`, keyed by the contributor whose evidence found them.
+description: A person observed in a contributor's evidence, under every handle they use.
 use_when: >-
-  a reader meets an author or assignee (find the record whose handles carry it, else create one); an activity, decision or workflow names who was involved; asked who a contributor works with — list here by evidence_count. Never merge two records without a person confirming the match, and never write one into `users` — set `real` instead and let a person promote it
+  a reader meets an author or assignee, or someone asks who a contributor works with.
 storage: {path: data/perspective/users, format: md}
 ids:
   from: "{{ contributor }}/{{ name | slug }}"
@@ -30,8 +30,8 @@ fields:
   retrospective: {type: perspective/retrospective-sessions, required: true, description: The retrospective session that FIRST wrote this record.}
   last_seen_in: {type: perspective/retrospective-sessions, description: 'The most recent session that confirmed or updated it. Absent means exactly one session has ever touched it, which is how "new since last time" is answered without a diff.'}
   contributor: {type: string, required: true, pattern: '^[a-z0-9-]+$', description: 'WHOSE this is, as a slug — and the FIRST SEGMENT OF THE ID. That is what makes a second retrospective UPDATE this record instead of writing one beside it. A plain slug rather than a reference, because an id segment cannot be one; the person''s own observed-world record is perspective/users/<contributor>/<their-name-slug>.'}
-  name: {type: string, required: true, description: The display name}
-  handles: {type: string, required: true, many: true, description: 'THE MERGE KEY. Every identity this person appears under: git author emails, Asana gids, display-name variants. A reader adds to it; a person may merge two records by moving handles.'}
+  name: {type: string, required: true, description: 'The display name. Activities, decisions and workflows point here to name who was involved.'}
+  handles: {type: string, required: true, many: true, description: 'THE MERGE KEY. Every identity this person appears under: git author emails, Asana gids, display-name variants. A reader adds to it; a person may merge two records by moving handles. Before adding a record, find the one whose handles carry the identity, and create one only when none does. Never merge two records without a person confirming the match.'}
   # ── THE SHAPE `users` HAS ──────────────────────────────────────────────────────────────────────
   # Two fields the real collection carries that a reader can honestly fill from evidence. NOT
   # `role` and NOT `status`: `roles_observed` below is the observed spelling of the first (a list,
@@ -77,7 +77,7 @@ fields:
     type: users
     soft: true
     description: >-
-      The `users` record this observed person appears to BE — the one-way, soft join between the world a run reconstructed and the world a person authored. A PROPOSAL, set only where a person confirmed the match, exactly as `contact` is, and never off a name that merely agrees. Empty is the normal state, and it is what a workspace with no `users` collection always reads.
+      The `users` record this observed person appears to BE — the one-way, soft join between the world a run reconstructed and the world a person authored. A PROPOSAL, set only where a person confirmed the match, exactly as `contact` is, and never off a name that merely agrees. Empty is the normal state, and it is what a workspace with no `users` collection always reads. Never write an observed person into `users`: set `real` instead and let a person promote it.
   # A FACE, so a board of thirty collaborators is scannable. Same plain-string reasoning as
   # `contact` above and for the same reason: a recipe must compile in a workspace with no `assets`
   # collection at all, and a typed reference at one that may not exist is a compile failure rather
@@ -87,7 +87,7 @@ fields:
   avatar: {type: string, description: 'An asset reference — `assets/avatars/<slug>` — for the person''s picture. A plain string, not a typed reference: this module must compile where no `assets` collection exists.'}
   first_seen: {type: date}
   last_seen: {type: date}
-  evidence_count: {type: integer, description: Distinct commits}
+  evidence_count: {type: integer, description: 'Distinct commits. List users by this to see who a contributor works with.'}
   roles_observed: {type: string, many: true, description: 'From behaviour, never self-report: reviewer · author · assignee · reporter · attendee.'}
   sources:
     type: perspective/sources

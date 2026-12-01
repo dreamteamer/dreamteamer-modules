@@ -8,9 +8,9 @@
 # `repo` is the point of the collection: an issue that does not name the repo it belongs to cannot be
 # routed when the workspace runs several repos at once.
 name: rnd/issues
-description: A defect found while using one of this workspace's own repos — with the evidence that proves it.
+description: A defect found using one of this workspace's own repos, with its evidence.
 use_when: >-
-  you are about to diagnose a defect in one of this workspace's repos — search here first, filtered by repo. And the moment a defect is confirmed, file it here with the evidence: a fix without a record is a defect that will be re-derived
+  about to diagnose a defect in one of those repos, or the moment one is confirmed.
 storage: {path: data/rnd/issues, format: md}
 ids:
   from: "{{ created | date }}--{{ name | slug }}"
@@ -19,7 +19,7 @@ fields:
   name:
     type: string
     required: true
-    description: The defect in one line — what goes wrong, not what should happen.
+    description: The defect in one line — what goes wrong, not what should happen. Before diagnosing or adding one, search here, filtered by `repo`. A fix without a record is a defect that will be re-derived.
   description:
     type: string
     description: One line for a list view, when the name alone is not enough.

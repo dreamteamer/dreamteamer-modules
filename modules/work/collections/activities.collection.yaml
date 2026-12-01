@@ -1,8 +1,8 @@
 name: activities
 title: Activities
 singular: Activity
-description: Concrete work advancing one or more goals using reusable strategies; not the system commit feed, a strategy definition or a conversation session.
-use_when: When recording a bounded piece of goal-directed work, its applied methods, progress and outcome within an optional conversation context.
+description: A bounded piece of work advancing one or more goals, not a session or a strategy.
+use_when: recording goal-directed work with its applied methods, progress and outcome.
 sensitive: true
 storage:
   path: data/activities
@@ -15,7 +15,7 @@ fields:
   name:
     type: string
     required: true
-    description: A specific piece of work, not a generic method or timeless principle.
+    description: A specific piece of work, not a generic method or timeless principle. A record here is not the system commit feed.
   description:
     type: string
     required: true

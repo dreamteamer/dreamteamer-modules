@@ -1,7 +1,7 @@
 name: contacts
-description: A person you deal with. The person, never the org — that is `companies`.
+description: A person you deal with; their organisation is in `companies`.
 use_when: >-
-  a person is named — an attendee, a sender, a LinkedIn profile — find or create them here before writing the record that mentions them; a `draft` here is a placeholder still to be filled in
+  a person is named (an attendee, a sender, a LinkedIn profile): find or create them here first.
 storage:
   path: data/contacts
   format: md

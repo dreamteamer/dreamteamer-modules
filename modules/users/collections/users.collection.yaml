@@ -1,8 +1,8 @@
 name: users
 description: >-
-  One person or agent who does work this workspace tracks — what the `owner`, `lead`, `seat` and `assignee` fields of other modules point at. Distinct from `contacts`, which is the outside world you deal with: a contact is someone you have a relationship WITH, a user is someone work is assigned TO. The two are linked, not merged (`contact`), because a person is routinely both and a workspace with no CRM still needs somewhere to hang an assignment.
+  A person or agent that work is assigned to, not a contact you deal with.
 use_when: >-
-  work is being assigned, a plan needs a lead or a seat, or a person asks "what is mine" — every one of those fields resolves here, and the mirrors the installed modules stamp onto this record (their tasks, meetings, activities, led projects and the like) are that person's page. Create a user for anyone who carries work, including yourself and someone who has no login; link their `contacts` record where one exists rather than retyping their details
+  work is assigned, a plan needs a lead or a seat, or a person asks what is theirs.
 storage: {path: data/users, format: md}
 # an entity: the slug of a person's name is what someone types looking for them. A name with no
 # Latin letters slugs to a hash, so pass `--id` with a readable handle for one.
@@ -13,7 +13,8 @@ fields:
   name:
     type: string
     required: true
-    description: The person's name as they are addressed — the id is its slug.
+    description: >-
+      The person's name as they are addressed — the id is its slug. Create a user for anyone who carries work, including yourself and someone who has no login. The `owner`, `lead`, `seat` and `assignee` fields of other modules point at a record here, and the generated lists the installed modules add to it (tasks, meetings, activities, led projects and the like) are that person's page.
   email:
     type: string
     description: Their working address. Not an account and not a login — the workspace authenticates nobody; this is how a human reaches them.
@@ -44,7 +45,8 @@ fields:
       For `kind: agent` — which agent entity this row is, as `agents/<id>`, so the worker on the plan and the dispatchable agent under `modules/*/agents/` are one thing with two addresses. A plain string, not a reference: the agents kind is engine-owned and this module does not point into it.
   contact:
     type: contacts
-    description: This person's `contacts` record, where the workspace keeps one — so their phone, company and history are not retyped here. Empty is normal for an internal person nobody sells to.
+    description: >-
+      This person's `contacts` record, where the workspace keeps one — so their phone, company and history are not retyped here. Empty is normal for an internal person nobody sells to. A contact is someone you have a relationship with and a user is someone work is assigned to. The two are linked, not merged, because a person is routinely both and a workspace with no CRM still needs somewhere to hang an assignment.
   company:
     type: companies
     description: Which organisation they work for — the vendor, the client, a subcontractor. What makes "who on their side holds this" answerable.

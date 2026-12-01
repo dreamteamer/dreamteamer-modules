@@ -6,9 +6,9 @@
 # only; add `index.html` and its siblings by path before the commit lands.
 name: artifacts
 description: >-
-  A built page someone OPENS — a pitch, a prototype, a report, a canvas — kept as a folder whose `index.html` runs straight from disk. Publishing a copy is separate, and recorded on `published_url`.
+  A built page a person opens in a browser, kept as a folder with its `index.html`.
 use_when: >-
-  a page is produced that a person will open in a browser rather than read as a record — a clickable pitch, a prototype build, a generated report — file it here as a folder with `index.html`, never as a bare URL inside some other record; asked "where do I open X", the answer is `data/artifacts/<id>/index.html`. Not `assets` (a picture a view draws)
+  a pitch, prototype or report page is built, or someone asks where to open one.
 storage:
   path: data/artifacts
   format: md
@@ -21,7 +21,7 @@ fields:
   name:
     type: string
     required: true
-    description: What the artifact is called when someone asks to see it.
+    description: What the artifact is called when someone asks to see it. File the page here as a folder with `index.html`, never as a bare URL inside some other record. A record here is not an `assets` record, which is a picture a view draws.
   kind:
     type: string
     required: true
@@ -32,7 +32,7 @@ fields:
     type: string
     examples: ['data/artifacts/northwind-ai-lane/index.html']
     description: >-
-      The page itself, as a REPO-RELATIVE path — `data/artifacts/<id>/index.html`. Derivable from the id, carried explicitly so the record has a clickable way in. Never an absolute machine path.
+      The page itself, as a REPO-RELATIVE path — `data/artifacts/<id>/index.html`. Derivable from the id, carried explicitly so the record has a clickable way in. Never an absolute machine path. The page runs straight from disk.
   published_url:
     type: string
     description: >-

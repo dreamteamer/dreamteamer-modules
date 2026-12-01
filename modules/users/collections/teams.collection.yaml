@@ -1,8 +1,8 @@
 name: teams
 description: >-
-  A named group of `users` — a delivery team, a squad, a function. One user belongs to as many teams as the work needs, so membership is a LIST here rather than a field on the person; the `teams` mirror on each user is generated from it, which means somebody joins or leaves by editing ONE record.
+  A named group of users, such as a delivery team, a squad or a function.
 use_when: >-
-  work is owned or staffed by a group rather than a person — name the team here and list its `members`; asked what somebody is part of, read the generated `teams` on their user record. A team is not an owner of last resort: a task and an activity are still assigned to a PERSON, and the team says who is available to be that person
+  work is owned or staffed by a group, or you ask which teams a person is part of.
 storage: {path: data/teams, format: md}
 # A name with no Latin characters (Hebrew, Arabic, Cyrillic, CJK) slugs to an unreadable hash id
 # rather than failing. Pass `--id` explicitly for those: `dt add teams --id <latin-handle> --name "…"`.
@@ -13,14 +13,16 @@ fields:
   name:
     type: string
     required: true
-    description: What the team is called.
+    description: >-
+      What the team is called. A record here is not an owner of last resort. A task or an activity is still assigned to a person, and the team says who is available to be that person.
   description:
     type: string
     description: One line on what this team is for.
   members:
     type: users
     many: true
-    description: Everyone on the team, including the lead. Editing this list is how membership changes.
+    description: >-
+      Everyone on the team, including the lead. Editing this list is how membership changes. One user can be on as many teams as the work needs, so membership is this list and not a field on the person. The `teams` list on each user record is generated from it, and that is where to read what somebody is part of.
   lead:
     type: users
     description: Who runs the team. Name them in `members` as well — the lead is on the team.

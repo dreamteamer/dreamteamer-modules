@@ -1,6 +1,6 @@
 name: notebooks
-description: One NotebookLM notebook as the SPEC it is restored from — its ordered `sources`, the one `configure` call in `chat`, and the uuid and login of its current live copy. `npx dt-notebook restore <id>` plays the spec; `npx dt-notebook capture <id>` writes it from a notebook that already exists.
-use_when: a notebook is created, restored, or reached — every notebooklm call takes -n <id>, and `notebooklm list | grep` is a network call that breaks on duplicate titles, so find the id here first. Write the record the moment the notebook exists — including one made by `dt notebooklm --create`, which writes no record — then `npx dt-notebook capture` its sources so it can be restored. A notebook that must exist on another account, or was lost with a login, is `npx dt-notebook restore <id> --account <label>`; a record with no `notebook_id` is a spec waiting for that. The corpus PLAN and what it argues is a document record elsewhere
+description: One NotebookLM notebook, kept as the spec it can be restored from.
+use_when: a notebook is created, restored or reached; find its id here before any `notebooklm` call.
 storage:
   path: data/notebooks
   format: md
@@ -13,10 +13,10 @@ fields:
   name:
     type: string
     required: true
-    description: The notebook's title as NotebookLM shows it — the record's id is its slug.
+    description: The notebook's title as NotebookLM shows it — the record's id is its slug. Write the record the moment the notebook exists, including one made by `dt notebooklm --create`, which writes no record, then run `npx dt-notebook capture <id>` on it so it can be restored.
   notebook_id:
     type: string
-    description: The NotebookLM notebook uuid of the CURRENT live copy — what every `notebooklm -n <id>` call is addressed to. Empty means the record is a spec nobody has restored yet (`dt next notebooks/<id>` says so); a previous copy's uuid is git history, never a second record.
+    description: The NotebookLM notebook uuid of the CURRENT live copy — what every `notebooklm -n <id>` call is addressed to. Empty means the record is a spec nobody has restored yet (`dt next notebooks/<id>` says so); a previous copy's uuid is git history, never a second record. Find the id here first, not with `notebooklm list | grep`, a network call that breaks on duplicate titles.
   description:
     type: string
     description: One line on what the notebook is for, for a list view.
@@ -57,7 +57,7 @@ fields:
   # one re-types this field in an overlay.
   account:
     type: string
-    description: Which Google login opens it — an address or a label, `dana.o@northwind.example`. Not derivable and not guessable; there are usually several, and a notebook is invisible from the wrong one.
+    description: Which Google login opens it — an address or a label, `dana.o@northwind.example`. Not derivable and not guessable; there are usually several, and a notebook is invisible from the wrong one. A notebook that must exist on another account, or was lost with a login, is restored with `npx dt-notebook restore <id> --account <label>`.
   # THE RESTORE SPEC — ordered, because NotebookLM numbers sources in the order they were added.
   # A record carrying this can be restored with one command; one without it is only a handle.
   # `npx dt-notebook capture <id>` fills it from the live list; `npx dt-notebook restore <id>` plays
@@ -122,7 +122,7 @@ fields:
   notes:
     type: markdown
     body: true
-    description: What it is for, what has been asked of it, what it answers badly. The source LIST is `sources`, not prose here — prose goes stale, the field is what `restore` reads.
+    description: What it is for, what has been asked of it, what it answers badly. The source LIST is `sources`, not prose here — prose goes stale, the field is what `restore` reads. The corpus plan, and what it argues, is a document record elsewhere.
   author:
     type: string
     examples: ['agents/claude-code', 'scripts/read-git@2']

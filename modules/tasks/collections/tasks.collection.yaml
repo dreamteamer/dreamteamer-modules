@@ -1,9 +1,7 @@
 name: tasks
-description: A concrete commitment, starting with a verb — what would be done, not the topic it is about.
+description: One concrete commitment to do something, not the topic it is about.
 use_when: >-
-  a concrete commitment surfaces — in a meeting, a chat, a plan — capture it here with a verb and, whenever a
-  date was actually said, the absolute `due`; label the domain with `--tags` when it is clear and leave it out
-  when it is not; asked "what do I owe", list here by due date
+  a commitment surfaces in a meeting, a chat or a plan, or you ask what is owed and when.
 storage:
   path: data/tasks
   format: md
@@ -23,7 +21,9 @@ fields:
   name:
     type: string
     required: true
-    description: The commitment in one line, starting with a verb — what would be done, not the topic.
+    description: >-
+      The commitment in one line, starting with a verb — what would be done, not the topic. Label the domain
+      with a tag when it is clear and leave it out when it is not.
   description:
     type: markdown
     body: true
@@ -61,7 +61,9 @@ fields:
       a schedule, not an actual-work timestamp.
   due:
     type: date
-    description: The date this is owed by, resolved to an absolute date — never "next week".
+    description: >-
+      The date this is owed by, resolved to an absolute date — never "next week". Set it whenever a date was
+      actually said. List by this field to see what is owed.
   urgent:
     type: boolean
     default: false

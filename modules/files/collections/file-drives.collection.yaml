@@ -1,6 +1,6 @@
 name: file-drives
-description: 'One mounted folder whose files are indexed — a synced drive, a cloud folder, a local archive — as a `${env:NAME}` template plus the subfolders to index. The `include` list is the boundary: a workspace indexes the subfolders it names and nothing else.'
-use_when: a folder outside the repo should be indexed, or a `files` record needs its `drive` — add the drive here with its `${env:…}` path and the subfolders to include, then `dt files sync <id>`; read `last_synced` and `entries` to know how fresh the index is, and `dt files status` for whether it is mounted on this machine
+description: One mounted folder whose files are indexed, such as a synced drive.
+use_when: a folder outside the repo should be indexed, or a `files` record needs its `drive`.
 storage:
   path: data/file-drives
   format: md
@@ -12,14 +12,14 @@ fields:
   name:
     type: string
     required: true
-    description: What you call this folder — "Drive", "Inbox", "Archive". The id is its slug, and every entry's id begins with it.
+    description: What you call this folder — "Drive", "Inbox", "Archive". The id is its slug, and every entry's id begins with it. After adding a drive, run `dt files sync <id>` to index it.
   path:
     type: string
     required: true
     examples:
       - ${env:FILES_FOLDER}
       - ${env:INBOX_FOLDERS}
-    description: Where the folder is, as a `${env:NAME}` template — never a machine path. Declare `NAME` in the workspace's `dreamteamer.vars` and set it in `.env`; `dt resolve` renders it, sync resolves it the same way.
+    description: Where the folder is, as a `${env:NAME}` template — never a machine path. Declare `NAME` in the workspace's `dreamteamer.vars` and set it in `.env`; `dt resolve` renders it, sync resolves it the same way. `dt files status` says whether the folder is mounted on this machine.
   index:
     type: integer
     minimum: 0
@@ -40,7 +40,7 @@ fields:
     examples:
       - meeting-recordings
       - rnd
-    description: The top-level subfolders to index, by name — a nested `rnd/sub` names no top-level folder and matches nothing. EMPTY MEANS EVERYTHING — so a folder that also holds material this workspace must not see lists the subfolders it may see.
+    description: The top-level subfolders to index, by name — a nested `rnd/sub` names no top-level folder and matches nothing. EMPTY MEANS EVERYTHING — so a folder that also holds material this workspace must not see lists the subfolders it may see. When it is set, the list is the boundary, and the workspace indexes the subfolders it names and nothing else.
   exclude:
     type: string
     many: true

@@ -1,9 +1,9 @@
 # tickets — ONE EXTERNAL TASK, mechanical. Asana today, Jira when a Jira user walks. Tickets become
 # records because they live outside git; commits do not, because git already holds them.
 name: perspective/tickets
-description: One task from a ticketing system — Asana or Jira — as the reader found it. Counted, never judged.
+description: One task from a ticketing system, as the reader found it.
 use_when: >-
-  the asana or jira reader runs (it writes here), or an activity or finding needs a ticket as evidence — cite the record, never the URL; asked what a contributor was assigned in a period, filter here by assignee_handle and created_on
+  a ticket reader runs, a record cites a ticket, or someone asks what a contributor was assigned.
 storage: {path: data/perspective/tickets, format: md}
 ids:
   from: "{{ contributor }}/{{ source | basename }}/{{ external_id }}"
@@ -17,7 +17,7 @@ fields:
   title: {type: string, required: true}
   project: {type: string, description: The project or board name}
   section: {type: string, description: The column or section it sat in when read.}
-  assignee_handle: {type: string, description: 'The assignee''s handle as the system reports it — an Asana gid or email. Joined to perspective/users.handles, never to a name.'}
+  assignee_handle: {type: string, description: 'The assignee''s handle as the system reports it — an Asana gid or email. Joined to perspective/users.handles, never to a name. To see what a contributor was assigned in a period, filter by this and `created_on`.'}
   assignee:
     type: perspective/users
     description: The collaborator record, once the handle is matched.
@@ -26,7 +26,7 @@ fields:
   due_on: {type: date}
   status: {type: string, default: open, enum: [open, completed]}
   tags: {type: string, many: true, description: The system's own tags}
-  url: {type: string}
+  url: {type: string, description: 'The ticket in its own system. As evidence, cite the ticket record, never this URL.'}
   parent_external_id: {type: string, description: For a subtask — its parent's external id.}
   # ── WHAT THE TASK ACTUALLY HOLDS ───────────────────────────────────────────────────────────
   # Many tasks have an EMPTY description — people do not write them. What those same tasks DO carry is a story trail (3–7 events each: assigned, moved between sections,
@@ -46,7 +46,7 @@ fields:
     type: markdown
     body: true
     description: >-
-      The ticket as a person would read it: the description first (or a line saying there is none — never a blank), then `## comments` with each comment attributed and dated, then `## trail`, the system events in order. The trail is what makes a ticket useful to a workflow pass: it is the only place that says the task went to Failed QA twice before it closed.
+      The ticket as a person would read it: the description first (or a line saying there is none — never a blank), then `## comments` with each comment attributed and dated, then `## trail`, the system events in order. The trail is what makes a ticket useful to a workflow pass: it is the only place that says the task went to Failed QA twice before it closed. The record is as the reader found it: counted, never judged.
   author:
     type: string
     examples: ['agents/claude-code', 'scripts/read-git@2']

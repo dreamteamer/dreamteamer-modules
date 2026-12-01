@@ -2,9 +2,9 @@
 # DESIGN.md, a tokens stylesheet, brand images) sit beside it verbatim, so the delivery is never retyped.
 name: rnd/design-systems
 description: >-
-  A design system products ship under — tokens (palette, type, spacing, radius), the component inventory, the `assets` it draws and the brand voice — kept as a folder whose `index.md` is the spec and whose other files are the designer's delivery, verbatim. One system may serve several products.
+  A design system products ship under: tokens, components, assets, brand voice.
 use_when: >-
-  a prototype, a screen or a design doc has to look and sound like one of OURS — read the product's `design_system` here before drawing anything; file a designer's delivery here as a folder before restyling anything, and change the system here rather than in every prototype that applies it
+  something must look and sound like ours, or a designer's delivery has to be filed.
 storage:
   path: data/rnd/design-systems
   format: md
@@ -23,7 +23,7 @@ fields:
   name:
     type: string
     required: true
-    description: What the system is called — usually the brand or the product family.
+    description: What the system is called — usually the brand or the product family. Before drawing anything, read the product's `design_system` here. Change the system here, not in every prototype that applies it.
   description:
     type: string
     description: One line on what it is for and who uses it.
@@ -49,7 +49,7 @@ fields:
     description: The type families, in order of role — body first, then display, then mono.
   tokens:
     type: map
-    description: 'Design tokens as `name: value` — `color.primary: "#0057ff"`, `radius.card: 12px`. Flat and dotted, so a builder can read them straight into CSS variables. A delivered tokens FILE stays in the folder and is named in the body.'
+    description: 'Design tokens as `name: value` — `color.primary: "#0057ff"`, `radius.card: 12px`. Flat and dotted, so a builder can read them straight into CSS variables. A delivered tokens FILE stays in the folder and is named in the body. They cover palette, type, spacing and radius.'
   brand_voice:
     type: markdown
     description: How the product SOUNDS — register, person, language and script direction, the words it uses and never uses. A copywriter's brief.
@@ -57,7 +57,7 @@ fields:
     type: rnd/products
     many: true
     mirror_of: design_system
-    description: GENERATED — the products built under this system. Set `design_system` on the product.
+    description: GENERATED — the products built under this system. Set `design_system` on the product. One system may serve several products.
   design_docs:
     type: rnd/design-docs
     many: true
@@ -66,7 +66,7 @@ fields:
   content:
     type: markdown
     body: true
-    description: The spec — layout grid, elevation, motion, accessibility rules, components and their states — with the reasoning behind each decision, and which delivered file holds what.
+    description: The spec — layout grid, elevation, motion, accessibility rules, components and their states — with the reasoning behind each decision, and which delivered file holds what. The record is a folder whose `index.md` is this spec and whose other files are the designer's delivery, verbatim. File a delivery here as a folder before restyling anything.
   tags:
     type: string
     many: true

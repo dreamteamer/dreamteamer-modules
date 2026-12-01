@@ -1,12 +1,17 @@
 {
   "name": "workspaces/roles",
-  "description": "Desired roles for workspace deployment configuration. Records do not grant permissions or prove applied state.",
-  "use_when": "Review or prepare organization-scoped workspace configuration without invoking providers or changing local runtime.",
+  "description": "A desired role for a user in workspace deployment configuration, not a grant.",
+  "use_when": "reviewing or preparing an organization's workspace configuration.",
   "storage": { "path": "data/workspaces/roles", "format": "md", "suffix": "role" },
   "ids": { "from": "{{ name | slug }}", "pattern": "^[a-z0-9][a-z0-9-]*$" },
   "fields":
     {
-      "name": { "type": "string", "description": "Human-readable label.", "required": true },
+      "name":
+        {
+          "type": "string",
+          "description": "Human-readable label. A record here does not grant permissions or prove applied state. Review or prepare these records without invoking providers or changing the local runtime.",
+          "required": true,
+        },
       "organization":
         { "type": "workspaces/organizations", "description": "Only this organization is in scope.", "required": true },
       "user":

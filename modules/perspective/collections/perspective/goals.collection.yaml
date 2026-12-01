@@ -20,9 +20,9 @@
 # `evidence` is the forcing field, exactly as it is on `findings`, and `standing` may not reach
 # `confirmed` until a person answers a question about it.
 name: perspective/goals
-description: An outcome a contributor was working toward, inferred from what they actually pursued — never declared by them. The observed half of `goals`.
+description: An outcome a contributor worked toward, inferred, never declared.
 use_when: >-
-  asked what a contributor was TRYING to do, why a run of decisions hangs together, or what a project was for — read here, then follow the refs to the evidence. The infer pass writes them from decisions, activities and project arcs; search here before re-deriving a purpose from the same records. Never write one from what the person SAID about themselves — that is an answered question, and it belongs on the question
+  someone asks what a contributor was trying to do, or why a project or run of decisions exists.
 storage: {path: data/perspective/goals, format: md}
 ids:
   from: "{{ contributor }}/{{ name | slug }}"
@@ -33,7 +33,7 @@ fields:
   retrospective: {type: perspective/retrospective-sessions, required: true, description: The retrospective session that FIRST wrote this record.}
   last_seen_in: {type: perspective/retrospective-sessions, description: 'The most recent session that confirmed or updated it. Absent means exactly one session has ever touched it, which is how "new since last time" is answered without a diff.'}
   contributor: {type: string, required: true, pattern: '^[a-z0-9-]+$', description: 'WHOSE this is, as a slug — and the FIRST SEGMENT OF THE ID. That is what makes a second retrospective UPDATE this record instead of writing one beside it. A plain slug rather than a reference, because an id segment cannot be one; the person''s own observed-world record is perspective/users/<contributor>/<their-name-slug>.'}
-  name: {type: string, required: true, description: 'The outcome in one line, as an OUTCOME and not a task — "the workspace runs on any machine", never "port the scripts".'}
+  name: {type: string, required: true, description: 'The outcome in one line, as an OUTCOME and not a task — "the workspace runs on any machine", never "port the scripts". A record here is the observed half of `goals`, inferred from what the contributor actually pursued. Before adding one, search here rather than re-deriving a purpose from the same records. Never write one from what the person said about themselves: that is an answered question, and it belongs on the question.'}
   # ── WHOSE ────────────────────────────────────────────────────────────────────────────────────
   # THE ORG AXIS IS ONE ID SEGMENT, NOT A SECOND COPY OF THE MODEL. The person is the FIRST SEGMENT
   # OF THE ID, so several contributors share one model and "who else worked on this" is one query.
@@ -65,7 +65,7 @@ fields:
       - findings
       - paste-back
       - threads
-    description: WHICH EVIDENCE SHAPED IT. Several is normal; a goal read out of one kind of record is usually a restatement of that record.
+    description: WHICH EVIDENCE SHAPED IT. Several is normal; a goal read out of one kind of record is usually a restatement of that record. The infer pass writes goals from decisions, activities and project arcs; read the goal, then follow its refs to the evidence.
   # `status` — the real collection's word for the same slot. The VALUES differ: `met` is a person's
   # verdict against a test they wrote, `reached` is what the evidence shows. Same field, same question, different
   # authority — and spelling the field alike is what makes the difference in the values visible.

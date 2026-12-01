@@ -3,9 +3,9 @@
 # record fields), and perspective records the workflows it OBSERVES precisely so they can become
 # proposed command chains. Steps are the point; a workflow without steps is a finding.
 name: perspective/workflows
-description: A recurring, ordered sequence of steps a contributor was observed performing across several activities.
+description: An ordered sequence of steps a contributor was observed repeating.
 use_when: >-
-  the extract stage finds the same step order in three or more activities; a proposal turns one into a skill or a command chain; asked how a contributor actually does a recurring job — the steps are here, the activities that prove them are cited. One with collaborators is a collaborative workflow
+  three or more activities share a step order, or someone asks how a contributor does a job.
 storage: {path: data/perspective/workflows, format: md}
 ids:
   from: "{{ contributor }}/{{ name | slug }}"
@@ -23,11 +23,11 @@ fields:
     type: perspective/activities
     required: true
     many: true
-    description: The activities in which the sequence was observed. Three or more for a pattern.
+    description: The activities in which the sequence was observed. Three or more for a pattern. The extract stage writes a workflow when it finds the same step order in three or more activities.
   collaborators:
     type: perspective/users
     many: true
-  collaborative: {type: boolean, default: false}
+  collaborative: {type: boolean, default: false, description: 'True when the workflow has collaborators. One with collaborators is a collaborative workflow.'}
   frequency: {type: string, description: 'As observed: weekly · per release · per period · ad hoc.'}
   proposed_as:
     type: perspective/proposals

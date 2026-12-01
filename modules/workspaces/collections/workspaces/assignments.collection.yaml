@@ -1,12 +1,17 @@
 {
   "name": "workspaces/assignments",
-  "description": "Desired assignments for workspace deployment configuration. Records do not grant permissions or prove applied state.",
-  "use_when": "Review or prepare organization-scoped workspace configuration without invoking providers or changing local runtime.",
+  "description": "A desired assignment of a workspace to an organization member, not a grant.",
+  "use_when": "reviewing or preparing an organization's workspace configuration.",
   "storage": { "path": "data/workspaces/assignments", "format": "md", "suffix": "assignment" },
   "ids": { "from": "{{ name | slug }}", "pattern": "^[a-z0-9][a-z0-9-]*$" },
   "fields":
     {
-      "name": { "type": "string", "description": "Human-readable label.", "required": true },
+      "name":
+        {
+          "type": "string",
+          "description": "Human-readable label. A record here does not grant permissions or prove applied state. Review or prepare these records without invoking providers or changing the local runtime.",
+          "required": true,
+        },
       "organization":
         { "type": "workspaces/organizations", "description": "Explicit assignment scope.", "required": true },
       "workspace": { "type": "workspaces/workspaces", "description": "Assigned workspace.", "required": true },

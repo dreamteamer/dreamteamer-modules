@@ -1,8 +1,7 @@
 name: rnd/user-stories
 description: One capability from the user's side, written as the sentence they would say.
 use_when: >-
-  a capability is discussed from the USER's side — write the sentence they would say here; a design doc cites
-  these, and a feature without one is a guess about who wants it
+  a capability is discussed from the user's side, or a design needs its stories.
 storage:
   path: data/rnd/user-stories
   format: md
@@ -19,7 +18,7 @@ fields:
   name:
     type: string
     required: true
-    description: The story in one line — what someone can do that they could not before.
+    description: The story in one line — what someone can do that they could not before. A feature without a story is a guess about who wants it.
   description:
     type: string
     description: One line of context for a list view.

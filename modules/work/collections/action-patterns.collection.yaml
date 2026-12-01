@@ -1,9 +1,8 @@
 name: action-patterns
-description: A portable high-level operational playbook for reasoning, decisions
-  and authorized action applicable to a goal class and project state; not a
-  concrete execution or goal assignment.
-use_when: After selecting a goal, match its goal class and present state to an
-  applicable playbook; reassess after feedback.
+description: A portable operational playbook for a class of goal, not a concrete
+  execution.
+use_when: a goal is selected and its class and present state need a matching
+  playbook.
 sensitive: true
 storage:
   path: data/action-patterns
@@ -17,7 +16,9 @@ fields:
   name:
     type: string
     required: true
-    description: Concrete name identifying the outcome or reusable pattern.
+    description: Concrete name identifying the outcome or reusable pattern. A
+      record here is a high-level playbook for reasoning, decisions and
+      authorized action, and is not a goal assignment.
   description:
     type: string
     required: true
@@ -60,7 +61,8 @@ fields:
       status; archived records remain resolvable."
   use_when:
     type: markdown
-    description: When this outcome or reusable strategy should guide the current session.
+    description: When this outcome or reusable strategy should guide the current
+      session. Reassess the match after feedback.
   reclassification:
     type: markdown
     description: Why a prior draft was archived or reclassified; original evidence

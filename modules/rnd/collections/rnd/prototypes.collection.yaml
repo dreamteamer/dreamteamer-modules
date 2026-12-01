@@ -1,8 +1,8 @@
 name: rnd/prototypes
 description: >-
-  A thin UI mockup that is the LIVING reference for intended design — maintained alongside the product, never graduating into it.
+  A thin UI mockup kept as the living reference for a product's intended design.
 use_when: >-
-  a UI or an interaction is being designed — the living mockup lives here beside the product and is what to update when the design changes; it never graduates into the product
+  a UI or an interaction is being designed, or its design changes.
 # A prototype never graduates: it is maintained alongside the product, and the app built from it
 # lives in its own repo. The later thing points at the earlier one, so there is no `implemented_by`.
 storage: {path: data/rnd/prototypes, format: md}

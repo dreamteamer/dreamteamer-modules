@@ -2,9 +2,9 @@
 # upcoming meeting, is read once at a known moment, and goes stale the instant that meeting happens.
 name: meeting-preps
 description: >-
-  What you read in the ten minutes BEFORE walking in — status, recap, goals, suggestions. Written for one meeting; a document with no meeting is not a prep.
+  The ten-minute read before one meeting: status, recap, goals and suggestions.
 use_when: >-
-  a meeting is coming up — the ten-minute read is written here (/prepare-for-meeting); read the previous prep for the same account before writing the next
+  a meeting is coming up and needs its prep, or asked what was prepared for one.
 storage: {path: data/meeting-preps, format: md}
 ids:
   # Derived from `date` — the MEETING's date, not `created`. A prep is written days before the
@@ -16,7 +16,7 @@ fields:
   name:
     type: string
     required: true
-    description: What this prep is for, in a phrase — normally the meeting's own title.
+    description: What this prep is for, in a phrase — normally the meeting's own title. Before adding one, read the previous prep for the same account.
   # The meeting prepared FOR, never the earlier call the material came from — otherwise "the prep
   # for Tuesday" finds nothing.
   meeting:
@@ -26,7 +26,7 @@ fields:
     # stamped onto the meetings module's collection by this declaration, only when this module is
     # installed.
     unique: true
-    description: The meeting this prepares FOR — never the meeting it draws its context from.
+    description: The meeting this prepares FOR — never the meeting it draws its context from. A document with no meeting is not a prep.
   # A date-time, not a day, so two preps on the same day sort in order. `meeting` is required, so
   # the value is always an exact copy of `meeting.starts`.
   date:

@@ -1,9 +1,9 @@
 # roles — the positions people hold, as one list the whole workspace shares.
 name: roles
 description: >-
-  A position a person holds — team leader, backend developer, product manager, QA engineer. One record per role; a person lists the roles they hold on `users.roles`.
+  A position a person holds, such as team leader or backend developer.
 use_when: >-
-  a person's position is named — find or create the role here, then list it on the person's `roles`; asked "who are the backend developers", list users filtered by role
+  a person's position is named, or you ask who holds a given role.
 storage:
   path: data/roles
   format: md
@@ -15,7 +15,8 @@ fields:
   name:
     type: string
     required: true
-    description: The role as the workspace says it — "team leader", "backend developer".
+    description: >-
+      The role as the workspace says it — "team leader", "backend developer". Before adding one, search for the role, because there is one record per role.
   description:
     type: string
     description: What the role covers, in one line.
@@ -23,7 +24,7 @@ fields:
     type: users
     many: true
     mirror_of: roles
-    description: GENERATED — who holds this role. Set `roles` on the user.
+    description: GENERATED — who holds this role. Set `roles` on the user. To see who holds a role, list users filtered by it.
   notes:
     type: markdown
     body: true

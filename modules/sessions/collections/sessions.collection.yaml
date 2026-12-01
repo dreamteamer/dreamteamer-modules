@@ -6,9 +6,9 @@
 # is what `dt session bind` adds: any number of references to records of any collection.
 name: sessions
 description: >-
-  One sitting of work — a coding-agent session, an agent run, a person's focused block — on a project: who, when, how long, what came out of it. The event, never the plan (`projects`) and never the commitment (`tasks`).
+  One sitting of work by a person or an agent, not a plan or a task.
 use_when: >-
-  work happened and should be accounted for — an agent session ended, a person logs a block — write it here with `started`, who did it and what it produced; asked "what was done on X this week" or "how much agent time did Y take", list here by project and date
+  work happened and should be accounted for, or you ask what was done or how long it took.
 storage:
   path: data/sessions
   format: md
@@ -19,7 +19,7 @@ fields:
   name:
     type: string
     required: true
-    description: What the session was about, in one line.
+    description: What the session was about, in one line. A session is a coding-agent session, an agent run or a person's focused block; write it when the agent session ends or the person logs the block.
   started:
     type: datetime
     required: true
@@ -32,7 +32,7 @@ fields:
     description: Who did the work — a person (`users/<id>`) or one of the workspace's agents (`agents/<id>`, the engine's own kind).
   project:
     type: projects
-    description: The project the work served.
+    description: The project the work served. List by this field and by date to see what was done on a project in a week, or how much agent time it took.
   repo:
     type: repos
     description: The repository it ran in, when it was a coding session.

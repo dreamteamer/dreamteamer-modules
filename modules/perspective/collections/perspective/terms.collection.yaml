@@ -23,9 +23,9 @@
 # collection exists to make visible.
 name: perspective/terms
 description: >-
-  A word or phrase a contributor's evidence actually uses, with every spelling it appears under and where. The CONCRETE half of the vocabulary — `concepts` is the abstract meaning several terms share.
+  A word or phrase a contributor's evidence uses, verbatim.
 use_when: >-
-  a word recurs in sessions, tickets, commits or documents and is worth keeping as vocabulary — write it here FIRST, verbatim, with its spellings and counts, before deciding what it means. Then classify it: point `concept` at the meaning it expresses, minting a `concepts` record only when none of the existing ones fits. Asked "what does this person call things" or "where is this word used", list here. Three spellings of one idea are THREE terms and ONE concept — never one term per meaning, and never a concept per spelling. A term left `identified` is honest: it says the vocabulary pass saw the word and has not yet settled what it means
+  a word recurs in the evidence, or someone asks what a person calls things or where a word is used.
 storage: {path: data/perspective/terms, format: md}
 # THE SLUG COMES FROM `key`, NOT FROM `name`, AND HERE IT MATTERS MOST. `name` is the term
 # EXACTLY as the evidence writes it — which in a Hebrew-speaking contributor's corpus is Hebrew,
@@ -48,7 +48,7 @@ fields:
     type: string
     required: true
     description: >-
-      The term EXACTLY as the evidence writes it, including case and punctuation — `RBAC`, `mono-repo`, `the role gate`. Never normalised, never translated, never expanded: the whole value of this collection is that it can be grepped for in the corpus it came from. A tidied-up spelling is a different term the person never used.
+      The term EXACTLY as the evidence writes it, including case and punctuation — `RBAC`, `mono-repo`, `the role gate`. Never normalised, never translated, never expanded: the whole value of this collection is that it can be grepped for in the corpus it came from. A tidied-up spelling is a different term the person never used. Write the term here first, with its spellings and counts, before deciding what it means.
   spellings:
     type: string
     many: true

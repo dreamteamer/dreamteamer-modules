@@ -1,12 +1,17 @@
 {
   "name": "workspaces/work-areas",
-  "description": "Member configuration instances and same-type templates; no workspace listing or credential data.",
-  "use_when": "Review or prepare organization-scoped workspace configuration without invoking providers or changing local runtime.",
+  "description": "A member's configuration instance or a same-type template, with no credential data.",
+  "use_when": "reviewing or preparing an organization's workspace configuration.",
   "storage": { "path": "data/workspaces/work-areas", "format": "md", "suffix": "work-area" },
   "ids": { "from": "{{ name | slug }}", "pattern": "^[a-z0-9][a-z0-9-]*$" },
   "fields":
     {
-      "name": { "type": "string", "description": "Human-readable label.", "required": true },
+      "name":
+        {
+          "type": "string",
+          "description": "Human-readable label. A record here holds no workspace listing or credential data. Review or prepare these records without invoking providers or changing the local runtime.",
+          "required": true,
+        },
       "organization":
         { "type": "workspaces/organizations", "description": "Organization owning this work area.", "required": true },
       "is_template":

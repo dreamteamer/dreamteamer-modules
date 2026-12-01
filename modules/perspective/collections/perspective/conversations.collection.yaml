@@ -8,9 +8,9 @@
 # When a judged field disagrees with a mechanical one, the mechanical one is right.
 # Judged fields are written ONLY through bin/record-judgement.mjs, which rejects any other key.
 name: perspective/conversations
-description: One condensed coding-agent conversation — what was worked on, how many real user turns, where the person corrected the agent.
+description: One coding-agent conversation, condensed to work, turns and corrections.
 use_when: >-
-  the findings pass asks what recurs across a person's sessions, a gap question needs its evidence, or a report needs turns and corrections over time — read here, never the transcript; written by read-claude-transcripts (mechanical) and record-judgement (judged)
+  a pass, question or report needs a session as evidence; read here, never the transcript.
 sensitive: true
 storage: {path: data/perspective/conversations, format: md}
 ids:
@@ -37,7 +37,7 @@ fields:
     type: string
     required: true
     examples: ['${userHome}/.claude/projects/-Users-me-work-acme/0f3c…jsonl']
-    description: 'MECHANICAL — where the file is, as a template: `${userHome}/.claude/projects/<dir>/<id>.jsonl`. Never a machine path.'
+    description: 'MECHANICAL — where the file is, as a template: `${userHome}/.claude/projects/<dir>/<id>.jsonl`. Never a machine path. A pass reads this record, never the transcript itself.'
   # A SESSION IS NOT ALWAYS ONE FILE. Continuing a codex thread writes a NEW rollout carrying the
   # same session_id, so one session's evidence can be spread across several files on disk.
   # `transcript_path` points at where the session
@@ -59,7 +59,7 @@ fields:
     type: string
     required: true
     enum: [minimal, summarized]
-    description: MECHANICAL — `minimal` failed the volume gate and has no judged fields; `summarized` was judged.
+    description: MECHANICAL — `minimal` failed the volume gate and has no judged fields; `summarized` was judged. `read-claude-transcripts` writes the mechanical fields and `record-judgement` the judged ones.
   gate_reason:
     type: string
     description: MECHANICAL — why the gate refused, when depth is minimal. A statement about VOLUME, never value.
@@ -85,7 +85,7 @@ fields:
     type: integer
     required: true
     description: >-
-      MECHANICAL — real user turns ONLY. Tool results, system reminders, hook output, IDE notices, task notifications and compaction replay are all excluded. THE FORCING FIELD and the north star.
+      MECHANICAL — real user turns ONLY. Tool results, system reminders, hook output, IDE notices, task notifications and compaction replay are all excluded. THE FORCING FIELD and the north star. Reports plot turns and corrections over time from these records.
   turns_assistant: {type: integer, description: MECHANICAL — assistant turns folded on message.id (one turn spans several JSONL lines).}
   tool_calls: {type: integer, description: MECHANICAL.}
   tool_errors: {type: integer, description: MECHANICAL — tool results flagged is_error.}
@@ -118,7 +118,7 @@ fields:
     description: "MECHANICAL — times the person hit the stop key mid-flight (`[Request interrupted by user`). Read this BEFORE `permission_denials`: interruptions are typically more frequent than denials, which makes this — not the permission prompt — the real stop button. An interruption still counts as a turn in `turns_user`, because the person did speak; it is simply the cheapest thing they can say."
   divergences: {type: integer, description: JUDGED — times the agent went somewhere the person had not asked.}
   plan_changes: {type: integer, description: JUDGED — times the stated plan changed mid-session.}
-  summary: {type: string, description: JUDGED — one paragraph}
+  summary: {type: string, description: 'JUDGED — one paragraph. The findings pass reads these to see what recurs across a person''s sessions.'}
   goals: {type: string, many: true, description: JUDGED — what the PERSON was trying to achieve}
   key_topics: {type: string, many: true, description: JUDGED.}
   outcome:

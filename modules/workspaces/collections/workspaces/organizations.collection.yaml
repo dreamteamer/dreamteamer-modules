@@ -1,12 +1,17 @@
 {
   "name": "workspaces/organizations",
-  "description": "Desired organizations for workspace deployment configuration. Records do not grant permissions or prove applied state.",
-  "use_when": "Review or prepare organization-scoped workspace configuration without invoking providers or changing local runtime.",
+  "description": "A desired organization in workspace deployment configuration, not a grant.",
+  "use_when": "reviewing or preparing an organization's workspace configuration.",
   "storage": { "path": "data/workspaces/organizations", "format": "md", "suffix": "organization" },
   "ids": { "from": "{{ name | slug }}", "pattern": "^[a-z0-9][a-z0-9-]*$" },
   "fields":
     {
-      "name": { "type": "string", "description": "Human-readable label.", "required": true },
+      "name":
+        {
+          "type": "string",
+          "description": "Human-readable label. A record here does not grant permissions or prove applied state. Review or prepare these records without invoking providers or changing the local runtime.",
+          "required": true,
+        },
       "provider": { "type": "workspaces/providers", "description": "Explicit provider context.", "required": true },
       "provider_namespace":
         {

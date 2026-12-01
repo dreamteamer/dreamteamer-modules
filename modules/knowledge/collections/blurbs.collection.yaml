@@ -1,10 +1,8 @@
 name: blurbs
 description: >-
-  A raw thought captured before its destination is known. Digest it later into a task, document or
-  other record; do not mistake an idea for a commitment.
+  A raw thought captured before its destination is known.
 use_when: >-
-  A raw thought captured before its destination is known. Digest it later into a task, document or
-  other record; do not mistake an idea for a commitment.
+  a thought or an idea arrives and it is not yet clear what record it should become.
 storage:
   path: data/blurbs
   format: md
@@ -14,11 +12,11 @@ ids:
 fields:
   name:
     type: string
-    description: A short title for finding the thought again.
+    description: A short title for finding the thought again. A record here is an idea, not a commitment.
     required: true
   status:
     type: string
-    description: draft is raw; digested means it has been processed into its intended outcome.
+    description: draft is raw; digested means it has been processed into its intended outcome. Digest a draft later into a task, document or other record.
     default: draft
     enum:
       - draft
