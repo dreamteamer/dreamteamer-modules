@@ -1,7 +1,7 @@
 // The connector's SETUP UNIT, `macos-voice-memos`: what `dt doctor` and `dt status` say about copying Apple
 // Voice Memos on this Mac (setup contribution, version 1).
 //
-// ⚠ IT ONLY READS. `inspect` looks at file metadata and the bytes of the helper (for a checksum), runs
+// IT ONLY READS. `inspect` looks at file metadata and the bytes of the helper (for a checksum), runs
 // `codesign -dv` and `codesign -d --entitlements -` on it, looks for the tools on PATH, reads VOICE_MEMOS_FOLDER
 // from the environment the engine hands it, and reads the note the step left after its last run. It starts no
 // helper, opens no file of the Voice Memos store, makes no network call and asks nothing. `plan` is the same

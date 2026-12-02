@@ -95,10 +95,11 @@ test("off a Mac it says so and stops", { skip: process.platform === "darwin" && 
   assert.match(r.stderr, /macOS only/)
 })
 
-test("installs with recordings and compiles the importing-voice-memos skill", () => {
+test("installs with recordings and compiles the importing-voice-memos skill and the /fetch-voice-memos command", () => {
   const root = virginWorkspace()
   installPacked(root, [...closure("connectors-macos")])
   const c = run(root, ["compile"])
   assert.equal(c.status, 0, `${c.stdout}\n${c.stderr}`)
   assert.ok(fs.existsSync(path.join(root, ".dreamteamer", "skills", "importing-voice-memos", "SKILL.md")))
+  assert.ok(fs.existsSync(path.join(root, ".dreamteamer", "commands", "fetch-voice-memos.command.md")))
 })
