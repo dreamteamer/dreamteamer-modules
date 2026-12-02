@@ -12,6 +12,12 @@ just running this again.
 
 ## the sequence
 
+**First, where it is installed: `/fetch-voice-memos`** (it ships with `@dreamteamer/connectors-macos`). It
+copies the Apple Voice Memos recorded since its last run into the recordings inbox, so step 2 imports them
+like any file dropped there; on a `--dry-run`, run `/fetch-voice-memos --dry-run`. When `/fetch-voice-memos`
+is not installed, go on as written. A `voice memos: skipped` or `voice memos: refused` line, or a non-zero
+exit, is said in the report and never stops the pipeline: go on with the inbox as it is.
+
 1. **`/fetch-meetings <range>`** — the calendar is the spine; nothing downstream can match without it.
    **Always sync the range even if the workspace looks populated.** A meeting added or moved after an
    earlier sync is invisible until you re-fetch, and back-dated events are normal.
@@ -58,7 +64,9 @@ fixing them, so **read its report before running step 9.**
 
 `--stop-after <step>` halts after that step (`sync`, `recordings`, `match`, `transcribe`, `screenshots`,
 `summarize`, `actions`, `analyze`). `--dry-run` runs only step 1's read plus the two `scan`s, and writes
-nothing.
+nothing in the workspace. Where `/fetch-voice-memos` is installed (`@dreamteamer/connectors-macos`), a dry run
+also runs `/fetch-voice-memos --dry-run`, which reads the Voice Memos store through the helper, copies no memo,
+and writes one note outside the workspace.
 
 ## how to run it
 
@@ -77,6 +85,9 @@ is a new id: `dt rename` moves the meeting and every reference to it, but not th
 `screenshots_folder` to the new path, and rename the summary to the new meeting id.
 
 ## report
+
+First, where `/fetch-voice-memos` ran (`@dreamteamer/connectors-macos`), what `/fetch-voice-memos` printed: its
+counts, or its `skipped` or `refused` line, and its exit code when that is not 0.
 
 Per meeting: what was synced/created, the recording and whether it transcribed, how many visuals landed,
 whether a summary was written, and **every correction the visuals forced**. Then, for each meeting step 8
