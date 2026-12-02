@@ -18,22 +18,30 @@
 		"recordings"
 	],
 	"bin": {
-		"dt-voice-memos": "bin/dt-voice-memos"
+		"dt-voice-memos": "dist/bin/dt-voice-memos"
 	},
 	"files": [
 		"README.md",
-		"bin",
+		"SETUP.md",
+		"dist",
+		"commands",
 		"skills"
 	],
 	"dreamteamer": {
 		"title": "macOS connector",
 		"description": "Reaches Apple Voice Memos for `recordings` on a Mac: `npx dt-voice-memos` copies each new memo into the first `INBOX_FOLDERS` root's `meeting-recordings/`, so `/process-new-meetings` imports, matches and transcribes it. One small helper, started as a launchd job, holds the Full Disk Access grant. The `importing-voice-memos` skill runs it before the pipeline.",
-		"engine": ">=0.49.0",
+		"engine": ">=0.50.0",
 		"dependencies": [
 			"@dreamteamer/recordings"
-		]
+		],
+		"scripts": {
+			"voice-memos-step": "dist/bin/voice-memos-step.js"
+		}
 	},
 	"peerDependencies": {
 		"@dreamteamer/recordings": ">=0.5.3"
+	},
+	"scripts": {
+		"prepack": "node ../../scripts/build.ts --module=connectors-macos"
 	}
 }
