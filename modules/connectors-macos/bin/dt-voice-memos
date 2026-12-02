@@ -11,6 +11,8 @@
 # executable, is refused (exit 4), and nothing is started.
 #
 #   npx dt-voice-memos [--dry-run] [--since YYYY-MM-DD] [--folder "<Voice Memos folder>"]
+#   npx dt-voice-memos harden             report the helper: path, sha256, flags, hardened or not; changes nothing
+#   npx dt-voice-memos harden --resign    sign a helper built by 0.1.x in place, after a word typed on a terminal
 #
 # --since    only memos that started on or after this day. Default: the day after the last memo copied,
 #            or the last 2 days on the first run (older memos usually came in through the inbox already,
@@ -22,15 +24,29 @@
 #      VOICE_MEMOS_VIA_HELPER=1 (go through the helper and launchd even when VOICE_MEMOS_STORE names a
 #      readable store; it only ever adds the helper to a run).
 # Exit: 0 done · 2 usage · 3 the helper did not read the store · 4 the helper is there and cannot be used.
+#       harden: 0 hardened, or no helper · 1 not hardened, or nothing was changed.
 set -euo pipefail
 [ "$(uname)" = Darwin ] || { echo "dt-voice-memos reads Apple Voice Memos and runs on macOS only" >&2; exit 2; }
 
-DRY=0; SINCE=""; FOLDER=""
+MODE=copy; RESIGN=0; DRY=0; SINCE=""; FOLDER=""
+if [ "${1:-}" = harden ]; then
+	# `harden` takes one flag and nothing else: no flag and no variable answers its question for a person
+	MODE=harden; shift
+	while [ $# -gt 0 ]; do
+		case "$1" in
+			--resign) RESIGN=1 ;;
+			*) echo "unknown argument: $1" >&2; exit 2 ;;
+		esac
+		shift
+	done
+fi
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--dry-run) DRY=1 ;;
-		--since) SINCE="$2"; shift ;;
-		--folder) FOLDER="$2"; shift ;;
+		--since|--folder)
+			[ $# -ge 2 ] || { echo "$1 needs a value" >&2; exit 2; }
+			if [ "$1" = --since ]; then SINCE="$2"; else FOLDER="$2"; fi
+			shift ;;
 		*) echo "unknown argument: $1" >&2; exit 2 ;;
 	esac
 	shift
@@ -43,25 +59,6 @@ while [ -L "$SELF" ]; do
 	case "$L" in /*) SELF="$L" ;; *) SELF="$(dirname "$SELF")/$L" ;; esac
 done
 HERE="$(cd "$(dirname "$SELF")" && pwd)"
-ROOT="${DT_WORKSPACE:-$PWD}"
-STORE="${VOICE_MEMOS_STORE:-$HOME/Library/Group Containers/group.com.apple.VoiceMemos.shared/Recordings}"
-STATE="${VOICE_MEMOS_STATE:-$HOME/.local/state/dreamteamer/voice-memos-copied.tsv}"
-
-INBOX="${VOICE_MEMOS_INBOX:-}"
-if [ -z "$INBOX" ] && [ -f "$ROOT/.env" ]; then
-	INBOX="$(sed -n '/^INBOX_FOLDERS=/,/"[[:space:]]*$/p' "$ROOT/.env" | sed -e 's/^INBOX_FOLDERS=//' -e 's/"//g' | tr ',' '\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | grep -v '^$' | head -1)"
-	INBOX="${INBOX/#\~/$HOME}"
-fi
-[ -n "$INBOX" ] || { echo "no inbox: set INBOX_FOLDERS in .env or VOICE_MEMOS_INBOX" >&2; exit 2; }
-DEST="$INBOX/meeting-recordings"
-
-mkdir -p "$(dirname "$STATE")"; touch "$STATE"
-if [ -z "$SINCE" ]; then
-	LAST="$(cut -f2 "$STATE" | sort | tail -1)"
-	if [ -n "$LAST" ]; then SINCE="$LAST"; else SINCE="$(date -v-2d +%Y-%m-%d)"; fi
-fi
-SINCE_EPOCH="$(date -j -f '%Y-%m-%d %H:%M:%S' "$SINCE 00:00:00" +%s)"
-SINCE_APPLE=$((SINCE_EPOCH - 978307200))
 
 # The helper: the only binary granted Full Disk Access.
 HELPER_DIR="${VOICE_MEMOS_HELPER_DIR:-$HOME/Library/Application Support/dreamteamer/voice-memos-helper}"
@@ -77,7 +74,6 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
 TMP="$(mktemp -d)"
-STAGE="$TMP/stage"; mkdir -p "$STAGE"
 
 # The flags of a file's signature as codesign prints them ("adhoc,runtime"); fails when codesign reads no
 # signature. Only reads. (No early exit from the pipe: a reader that stops first would fail codesign.)
@@ -149,6 +145,133 @@ refuse_unusable_helper() {
 }
 
 xml() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
+
+# ── harden ───────────────────────────────────────────────────────────────────────────────────────
+sha_of() { shasum -a 256 "$1" | cut -d' ' -f1; }
+
+# One line: is the helper byte for byte what this package's source builds here? The fresh build is made in the
+# run's temporary folder (never beside the helper), under the helper's final file name, and signed the same way
+# when the helper is hardened. $1: yes when the helper is hardened.
+fresh_build_line() {
+	command -v swiftc >/dev/null 2>&1 || { echo "  fresh build  not compared: swiftc is not on PATH"; return 0; }
+	local fresh="$TMP/fresh/voice-memos-helper"
+	mkdir -p "$TMP/fresh"
+	swiftc -O -o "$fresh" "$HERE/voice-memos-helper.swift" 2>/dev/null || {
+		echo "  fresh build  not compared: swiftc could not build this package's source"; return 0; }
+	if [ "$1" = yes ]; then
+		codesign --force -s - --options runtime "$fresh" >/dev/null 2>&1 || {
+			echo "  fresh build  not compared: codesign could not sign the fresh build"; return 0; }
+	fi
+	if cmp -s "$fresh" "$HELPER"; then
+		echo "  fresh build  identical: the helper is byte for byte what this package's source builds with this Mac's toolchain"
+	else
+		echo "  fresh build  differs: another toolchain built the helper, or it is another program"
+	fi
+}
+
+# The report, then (with --resign) the one change this package ever makes to a built helper.
+harden() {
+	if ! helper_there; then
+		echo "there is no helper at $HELPER: nothing to report and nothing to sign, and harden never builds one."
+		echo "The first run builds it, hardened: npx dt-voice-memos --dry-run"
+		return 0
+	fi
+	local before_sha before_flags is=no
+	before_sha="$(sha_of "$HELPER")"
+	before_flags="$(shown_flags "$HELPER")"
+	echo "the Voice Memos helper: $HELPER"
+	echo "  sha256       $before_sha"
+	if ! command -v codesign >/dev/null 2>&1; then
+		echo "  flags        not read: codesign is not on PATH (it ships with macOS at /usr/bin/codesign)"
+		echo "  not hardened, as far as this run can tell: without codesign its signature cannot be read"
+		[ "$RESIGN" != 1 ] || echo "harden --resign: codesign is not on PATH, so nothing was changed." >&2
+		return 1
+	fi
+	echo "  flags        $before_flags"
+	if hardened "$HELPER"; then
+		is=yes
+		echo "  hardened     signed with the hardened runtime, and no entitlements"
+	else
+		case ",$before_flags," in
+			*,runtime,*) echo "  not hardened: it carries entitlements beside the hardened runtime" ;;
+			*) echo "  not hardened: signed without the hardened runtime, so a program of this user could run its own code inside it" ;;
+		esac
+	fi
+	fresh_build_line "$is"
+
+	if [ "$RESIGN" != 1 ]; then
+		[ "$is" = no ] || return 0
+		echo "To harden it: a person, in a terminal of their own (a session never runs it): npx dt-voice-memos harden --resign"
+		echo "It signs this file in place after a typed word; then the helper's Full Disk Access entry is switched off and on."
+		return 1
+	fi
+	if [ "$is" = yes ]; then echo "harden --resign: the helper is already hardened; nothing to do."; return 0; fi
+	if [ -L "$HELPER" ]; then
+		echo "harden --resign: the helper's path is a link, and a link is never signed through; nothing was changed." >&2
+		return 1
+	fi
+
+	echo
+	echo "harden --resign signs this one file in place with the hardened runtime (codesign --force -s - --options runtime)."
+	echo "It never builds, moves or replaces it. Re-signing changes the helper's code identity, so its Full Disk Access"
+	echo "grant stops working until you switch its entry off and on in System Settings > Privacy & Security > Full Disk Access,"
+	echo "and that switch grants whatever file is at this path at that moment."
+	# The question is asked on a terminal and nowhere else: a pipe, a job or a session's command tool has none.
+	if ! { [ -t 0 ] && [ -t 1 ]; }; then
+		echo "harden --resign: no terminal here. This is a person's act, in a terminal of their own; nothing was changed." >&2
+		return 1
+	fi
+	local word=""
+	read -r -p "Type RESIGN to re-sign the helper now: " word || word=""
+	if [ "$word" != RESIGN ]; then
+		echo "harden --resign: not confirmed; nothing was changed." >&2
+		return 1
+	fi
+	local out
+	out="$(codesign --force -s - --options runtime "$HELPER" 2>&1)" || {
+		echo "harden --resign: codesign could not re-sign the helper (${out:-no output}); nothing was changed." >&2
+		return 1; }
+	if ! hardened "$HELPER"; then
+		echo "harden --resign: codesign ran, but the helper is still not hardened (flags: $(shown_flags "$HELPER")). Do not switch its entry; read the report: npx dt-voice-memos harden" >&2
+		return 1
+	fi
+	echo "re-signed in place: $HELPER"
+	echo "  before  sha256 $before_sha  flags $before_flags"
+	echo "  after   sha256 $(sha_of "$HELPER")  flags $(shown_flags "$HELPER")"
+	echo "Two steps are left, and both are yours:"
+	echo "  1. System Settings > Privacy & Security > Full Disk Access: switch the helper's entry off and on."
+	echo "     Do it now, right after this command: the switch grants whatever file is at this path at that moment."
+	echo "  2. dt run @dreamteamer/connectors-macos voice-memos-step --dry-run"
+	echo "     Exit 0 proves the grant is back, and dt doctor records it."
+	return 0
+}
+
+if [ "$MODE" = harden ]; then
+	harden && exit 0
+	exit 1
+fi
+
+# ── the copy ─────────────────────────────────────────────────────────────────────────────────────
+ROOT="${DT_WORKSPACE:-$PWD}"
+STORE="${VOICE_MEMOS_STORE:-$HOME/Library/Group Containers/group.com.apple.VoiceMemos.shared/Recordings}"
+STATE="${VOICE_MEMOS_STATE:-$HOME/.local/state/dreamteamer/voice-memos-copied.tsv}"
+
+INBOX="${VOICE_MEMOS_INBOX:-}"
+if [ -z "$INBOX" ] && [ -f "$ROOT/.env" ]; then
+	INBOX="$(sed -n '/^INBOX_FOLDERS=/,/"[[:space:]]*$/p' "$ROOT/.env" | sed -e 's/^INBOX_FOLDERS=//' -e 's/"//g' | tr ',' '\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | grep -v '^$' | head -1)"
+	INBOX="${INBOX/#\~/$HOME}"
+fi
+[ -n "$INBOX" ] || { echo "no inbox: set INBOX_FOLDERS in .env or VOICE_MEMOS_INBOX" >&2; exit 2; }
+DEST="$INBOX/meeting-recordings"
+
+mkdir -p "$(dirname "$STATE")"; touch "$STATE"
+if [ -z "$SINCE" ]; then
+	LAST="$(cut -f2 "$STATE" | sort | tail -1)"
+	if [ -n "$LAST" ]; then SINCE="$LAST"; else SINCE="$(date -v-2d +%Y-%m-%d)"; fi
+fi
+SINCE_EPOCH="$(date -j -f '%Y-%m-%d %H:%M:%S' "$SINCE 00:00:00" +%s)"
+SINCE_APPLE=$((SINCE_EPOCH - 978307200))
+STAGE="$TMP/stage"; mkdir -p "$STAGE"
 
 if [ "${VOICE_MEMOS_VIA_HELPER:-}" != 1 ] && [ -n "${VOICE_MEMOS_STORE:-}" ] && head -c 1 "$STORE/CloudRecordings.db" >/dev/null 2>&1; then
 	# a readable store named by hand (a test store): copy it directly, with no helper
