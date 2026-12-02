@@ -1,6 +1,6 @@
 name: rnd/change-requests
-description: A proposed product change with source gaps, acceptance and linked stories; approval is explicit.
-use_when: when a source gap or requested behavior changes the product contract, record the proposed change and acceptance before scheduling implementation
+description: A proposed product change, with the evidence that would accept it.
+use_when: a source gap or an ask changes what a product does, before implementation is scheduled.
 storage:
   path: data/rnd/change-requests
   format: md
@@ -40,7 +40,7 @@ fields:
     many: true
   status:
     type: string
-    description: Decision on the change, not implementation progress.
+    description: Decision on the change, not implementation progress. Approval is explicit, never assumed.
     enum:
       - suggested
       - accepted

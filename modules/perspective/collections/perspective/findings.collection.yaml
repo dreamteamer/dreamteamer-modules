@@ -3,9 +3,9 @@
 # lives in the schema, not in advice: `evidence_count` is required, `standing` follows it, and the
 # body ends with `(n sessions)` — bin/check-records.mjs fails a body that does not.
 name: perspective/findings
-description: One observation about a person's work, with the evidence behind it and how many distinct sessions or windows support it.
+description: One observation about a person's work, with its evidence and count.
 use_when: >-
-  the findings pass runs over digests, windows and answers — write each observation here with its refs and count; the interview confirms or refutes them; proposals cite only confirmed ones. Search here before re-deriving a pattern from the same evidence
+  the findings pass writes an observation, or before re-deriving a pattern from the evidence.
 storage: {path: data/perspective/findings, format: md}
 ids:
   from: "{{ contributor }}/{{ kind }}--{{ name | slug }}"
@@ -54,6 +54,7 @@ fields:
     type: perspective/proposals
     many: true
     mirror_of: justified_by
+    description: The proposals this finding justifies. Proposals cite only confirmed findings.
   questions:
     type: perspective/questions
     many: true

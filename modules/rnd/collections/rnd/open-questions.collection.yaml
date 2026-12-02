@@ -17,9 +17,9 @@
 # as a finding. When the evidence runs out, the correct move is a record HERE.
 name: rnd/open-questions
 description: >-
-  The residue of research — what reading MORE cannot settle. Closed by a CHOICE or by primary contact with a real person, never by another crawl.
+  A question more reading cannot settle; a choice or a real person closes it.
 use_when: >-
-  you are about to research something, or about to answer a hard question by guessing — search here first
+  about to research something, or about to answer a hard question by guessing.
 storage:
   path: data/rnd/open-questions
   format: md
@@ -30,7 +30,7 @@ fields:
   name:
     type: string
     required: true
-    description: A short handle — the thing you would say out loud. Drives the id.
+    description: A short handle — the thing you would say out loud. Drives the id. Before researching or guessing an answer, search here.
   question:
     type: string
     required: true
@@ -78,7 +78,7 @@ fields:
       The concrete cheapest next action that would close this — "ask three of the built-own-tool cohort what made them stop", "ship it and count". Vague answers here are how these rot.
   resolution:
     type: string
-    description: What was decided or found, once it closes. The record stays; it does not get deleted.
+    description: What was decided or found, once it closes. The record stays; it does not get deleted. A question closes by a choice or by primary contact with a real person, never by another crawl.
   resolved_on:
     type: date
     description: When it closed.

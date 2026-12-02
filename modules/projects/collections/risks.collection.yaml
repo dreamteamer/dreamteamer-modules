@@ -10,9 +10,9 @@
 # hopes.
 name: risks
 description: >-
-  A named thing that could go wrong on a project — with an owner, the evidence it is real, how likely and how bad the sources say it is, and what is documented as the treatment.
+  A named thing that could go wrong on a project, with its owner and evidence.
 use_when: >-
-  an exposure is named — in a meeting, a review, an estimate that rests on an unverified claim — write it here with `owner` and `evidence`, never as a table row in a note; asked "what threatens this plan" or "what does <person> carry", list here by `project` or `owner`. Search here before re-deriving an exposure a review already named, and before calling anything de-risked: `status` only reaches `closed` through a change in the world, written in `mitigation` and quotable
+  an exposure is named, or you ask what threatens a plan or what a person carries.
 storage: {path: data/risks, format: md}
 # The register code is the id: a register is read and spoken by its codes.
 ids:
@@ -27,7 +27,8 @@ fields:
   name:
     type: string
     required: true
-    description: The risk in one line — what goes wrong, not what should be done about it. Any script is welcome; the code carries the id.
+    description: >-
+      The risk in one line — what goes wrong, not what should be done about it. Any script is welcome; the code carries the id. Before adding one, search for an exposure a review already named. A record here is never a table row in a note.
   project:
     type: projects
     required: true
@@ -54,12 +55,12 @@ fields:
     type: users
     required: true
     description: >-
-      Who carries it: accountable for the mitigation moving, not necessarily the person who created the exposure. Required, so an ownerless risk cannot be written.
+      Who carries it: accountable for the mitigation moving, not necessarily the person who created the exposure. Required, so an ownerless risk cannot be written. List by this field to see what a person carries, and by `project` to see what threatens a plan.
   evidence:
     type: string
     required: true
     description: >-
-      Where this was seen — the meeting, the quote, the record, dated.
+      Where this was seen — the meeting, the quote, the record, dated. An exposure can also be named in a review, or in an estimate that rests on an unverified claim.
   indicator:
     type: string
     description: >-
@@ -72,7 +73,7 @@ fields:
     required: true
     enum: [open, mitigating, accepted, materialised, closed]
     description: >-
-      Where it stands. `open` — named, nothing moving. `mitigating` — the documented treatment is in motion. `accepted` — someone with the authority decided to live with it, and `mitigation` says who. `materialised` — it happened; the record stays as the register's memory. `closed` — retired through `gate` or gone in the world, both quotable.
+      Where it stands. `open` — named, nothing moving. `mitigating` — the documented treatment is in motion. `accepted` — someone with the authority decided to live with it, and `mitigation` says who. `materialised` — it happened; the record stays as the register's memory. `closed` — retired through `gate` or gone in the world, both quotable. Before calling anything de-risked, read this field; `closed` is reached only through a change in the world, written in `mitigation`.
   affects:
     type: string
     many: true

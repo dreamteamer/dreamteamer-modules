@@ -1,8 +1,8 @@
 name: engagements
 description: >-
-  One working relationship with a company, from the first conversation to the end of the work: a lead while it is being sold, a client while it is being delivered, closed when it is over. One record for the whole arc, so its history never splits across two collections.
+  One working relationship with a company, from lead to closed.
 use_when: >-
-  a company is being sold to or worked for — read its engagement before a call, a prep or a critique, and update it after one; asked "where does X stand", "who is our champion there" or "what do we owe them", the answer is here
+  a company is sold to or worked for: read before a call, update after one; or asked where it stands.
 storage:
   path: data/engagements
   format: md
@@ -13,7 +13,7 @@ fields:
   name:
     type: string
     required: true
-    description: What this engagement is called — usually the company, or the programme when one company runs several.
+    description: What this engagement is called — usually the company, or the programme when one company runs several. One record holds the whole arc from lead to closed, so its history never splits across two collections.
   description:
     type: string
     description: One line on what the engagement is, for someone who has never seen it.
@@ -76,7 +76,7 @@ fields:
   content:
     type: markdown
     body: true
-    description: The engagement's page — scope, what they want, what was decided, whatever a person reads before a call.
+    description: The engagement's page — scope, what they want, what was decided, whatever a person reads before a call. Read it before writing a prep or a critique too.
   author:
     type: string
     examples: ['agents/claude-code', 'scripts/read-git@2']

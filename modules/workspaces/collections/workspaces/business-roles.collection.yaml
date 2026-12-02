@@ -1,7 +1,8 @@
 {
   "name": "workspaces/business-roles",
   "title": "Roles",
-  "description": "Organization taxonomy; not a provider permission.",
+  "description": "A role label in an organization's taxonomy, not a provider permission.",
+  "use_when": "a member's organization role needs a normalized label.",
   "storage": { "path": "data/workspaces/business-roles", "format": "md", "suffix": "business-role" },
   "ids": { "from": "{{ name | slug }}", "pattern": "^[a-z0-9][a-z0-9-]*$" },
   "fields":

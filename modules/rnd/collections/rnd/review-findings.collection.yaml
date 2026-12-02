@@ -2,9 +2,9 @@
 # A finding that becomes work points at the `rnd/issues` or `rnd/change-requests` record that carries it.
 name: rnd/review-findings
 description: >-
-  One problem a review raised — the claim, where it is, how bad it is, the concrete scenario that goes wrong, and what became of it. Tracked from `open` to a final status on its own.
+  One problem a review raised, tracked on its own from open to a final status.
 use_when: >-
-  a review raises a problem — write one record per problem under its `review`, with `location` and `failure_scenario`, rather than a bullet in the review's body; asked "what is still open from that review" or "what did we decide about that comment", list here by `review` and `status`. When the fix is real work, file the `rnd/issues` or `rnd/change-requests` record and link it here
+  a review raises a problem, or asked what is still open or was decided from a review.
 storage:
   path: data/rnd/review-findings
   format: md
@@ -20,11 +20,11 @@ fields:
   name:
     type: string
     required: true
-    description: The claim alone, in one line — what is wrong, not why it matters.
+    description: The claim alone, in one line — what is wrong, not why it matters. Write one record per problem, with `location` and `failure_scenario`, rather than a bullet in the review's body.
   review:
     type: rnd/reviews
     required: true
-    description: The review that raised it — also the id's folder.
+    description: The review that raised it — also the id's folder. List a review's findings by `review` and `status`.
   subject:
     type: [rnd/design-docs, rnd/prototypes, rnd/screens, rnd/products, rnd/user-stories, rnd/user-journeys, rnd/change-requests, rnd/features, rnd/issues, rnd/research-docs, rnd/design-systems, rnd/tests, rnd/implementation-plans]
     description: The record the finding is about, when it is narrower than the review's subject — one screen of a reviewed prototype, one story of a reviewed design.

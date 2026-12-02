@@ -1,8 +1,8 @@
 name: rnd/screens
 description: >-
-  ONE SCREEN of a product we are building — the unit a replica is BUILT in and REGRESSED against. A screen carries its own route, the reference route it mirrors, the states it must render, and where its build stands; `source` says whether it exists because a reference HAS it, because the scope REQUIRES it, or both. The inventory is therefore the build list and the regression list at once: "which screens are unbuilt" and "which required screens no reference taught us" are both filters here rather than prose somebody has to re-read a PRD to answer.
+  One screen of a product being built: the unit of build and of regression.
 use_when: >-
-  a product is being replicated or specified screen by screen — enumerate the screens here BEFORE building, one record each, so the set is countable and a missing screen is a query rather than a discovery. Read here before asking "what is left to build" or "does our version cover theirs"; every `rnd/user-stories` record points at the screen it runs through, so a screen with no stories is a screen nobody has said what it is FOR. A screen whose `source` is `scope-required` is the dangerous kind — no reference demonstrates it, so it will be missed by anyone building from screenshots alone
+  a product is specified or replicated screen by screen, or asked what is left to build.
 storage: {path: data/rnd/screens, format: md}
 # The id comes from `key`, not from `name`. A name in a non-Latin script does not fail the engine's
 # `slug` filter (`slugOrHash`): it becomes an `x1a2b3c4` hash. `key` is the Latin handle; `name` is
@@ -14,7 +14,7 @@ fields:
   key:
     type: string
     required: true
-    description: The latin handle that becomes the id — `dashboard`, `grant`, `personal-data`. Lowercase, hyphenated. It exists because a name in a non-Latin script would hash.
+    description: The latin handle that becomes the id — `dashboard`, `grant`, `personal-data`. Lowercase, hyphenated. It exists because a name in a non-Latin script would hash. Before building, enumerate the screens here, one record each, so the set is countable and a missing screen is a query rather than a discovery.
   name:
     type: string
     required: true
@@ -72,7 +72,7 @@ fields:
     type: string
     default: not-started
     enum: [not-started, in-progress, built, verified]
-    description: "`built` means it renders in the prototype; `verified` means a regression check compared it against the reference and passed; set it from that check's result, never by reading the screen."
+    description: "`built` means it renders in the prototype; `verified` means a regression check compared it against the reference and passed; set it from that check's result, never by reading the screen. The inventory is the build list and the regression list at once, so which screens are unbuilt, what is left to build and whether our version covers theirs are filters here."
   design_doc:
     type: rnd/design-docs
     description: The design doc this screen is specified in.
@@ -87,7 +87,7 @@ fields:
     type: rnd/user-stories
     many: true
     mirror_of: screen
-    description: GENERATED — the stories that run through this screen. Set `screen` on the story.
+    description: GENERATED — the stories that run through this screen. Set `screen` on the story. A screen with no stories is a screen nobody has said what it is for.
   tags:
     type: string
     many: true

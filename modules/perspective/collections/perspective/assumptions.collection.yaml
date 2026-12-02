@@ -19,9 +19,9 @@
 # assumption with nothing resting on it did not need writing.
 name: perspective/assumptions
 description: >-
-  A belief this retrospective ran on where the evidence stopped — with the observation that would prove it wrong, and what falls if it does.
+  A belief a retrospective ran on where the evidence stopped.
 use_when: >-
-  a pass has to supply something the evidence does not settle — that two handles are one person, that the reachable repos are the work that mattered, that a period covers the interesting arc — write it here WITH its `wrong_if` and the records it `affects`, rather than letting it ride unstated inside a finding. Read here before trusting a perspective: an `unsettled` assumption with several `affects` is the cheapest question to ask a person, and a `refuted` one names exactly what to re-derive
+  a pass must assume what the evidence does not settle, or before trusting a perspective.
 storage: {path: data/perspective/assumptions, format: md}
 ids:
   from: "{{ contributor }}/{{ kind }}--{{ name | slug }}"
@@ -30,7 +30,7 @@ fields:
   retrospective: {type: perspective/retrospective-sessions, required: true, description: The retrospective session that FIRST wrote this record.}
   last_seen_in: {type: perspective/retrospective-sessions, description: 'The most recent session that confirmed or updated it. Absent means exactly one session has ever touched it, which is how "new since last time" is answered without a diff.'}
   contributor: {type: string, required: true, pattern: '^[a-z0-9-]+$', description: 'WHOSE this is, as a slug — and the FIRST SEGMENT OF THE ID, which is what makes a second retrospective revisit this assumption rather than write one beside it.'}
-  name: {type: string, required: true, description: 'The belief in ONE LINE, stated as a claim: "the two git identities are one person", "the unreadable codex tree held no work".'}
+  name: {type: string, required: true, description: 'The belief in ONE LINE, stated as a claim: "the two git identities are one person", "the unreadable codex tree held no work". Others: "the reachable repos are the work that mattered", "the period covers the interesting arc". Write the belief here with its `wrong_if` and `affects` rather than leaving it unstated inside a finding.'}
   kind:
     type: string
     required: true
@@ -56,7 +56,7 @@ fields:
     default: held
     enum: [held, unsettled, confirmed, refuted, moot]
     description: >-
-      `held` — the run is operating on it and nothing has tested it. `unsettled` — a question was generated and has not been answered. `confirmed` / `refuted` — a person ANSWERED, or an observation matched `wrong_if`; never set either from more evidence of the same kind that produced the assumption. `moot` — what rested on it is gone.
+      `held` — the run is operating on it and nothing has tested it. `unsettled` — a question was generated and has not been answered. `confirmed` / `refuted` — a person ANSWERED, or an observation matched `wrong_if`; never set either from more evidence of the same kind that produced the assumption. `moot` — what rested on it is gone. An `unsettled` assumption with several `affects` is the cheapest question to ask a person.
   affects:
     type: string
     many: true

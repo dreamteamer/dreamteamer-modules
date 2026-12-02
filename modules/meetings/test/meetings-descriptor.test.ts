@@ -110,13 +110,16 @@ test("description is sensitive, like attendees and organizer: a Teams invite car
   assert.match(d.fields.description.description, /passcode/)
 })
 
-test("the write: line names exactly what the store refuses — name and starts, not company", () => {
-  const line = fs
-    .readFileSync(path.join(root, "CLAUDE.md"), "utf8")
-    .split("\n")
-    .find(l => /^\s+write: /.test(l) && /privacy enum\(2\)/.test(l))
-  assert.ok(line, "no write: line for meetings")
-  assert.match(line, /write: required name · starts;/)
+test("the store refuses a meeting without name or starts, not one without company — and a write: line, where the engine prints one, says so", () => {
+  const text = fs.readFileSync(path.join(root, "CLAUDE.md"), "utf8")
+  // an engine that prints one line per collection (its listing has a block of its own) prints no
+  // write: line: the descriptor is where a session reads what the store refuses
+  if (!text.includes("dreamteamer:listing:begin")) {
+    const line = text.split("\n").find(l => /^\s+write: /.test(l) && /privacy enum\(2\)/.test(l))
+    assert.ok(line, "no write: line for meetings")
+    assert.match(line, /write: required name · starts;/)
+  }
+  assert.equal(d.fields.name.required, true)
   assert.equal(d.fields.starts.required, true, "the descriptor and the write: line must agree that starts is required")
   assert.notEqual(d.fields.company.required, true)
 })

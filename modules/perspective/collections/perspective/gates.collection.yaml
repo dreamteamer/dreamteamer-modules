@@ -24,9 +24,9 @@
 # and a gate whose check the guard already performs cites the guard's own output as its `measured`.
 name: perspective/gates
 description: >-
-  One condition this retrospective had to meet at a stage boundary, with the verdict and the measurement behind it.
+  One condition a retrospective had to meet at a stage boundary, with its verdict.
 use_when: >-
-  a stage is about to advance — evaluate its gates and write one record each, quoting what was measured; and before trusting a perspective, read here rather than the prose: an `unmet` blocking gate, or a `waived` one, is the honest limit of what the run can claim. A gate with a `pass` and no `measured` is the thing to distrust most
+  a stage is about to advance, or before trusting what a perspective claims.
 storage: {path: data/perspective/gates, format: md}
 ids:
   from: "{{ retrospective | basename }}/{{ gate }}"
@@ -65,7 +65,7 @@ fields:
     default: not-run
     enum: [pass, unmet, waived, not-run]
     description: >-
-      `pass` — the condition holds, and `measured` says how it was established. `unmet` — it does not, and the run either stops or carries the limit forward. `waived` — a person decided to proceed anyway; `waived_because` is required and is the most valuable text in the record. `not-run` — the gate was never evaluated, which is honest and is NOT the same as passing.
+      `pass` — the condition holds, and `measured` says how it was established. `unmet` — it does not, and the run either stops or carries the limit forward. `waived` — a person decided to proceed anyway; `waived_because` is required and is the most valuable text in the record. `not-run` — the gate was never evaluated, which is honest and is NOT the same as passing. Before trusting a perspective, read the verdicts here rather than the prose: an `unmet` blocking gate, or a `waived` one, is the honest limit of what the run can claim.
   blocking:
     type: boolean
     default: true

@@ -3,15 +3,15 @@
 # A session on a fresh workspace bootstraps it; a session on an existing one proposes changes.
 name: perspective/retrospective-sessions
 description: >-
-  One retrospective session — one run of the workflow over a contributor's evidence: who it was about, when it ran, which stage it reached, and what it produced. The evidence and the model it writes are keyed by the CONTRIBUTOR and outlive it; this record is the run log.
+  The log of one retrospective run over a contributor's evidence.
 use_when: >-
-  starting or resuming a retrospective (/run-retrospective) — read the latest record here for the stage to continue from; asked "where did I get to" or "what did the last run conclude" — the answer is here, never re-derived from the evidence
+  starting or resuming a retrospective, or someone asks where a run got to or what it concluded.
 storage: {path: data/perspective/retrospective-sessions, format: md}
 ids:
   from: "{{ started | date }}--{{ contributor }}"
   pattern: "^\\d{4}-\\d{2}-\\d{2}--[a-z0-9-]+$"
 fields:
-  contributor: {type: string, required: true, pattern: '^[a-z0-9-]+$', description: 'WHO this retrospective is about, as a slug (`dana-o`). It is the FIRST SEGMENT of every evidence and model id this session writes, and the second half of this record''s own id. The addresses they appear under go in `handles`.'}
+  contributor: {type: string, required: true, pattern: '^[a-z0-9-]+$', description: 'WHO this retrospective is about, as a slug (`dana-o`). It is the FIRST SEGMENT of every evidence and model id this session writes, and the second half of this record''s own id. The addresses they appear under go in `handles`. The evidence and the model a run writes are keyed by the contributor and outlive it; this record is the run log.'}
   # ── IDENTITY, SPELLED THE WAY `perspective/users` SPELLS IT ──────────────────────────────────
   # A slug is what the ids are keyed by; it is not what the evidence carries. Git has an author
   # email, Asana a gid, mail an address — and the readers decide, per commit and per ticket, whether
@@ -51,7 +51,7 @@ fields:
       - done
       - abandoned
     description: >-
-      THE GATE. The last stage completed. /run-retrospective reads it and runs the NEXT stage; on `done` it offers a new session. `abandoned` carries `stopped_because`. Each value is set by exactly ONE row of the skill's stage table, and this list and that table are one list.
+      THE GATE. The last stage completed. /run-retrospective reads it and runs the NEXT stage; on `done` it offers a new session. `abandoned` carries `stopped_because`. Each value is set by exactly ONE row of the skill's stage table, and this list and that table are one list. Read where a run got to and what it concluded here; never re-derive it from the evidence.
   on_workspace:
     type: string
     default: fresh

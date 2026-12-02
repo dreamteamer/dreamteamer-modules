@@ -1,8 +1,8 @@
 name: rnd/design-docs
 description: >-
-  How a thing should work, decided — the design that implementation follows.
+  A decided design: how a thing should work, which implementation follows.
 use_when: >-
-  how something should work is being decided — write the decision here before implementing, and read the existing doc before proposing a change to a product; a later recorded decision wins when they disagree. A brainstormed spec is a record here, not a file beside the code
+  deciding how something should work, or before proposing a change to a product.
 storage: {path: data/rnd/design-docs, format: md}
 ids:
   from: "{{ created | date }}--{{ name | slug }}"
@@ -11,7 +11,7 @@ fields:
   name:
     type: string
     required: true
-    description: What this design is called.
+    description: What this design is called. A brainstormed spec is a record here, not a file beside the code.
   description:
     type: string
     description: One line on what is being designed.
@@ -64,7 +64,7 @@ fields:
   content:
     type: markdown
     body: true
-    description: The design itself — the intended shape of the thing, and why it is shaped that way. When written from references, the PRD.
+    description: The design itself — the intended shape of the thing, and why it is shaped that way. When written from references, the PRD. Write it before implementing.
   tags:
     type: string
     many: true
@@ -75,7 +75,7 @@ fields:
     type: string
     default: draft
     enum: [draft, active, superseded]
-    description: '`active` is the design currently being built to. `superseded` means a later doc won.'
+    description: '`active` is the design currently being built to. `superseded` means a later doc won. When two designs disagree, the later recorded decision wins.'
   author:
     type: string
     examples: ['agents/claude-code', 'scripts/read-git@2']

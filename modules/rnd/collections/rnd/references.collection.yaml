@@ -1,8 +1,8 @@
 name: rnd/references
 description: >-
-  A product, feature, flow or document worth modelling on — the thing a PRD is written AGAINST. The record holds what was observed (a recording, a screenshots folder, a URL), and `prd`: the reverse-engineered spec written as the PROMPT that would regenerate the reference. A reference is evidence for a design, never a design of ours — `design-docs.references` says which of ours it informed.
+  A product, feature, flow or document a design of ours is modelled on.
 use_when: >-
-  a competitor's product, a screen recording, a design pattern or a document lands as "build something like THIS" — record it here FIRST (`/rnd:ingest-reference`), extract its screens, write its `prd`, and only then open the `design-docs` record that cites it; asked "what did we model X on", read here. Search before adding: one reference is cited by many design docs
+  something lands as "build something like this", or asked what we modelled a design on.
 storage:
   path: data/rnd/references
   format: md
@@ -14,7 +14,7 @@ fields:
   name:
     type: string
     required: true
-    description: What the reference is called — usually `<maker> <surface>`, e.g. "Northwind grantee portal".
+    description: What the reference is called — usually `<maker> <surface>`, e.g. "Northwind grantee portal". Before adding one, search here, because one reference is cited by many design docs. Record it first with `/rnd:ingest-reference`, extract its screens and write its `prd`, and only then open the `design-docs` record that cites it.
   description:
     type: string
     description: One line on what it is and why it is worth modelling on.

@@ -11,9 +11,9 @@ name: meeting-analyses
 # inflection strips an s; `singular` names the word people actually say
 singular: meeting-analysis
 description: >-
-  A critical judgement of a call — claims validated, performance scrutinised. Built on the raw transcript, never on the summary.
+  A critique of a call, built on its transcript.
 use_when: >-
-  you ask how a call went, whether a claim held, why a deal was lost, or what the client actually asked for — the critique is here, built on the transcript. Also the first read before designing anything for that client
+  asked how a call went, if a claim held, why a deal was lost or what the client asked for, or designing for them.
 storage: {path: data/meeting-analyses, format: md, suffix: analysis}
 ids:
   from: "{{ created | date:YYYY/MM }}/{{ created | date }}--{{ name | slug }}"
@@ -67,7 +67,7 @@ fields:
   content:
     type: markdown
     body: true
-    description: The review itself — what held up, what did not, and what should change.
+    description: The review itself — what held up, what did not, and what should change. Built on the raw transcript, never on the summary.
   prompt:
     type: string
     description: A self-contained prompt that would regenerate this analysis from the same sources.

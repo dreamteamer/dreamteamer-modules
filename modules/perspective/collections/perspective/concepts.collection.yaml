@@ -16,9 +16,9 @@
 # an `origin: workspace` concept is normal (the workspace defined it and the person may never say it)
 # and on any other is the concept to delete.
 name: perspective/concepts
-description: A term a contributor uses with a stable meaning — the vocabulary their work runs on, in their own words.
+description: A term a contributor uses with a stable meaning, in their own words.
 use_when: >-
-  init seeds one per collection and skill the workspace defines (origin workspace); the extract stage writes one when a term recurs with one meaning across sessions or tickets; a perspective's dsl points here. Search before creating — a concept found twice is the next thing to delete
+  a term recurs with one meaning across the evidence, or a perspective needs its vocabulary.
 storage: {path: data/perspective/concepts, format: md}
 ids:
   from: "{{ contributor }}/{{ name | slug }}"
@@ -29,7 +29,7 @@ fields:
   retrospective: {type: perspective/retrospective-sessions, required: true, description: The retrospective session that FIRST wrote this record.}
   last_seen_in: {type: perspective/retrospective-sessions, description: 'The most recent session that confirmed or updated it. Absent means exactly one session has ever touched it, which is how "new since last time" is answered without a diff.'}
   contributor: {type: string, required: true, pattern: '^[a-z0-9-]+$', description: 'WHOSE this is, as a slug — and the FIRST SEGMENT OF THE ID. That is what makes a second retrospective UPDATE this record instead of writing one beside it. A plain slug rather than a reference, because an id segment cannot be one; the person''s own observed-world record is perspective/users/<contributor>/<their-name-slug>.'}
-  name: {type: string, required: true}
+  name: {type: string, required: true, description: 'The term. Before adding one, search the existing concepts; a concept found twice is the next thing to delete. A perspective''s `dsl` points here.'}
   definition:
     type: string
     description: >-
@@ -110,7 +110,7 @@ fields:
     type: string
     required: true
     enum: [workspace, conversation, ticket, commit, interview, email]
-    description: 'Where the term was found. workspace = a collection, skill or command that already defines it.'
+    description: 'Where the term was found. workspace = a collection, skill or command that already defines it. `init` seeds one concept per collection and skill the workspace defines; the extract stage writes one when a term recurs with one meaning across sessions or tickets.'
   source_ref: {type: string, description: 'For origin workspace: the entity that defines it, e.g. collections/projects or skills/running-retrospectives.'}
   evidence: {type: string, many: true, description: Qualified refs to conversations}
   evidence_count: {type: integer}

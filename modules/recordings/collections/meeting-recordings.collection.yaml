@@ -3,9 +3,9 @@
 # are N records with N transcripts.
 name: meeting-recordings
 description: >-
-  One captured audio file and its transcript — the evidence a meeting record hangs off.
+  One capture of a meeting, audio or pasted text, with its transcript.
 use_when: >-
-  an audio file or a pasted transcript arrives — it becomes a record here first (/fetch-new-recordings), is matched to its meeting, then transcribed; a meeting with no transcribed recording cannot be summarised or analysed
+  an audio file or pasted transcript arrives, or a meeting's transcript is needed.
 sensitive: true
 # codec md, not yaml: the record needs a body to hold the transcript.
 storage: {path: data/meeting-recordings, format: md}
@@ -18,7 +18,7 @@ fields:
   name:
     type: string
     required: true
-    description: What this capture is called — usually "[date] [who]", as the file was named.
+    description: What this capture is called — usually "[date] [who]", as the file was named. A capture becomes a record here first (`/fetch-new-recordings`), is then matched to its meeting, then transcribed.
   description:
     type: string
     description: One line on what was captured, when the name is not enough.
@@ -70,14 +70,14 @@ fields:
   meeting:
     type: meetings
     on_delete: restrict
-    description: The meeting this capture records. Empty means unmatched — /match-recording-to-meeting's queue.
+    description: The meeting this capture records. Empty means unmatched — /match-recording-to-meeting's queue. The capture is the evidence the meeting record hangs off.
   # The block is the transcriber's OUTPUT, so its caveats live inside it: `notes` here is what the
   # transcriber could not settle (a corrected speaker count, an unmapped label), and the record's
   # top-level `notes` stays a person's note about the capture. Two hands, two fields.
   transcription:
     type: map
     description: >-
-      The provenance block the transcribe skill writes — `engine`/`diarization`/`duration` or `source`/`method`, `language`, `speaker_count`, `speakers` (label → person), `generated`, and `notes`: the transcriber's own caveats. THIS is the "is it transcribed?" signal, never the body — a body pasted by hand with no block is exactly the case worth flagging.
+      The provenance block the transcribe skill writes — `engine`/`diarization`/`duration` or `source`/`method`, `language`, `speaker_count`, `speakers` (label → person), `generated`, and `notes`: the transcriber's own caveats. THIS is the "is it transcribed?" signal, never the body — a body pasted by hand with no block is exactly the case worth flagging. A meeting with no transcribed recording cannot be summarised or analysed.
   transcript:
     type: markdown
     body: true

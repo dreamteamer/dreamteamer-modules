@@ -1,4 +1,7 @@
 name: proofs
+description: A check that a skill, command, binding or script does what it claims.
+use_when: >-
+  a capability has to be proved rather than claimed: write the proof here and run `dt prove`.
 storage:
   path: proofs
   format: yaml

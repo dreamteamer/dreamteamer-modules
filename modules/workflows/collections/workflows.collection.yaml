@@ -1,8 +1,8 @@
 name: workflows
 description: >-
-  A chain of commands written down: which command runs over which records, in what order, and where a person decides. A document and nothing more — how far a run got is read off the records the commands touch, never stored here.
+  A chain of commands written down, with where a person decides.
 use_when: >-
-  the same chain of commands is run again and again over many records — meetings through to a deployment, a sweep of new leads — and should run the same way each time: read the workflow here and run it with /workflow:run; a shipped one is installed with `npx dt-workflows install <id>`. Never to track a run: no run is recorded, and running again is resuming
+  the same chain of commands runs again and again over many records and must run the same way.
 storage:
   path: data/workflows
   format: md
@@ -13,10 +13,12 @@ fields:
   name:
     type: string
     required: true
-    description: What the workflow is called. The id is this name, slugged.
+    description: >-
+      What the workflow is called. The id is this name, slugged. A record here is a document and never tracks a run. No run is recorded, how far one got is read off the records the commands touch, and running again is resuming. Before adding one, see whether a shipped workflow fits; `npx dt-workflows install <id>` copies it in.
   description:
     type: string
-    description: One line on what a run produces, for someone choosing which workflow to run.
+    description: >-
+      One line on what a run produces, for someone choosing which workflow to run. A workflow suits a chain such as meetings through to a deployment, or a sweep of new leads.
   status:
     type: string
     default: draft
@@ -29,7 +31,7 @@ fields:
     required: true
     item_title: '{{ name }}'
     description: >-
-      The steps in run order. Each names the command, the collection it walks and the filter that makes its record set; the command's own binding still decides which of those records it can run on now (`dt next`).
+      The steps in run order. Each names the command, the collection it walks and the filter that makes its record set; the command's own binding still decides which of those records it can run on now (`dt next`). Read the workflow here and run it with `/workflow:run`.
     fields:
       name:
         type: string

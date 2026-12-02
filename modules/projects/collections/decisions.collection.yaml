@@ -15,9 +15,9 @@
 # four reviewable fields are required of `person` and `agent` only (the `constraints` block).
 name: decisions
 description: >-
-  A decision made on a project, by a person or by an agent — what was chosen, what else was on the table, why, and how expensive it would be to undo. One table for both, with `decided_by` saying which.
+  A decision made on a project by a person or an agent, and why.
 use_when: >-
-  a choice is made that somebody could later ask "why did you do it THAT way?" about — in a meeting, in a commit message, or by an agent working unattended on somebody's behalf. Write it here, with `alternatives` and `reversibility`, BEFORE moving on; asked what has been decided about an effort, list here by `project` and read `decided_on`. Search here before deciding the same thing twice, and before reversing one: the earlier record stays and the new one names it in `supersedes`
+  a choice is made that someone could later question, or you ask what was decided on an effort.
 storage: {path: data/decisions, format: md}
 # `decided_on` is set by whoever records the decision, never taken from `created`, so a decision
 # written up a week later still files under the day it was made. Only its date part reaches the id.
@@ -33,7 +33,8 @@ fields:
   name:
     type: string
     required: true
-    description: A short handle for the fork — what was being decided, not what was chosen. Drives the id.
+    description: >-
+      A short handle for the fork — what was being decided, not what was chosen. Drives the id. Before adding one, search for an earlier decision on the same fork, so nothing is decided twice. Write the record before moving on, whether the choice was made in a meeting, in a commit message, or by an agent working unattended on somebody's behalf.
   decided_on:
     type: datetime
     required: true
@@ -66,7 +67,7 @@ fields:
   project:
     type: projects
     description: >-
-      The effort this decision belongs to. Empty for a decision that belongs to no project, such as how the workspace itself is run.
+      The effort this decision belongs to. Empty for a decision that belongs to no project, such as how the workspace itself is run. To see what has been decided about an effort, list by this field and read `decided_on`.
   kind:
     type: string
     enum: [data-model, scope, method, tooling, prioritization, fork-in-the-road, abandonment, cost, interpretation, commercial]

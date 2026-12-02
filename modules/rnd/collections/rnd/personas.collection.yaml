@@ -20,9 +20,9 @@
 # record that says neither cannot be checked and is refused.
 name: rnd/personas
 description: >-
-  Who a product is built for, in one of two kinds: a `panel` — a named panel of real people, each grounded in their own verbatim quotes, never a merged character, whose answer is the spread across members — or a `product-role`, a product user role with its goals, permissions and journeys.
+  Who a product is built for: a panel of real people, or a product user role.
 use_when: >-
-  asked how a market, a role or a client type would react — read the panel here and answer as the SPREAD of its members; build or extend a panel only from verbatim quotes of real people. Defining who uses a product, their jobs and permission boundaries — search the roles here before creating one, and point a story's or a journey's `personas` at it
+  asked how a market, role or client type would react, or defining who uses a product.
 storage: {path: data/rnd/personas, format: md}
 ids:
   # The first template whose fields are all present wins: a role's `key` when set, else the name
@@ -35,7 +35,7 @@ fields:
   name:
     type: string
     required: true
-    description: A role-and-situation label, never a fake human name. A fake name invites the model to invent a biography.
+    description: A role-and-situation label, never a fake human name. A fake name invites the model to invent a biography. Before adding a product role, search the roles here.
   kind:
     type: string
     required: true
@@ -101,7 +101,7 @@ fields:
       weight:
         type: string
         description: How much this member carries the panel — thick
-    description: The real people this panel is made of. Consulting the persona means querying each of these separately from their own quotes — never as a blend. Required of a `panel`.
+    description: The real people this panel is made of. Consulting the persona means querying each of these separately from their own quotes — never as a blend. Required of a `panel`. Asked how a market, a role or a client type would react, read the panel and answer as the spread across its members.
 
   n_meetings:
     type: number
@@ -137,7 +137,7 @@ fields:
           - translated
           - rendered
         description: verbatim = the speaker's own words with reliable attribution. translated = accurate content, our translation. rendered = a summarizer's English of degraded ASR — evidence of position, NEVER of phrasing.
-    description: The verbatim quote bank. Everything else in a panel is derived from it, and nothing may exist without it.
+    description: The verbatim quote bank. Everything else in a panel is derived from it, and nothing may exist without it. Build or extend a panel only from verbatim quotes of real people.
 
   coverage:
     type: object

@@ -1,8 +1,8 @@
 name: companies
 description: >-
-  An organisation — the record a contact, meeting, project, user, product or notebook names when it names a company.
+  An organisation, the record others name when they name a company.
 use_when: >-
-  an organisation is named — a contact's employer, a meeting's counterpart, a product's customer — find or create it here before the record that points at it
+  an organisation is named as an employer, counterpart or customer: find or create it here first.
 storage: {path: data/companies, format: md}
 ids: {from: "{{ name | slug }}"}
 fields:

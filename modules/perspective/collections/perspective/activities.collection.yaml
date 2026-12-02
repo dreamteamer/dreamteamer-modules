@@ -8,9 +8,9 @@
 # DECIDES to judge — evidence never contains one) and `starts`/`ends` (a plan is written ahead; these
 # are past tense). What IS copied is the relation spine — `project`, `lead` — and `real`.
 name: perspective/activities
-description: A bounded piece of a contributor's work reconstructed from sessions, commits and tickets around one or more topics.
+description: A bounded piece of a contributor's work, reconstructed from evidence.
 use_when: >-
-  the cluster stage writes them; a workflow cites them as its evidence; asked what a contributor was doing in a period and with whom — list here by started, group by topic or collaborator. A record with collaborators is collaborative work; a run of them is a collaborative workflow
+  the cluster stage writes one, or someone asks what a contributor did, when and with whom.
 storage: {path: data/perspective/activities, format: md}
 ids:
   from: "{{ contributor }}/{{ started | date }}--{{ name | slug }}"
@@ -32,7 +32,7 @@ fields:
   # A record whose contributor cannot be determined is not written: there is no id to write it under.
   # `started`/`ended`, NOT `starts`/`ends` — see the same note on `perspective/projects`. A plan rung is
   # scheduled; this is the window evidence exists in.
-  started: {type: date, required: true, description: 'The gantt''s x. First evidence date — past tense on purpose; `activities.starts` is a plan.'}
+  started: {type: date, required: true, description: 'The gantt''s x. First evidence date — past tense on purpose; `activities.starts` is a plan. List activities by this date, grouped by topic or collaborator.'}
   ended: {type: date, description: Last evidence date. Absent while ongoing.}
   status: {type: string, default: unknown, enum: [done, ongoing, abandoned, unknown], description: OBSERVED from the evidence}
   project:
@@ -46,13 +46,14 @@ fields:
   topics:
     type: perspective/topics
     many: true
+    description: The topics this work clusters around.
   # `collaborators`, NOT `seats` — the real collection's word for the same slot. A SEAT is
   # allocated by whoever wrote the plan; a collaborator is somebody the evidence put here. Same
   # target, same cardinality, different verb, and the verb is the fact.
   collaborators:
     type: perspective/users
     many: true
-  collaborative: {type: boolean, default: false, description: 'DERIVED: true iff collaborators is non-empty. check-records enforces the agreement.'}
+  collaborative: {type: boolean, default: false, description: 'DERIVED: true iff collaborators is non-empty. check-records enforces the agreement. A run of collaborative activities is a collaborative workflow.'}
   from_candidate:
     type: string
     description: >-
@@ -128,6 +129,7 @@ fields:
     type: perspective/workflows
     many: true
     mirror_of: activities
+    description: The workflows that cite this activity as their evidence.
   content: {type: markdown, body: true}
   author:
     type: string

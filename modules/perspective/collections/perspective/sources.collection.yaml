@@ -16,9 +16,9 @@
 # gives first-seen, last-seen and every run between, from one field. That is the module's own rule
 # applied to itself: a fact stored in two places is the next thing to delete.
 name: perspective/sources
-description: One inventoried evidence source — its kind, whether it could be read, and what it held.
+description: One evidence source a run inventoried, with its kind and reach.
 use_when: >-
-  the inventory stage runs, or a reader is about to run — a reader refuses to run unless its source here says `available`; asked "what could this session see" or "what was left out", list here
+  the inventory stage or a reader runs, or someone asks what a session could see or left out.
 storage:
   path: data/perspective/sources
   format: md
@@ -66,7 +66,7 @@ fields:
     type: string
     required: true
     enum: [available, unavailable, declined]
-    description: '`available` was read; `unavailable` was not there or not readable; `declined` the person said no — never re-asked in this session.'
+    description: '`available` was read; `unavailable` was not there or not readable; `declined` the person said no — never re-asked in this session. A reader refuses to run unless its source says `available`.'
   location:
     type: string
     examples: ['${userHome}/.claude/projects', '${env:REPOS_FOLDER}/acme/portal']

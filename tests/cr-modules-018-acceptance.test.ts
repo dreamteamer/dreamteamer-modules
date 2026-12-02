@@ -80,8 +80,10 @@ function walk(dir, base = dir) {
     .sort()
 }
 
-/** The entries of an instruction file that LIST commands and skills: a module's `skills: … · commands: …`
- *  line, and every line of the VERBS BOUND TO COLLECTIONS block. */
+/** The entries of an instruction file that LIST commands and skills. Before the engine printed one
+ *  line per collection: a module's `skills: … · commands: …` line, and every line of the VERBS BOUND
+ *  TO COLLECTIONS block. Since: the one `VERBS — ` line, and each "- `/name` — description" line of
+ *  the commands list a harness that does not discover commands is given. */
 function listingLines(text) {
   const lines = text.split("\n")
   const out = lines.filter(l => /^\s+(skills|commands|verbs|runs):\s/.test(l))
@@ -91,6 +93,7 @@ function listingLines(text) {
       if (!l.startsWith("- ")) break
       out.push(l)
     }
+  out.push(...lines.filter(l => l.startsWith("VERBS — ") || /^- `\/[^`]+` — /.test(l)))
   return out
 }
 

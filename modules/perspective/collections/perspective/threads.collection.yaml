@@ -7,9 +7,9 @@
 # weigh it — and refuses bodies, snippets, attachments and labels. A thread that a pass needs to
 # READ is opened in the mail client by its `url`; it is never copied here.
 name: perspective/threads
-description: One mail thread the contributor wrote in — subject, participants as handles, counts and dates. Counted, never judged; no bodies.
+description: One mail thread the contributor wrote in, as handles and counts, no bodies.
 use_when: >-
-  the gmail reader runs (it writes here); an activity, decision or finding needs a thread as evidence — cite the record, never the URL; asked who a contributor corresponds with or what they were writing about in a period, filter here by first_on and read `participants` and `subject`. The body of the mail is NOT here by design — open `url` in the mail client when a pass has to read one
+  the mail reader runs, or a record or question needs a contributor's correspondence.
 storage: {path: data/perspective/threads, format: md}
 ids:
   from: "{{ contributor }}/{{ source | basename }}/{{ external_id }}"
@@ -24,9 +24,9 @@ fields:
   participants: {type: string, many: true, description: 'Every address on the thread, lowercased, sorted — the contributor included. Joined to perspective/users.handles, never to a name.'}
   message_count: {type: integer, description: Messages in the thread.}
   contributor_messages: {type: integer, description: 'Of those, how many the contributor sent. A thread with 0 is never written — it is not their work.'}
-  first_on: {type: date, description: The first message's date. What the cluster pass places the thread on.}
+  first_on: {type: date, description: 'The first message''s date. What the cluster pass places the thread on. To see who a contributor corresponds with or what they wrote about in a period, filter by this and read `participants` and `subject`.'}
   last_on: {type: date}
-  url: {type: string, description: The thread in the mail client. Where a pass goes when it must read one.}
+  url: {type: string, description: 'The thread in the mail client. Where a pass goes when it must read one. As evidence, cite the thread record, never this URL.'}
   read_with: {type: string, description: 'Which reader version wrote this — `read-gmail@1`.'}
   activities:
     type: perspective/activities
@@ -35,7 +35,7 @@ fields:
   content:
     type: markdown
     body: true
-    description: One line of counts and dates, then the participants as handles. Never the mail.
+    description: One line of counts and dates, then the participants as handles. Never the mail. The body of the mail is not stored here by design, and everything here is counted, never judged.
   author:
     type: string
     examples: ['agents/claude-code', 'scripts/read-git@2']

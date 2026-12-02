@@ -3,9 +3,9 @@
 # The header's one-line answers are also fields, so a list can show them and `spec` can mirror back.
 name: rnd/implementation-plans
 description: >-
-  How an agreed design gets built, task by task — written for an engineer who has not seen the codebase or the spec. The body is the plan: a header (goal, architecture, tech stack, spec, global constraints, review focus) and bite-sized tasks, each naming its files, the interfaces it consumes and produces, and checkbox steps with the exact test and command.
+  How an agreed design gets built, task by task, not the design itself.
 use_when: >-
-  a design doc is agreed and the work spans more than one sitting — write the plan here before touching code, with `spec` pointing at the design it implements, and tick its steps as they land; asked "what is the plan for X", "which task are we on" or "what did the plan promise to test", read here. A design is `rnd/design-docs`; this is how to build it
+  an agreed design takes more than one sitting to build, or asked about a plan or its tasks.
 storage:
   path: data/rnd/implementation-plans
   format: md
@@ -68,7 +68,7 @@ fields:
     description: How many tasks the plan has.
   tasks_done:
     type: integer
-    description: How many have landed, tests green and committed — the progress marker; there is no separate run record.
+    description: How many have landed, tests green and committed — the progress marker; there is no separate run record. Tick the plan's steps as they land.
   tests:
     type: rnd/tests
     many: true
@@ -91,7 +91,7 @@ fields:
   content:
     type: markdown
     body: true
-    description: The plan itself, in the writing-plans shape — the header sections, then `### Task N` blocks with **Files**, **Interfaces** and `- [ ]` steps, each step one action with a checkable result.
+    description: The plan itself, in the writing-plans shape — the header sections, then `### Task N` blocks with **Files**, **Interfaces** and `- [ ]` steps, each step one action with a checkable result. Write it before touching code, for an engineer who has not seen the codebase or the spec, and give each step its exact test and command.
   tags:
     type: string
     many: true

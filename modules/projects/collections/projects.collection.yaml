@@ -1,8 +1,8 @@
 name: projects
 description: >-
-  One delivery effort with a start, an end and someone accountable — the record every deliverable, decision and risk hangs off. Not the thing being BUILT (a workspace with an R&D module keeps that as a product) and not the commercial funnel record: a project is the WORK, and `company` is enough to say whose it is.
+  One bounded delivery effort with a lead and dates; not the product built.
 use_when: >-
-  a bounded piece of delivery is agreed and needs a plan — create it here first, then its deliverables, decisions and risks; asked "where does this effort stand", "when does it start" or "who is on it", read here. The generated `deliverables`, `decisions` and `risks` mirrors are the plan, `lead` says who is accountable and `teams` who is staffed
+  agreed delivery needs a plan, or you ask where an effort stands or who is on it.
 storage: {path: data/projects, format: md}
 # A name with no Latin characters (Hebrew, Arabic, Cyrillic, CJK) slugs to an unreadable hash id
 # rather than failing. Pass `--id` explicitly for those: `dt add projects --id <latin-handle> --name "…"`.
@@ -13,7 +13,8 @@ fields:
   name:
     type: string
     required: true
-    description: What the project is called.
+    description: >-
+      What the project is called. A record here is the work, not the thing being built (a workspace with an R&D module keeps that as a product) and not the commercial funnel record. Create the project first, then its deliverables, decisions and risks; those three generated lists are the plan.
   code:
     type: string
     description: A short handle used in conversation and in register codes — optional, and free-form because every shop numbers differently.

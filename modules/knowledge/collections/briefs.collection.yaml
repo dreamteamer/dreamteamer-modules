@@ -1,10 +1,8 @@
 name: briefs
 description: >-
-  A document prepared for a reader: a deck outline, positioning thesis, progress report or
-  reference. Use meeting-preps instead when preparing for one specific meeting.
+  A document prepared for a reader; a meeting's prep is `meeting-preps`.
 use_when: >-
-  A document prepared for a reader: a deck outline, positioning thesis, progress report or
-  reference. Use meeting-preps instead when preparing for one specific meeting.
+  a deck outline, positioning thesis, progress report or reference is written for a reader.
 storage:
   path: data/briefs
   format: md

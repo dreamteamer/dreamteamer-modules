@@ -23,9 +23,9 @@
 # Writing the first kind here is the failure to avoid: it puts words in the decider's mouth and it
 # reads, on the page, exactly like a field somebody filled in correctly.
 name: perspective/decisions
-description: A decision a retrospective extracted from any source, with the identifier of where it was found.
+description: A decision a retrospective extracted, with where it was found.
 use_when: >-
-  init copies agent-decision-log and the decision log's rows in (source_kind decision-log); the extract stage writes one when a session or commit message states a choice with a reason; asked what was decided about a topic and where — filter by topics, read source_ref
+  a source states a choice with a reason, or someone asks what was decided about a topic and where.
 storage: {path: data/perspective/decisions, format: md}
 ids:
   from: "{{ contributor }}/{{ decided_on | date }}--{{ name | slug }}"
@@ -41,8 +41,8 @@ fields:
     type: string
     required: true
     enum: [agent-session, git-commit, decision-log, ticket, meeting, interview, email]
-    description: What kind of source it was extracted from.
-  source_ref: {type: string, required: true, description: 'THE IDENTIFIER, shaped by source_kind: a conversation ref for agent-session; a commit SHA for git-commit; agent-decision-log/<id> or DECISION-LOG.md#<row> for decision-log; a tickets ref; a meetings ref; a questions ref; a threads ref. check-records validates the shape.'}
+    description: What kind of source it was extracted from. `init` copies `agent-decision-log` and the decision log's rows in as `decision-log`; the extract stage writes one when a session or commit message states a choice with a reason.
+  source_ref: {type: string, required: true, description: 'THE IDENTIFIER, shaped by source_kind: a conversation ref for agent-session; a commit SHA for git-commit; agent-decision-log/<id> or DECISION-LOG.md#<row> for decision-log; a tickets ref; a meetings ref; a questions ref; a threads ref. check-records validates the shape. To find what was decided about a topic and where, filter by `topics` and read this.'}
   decided_on:
     type: date
     required: true

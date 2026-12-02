@@ -1,7 +1,8 @@
 name: strategies
 title: Strategies
 sensitive: true
-description: Reusable operational, conversational, and unblocking strategies. Classification does not grant authority.
+description: A reusable operational, conversational or unblocking strategy.
+use_when: work needs a reusable method to act, to lead a conversation or to get unblocked.
 storage:
   path: data/strategies
   format: md
@@ -68,6 +69,7 @@ fields:
   category:
     type: string
     title: Category
+    description: The current classification. Classification does not grant authority.
     enum:
       - operational
       - conversational

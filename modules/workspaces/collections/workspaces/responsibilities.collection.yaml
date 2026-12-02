@@ -1,7 +1,8 @@
 {
   "name": "workspaces/responsibilities",
   "title": "Responsibilities",
-  "description": "Organization taxonomy; not a provider permission.",
+  "description": "A responsibility label in an organization's taxonomy, not a provider permission.",
+  "use_when": "a member's internal responsibility needs a normalized label.",
   "storage": { "path": "data/workspaces/responsibilities", "format": "md", "suffix": "responsibility" },
   "ids": { "from": "{{ name | slug }}", "pattern": "^[a-z0-9][a-z0-9-]*$" },
   "fields":

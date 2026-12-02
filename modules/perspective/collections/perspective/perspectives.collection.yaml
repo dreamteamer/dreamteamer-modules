@@ -3,9 +3,9 @@
 # routines serialized INLINE at description level with a usage count each, because the workspace
 # already holds the real ones and a copy would drift.
 name: perspective/perspectives
-description: One contributor's perspective — the synthesised output of one retrospective run.
+description: One contributor's perspective, the synthesised output of one retrospective run.
 use_when: >-
-  the synthesise stage writes it, once per run; asked who this contributor is as a worker, what vocabulary they use, and what they actually run — read here first, then follow the refs
+  the synthesise stage writes it, or someone asks who a contributor is as a worker.
 storage: {path: data/perspective/perspectives, format: md}
 ids:
   from: "{{ contributor }}"
@@ -15,14 +15,14 @@ fields:
     type: perspective/retrospective-sessions
     required: true
     unique: true
-    description: The retrospective session that FIRST wrote this record.
+    description: The retrospective session that FIRST wrote this record. The synthesise stage writes one perspective per run.
   last_seen_in: {type: perspective/retrospective-sessions, description: 'The most recent session that confirmed or updated it. Absent means exactly one session has ever touched it, which is how "new since last time" is answered without a diff.'}
   contributor: {type: string, required: true, pattern: '^[a-z0-9-]+$', description: 'WHOSE this is, as a slug — and the FIRST SEGMENT OF THE ID. That is what makes a second retrospective UPDATE this record instead of writing one beside it. A plain slug rather than a reference, because an id segment cannot be one; the person''s own observed-world record is perspective/users/<contributor>/<their-name-slug>.'}
   role: {type: string, description: 'OBSERVED from behaviour — what this person does all day, never their title.'}
-  summary: {type: string, description: The perspective in a paragraph.}
+  summary: {type: string, description: 'The perspective in a paragraph. Read this record first, then follow its refs.'}
   period_start: {type: date}
   period_end: {type: date}
-  dsl: {type: perspective/concepts, many: true}
+  dsl: {type: perspective/concepts, many: true, description: The vocabulary this contributor uses.}
   topics: {type: perspective/topics, many: true}
   collaborators: {type: perspective/users, many: true}
   workflows: {type: perspective/workflows, many: true}

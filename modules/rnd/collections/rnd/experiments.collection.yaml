@@ -1,8 +1,8 @@
 name: rnd/experiments
 description: >-
-  One controlled experiment this workspace runs on its own tooling or data — the falsifiable question, the design, the runs, and what was actually learned. The record IS the lab notebook; a superseded design is git history, never a second record.
+  One controlled experiment this workspace runs on its own tooling or data.
 use_when: >-
-  you are about to test a hypothesis with runs and measurements rather than by reading — search here first (a prior experiment may already answer it), and log yours before running it
+  a hypothesis is to be tested with runs and measurements rather than by reading.
 storage: {path: data/rnd/experiments, format: md}
 ids:
   from: "{{ started | date }}--{{ name | slug }}"
@@ -11,7 +11,7 @@ fields:
   name:
     type: string
     required: true
-    description: The experiment in one line — what is being tested, not the method.
+    description: The experiment in one line — what is being tested, not the method. Before adding one, search here, because a prior experiment may already answer it, and log yours before running it. A superseded design is git history, never a second record.
   question:
     type: string
     required: true

@@ -1,12 +1,8 @@
 name: meta-analyses
 description: >-
-  Cross-record synthesis over a period: recurring patterns, themes, blind spots and strategy. May
-  combine thought captures, documents, sessions and meeting analyses; not a replacement for
-  transcript-grounded meeting critique.
+  A synthesis across a period's records: patterns, themes, blind spots, strategy.
 use_when: >-
-  Cross-record synthesis over a period: recurring patterns, themes, blind spots and strategy. May
-  combine thought captures, documents, sessions and meeting analyses; not a replacement for
-  transcript-grounded meeting critique.
+  asked what recurs across captures, documents, sessions or meeting analyses.
 storage:
   path: data/meta-analyses
   format: md
@@ -17,7 +13,7 @@ ids:
 fields:
   title:
     type: string
-    description: The synthesis title, ideally the claim it makes.
+    description: The synthesis title, ideally the claim it makes. A record here does not replace a transcript-grounded critique of a meeting.
     required: true
   content:
     type: markdown

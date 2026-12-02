@@ -4,9 +4,9 @@
 # off".
 name: deliverables
 description: >-
-  An artefact a project owes somebody — a document, a build, a dataset, a trained team. Not the work that produces it (`tasks`) and not the outcome it serves: a deliverable is the THING that changes hands, and it is accepted rather than done.
+  An artefact a project owes somebody; the work that makes it is a task.
 use_when: >-
-  a plan promises somebody an artefact — a deck, a spec, a release, a migrated dataset, a trained team — record it here with `due` and who accepts it; asked "what do we owe and by when", or "what has actually been handed over", list here by `due` and by `status`. `accepted_by` is a contact and not a user: acceptance is somebody else's act, and a deliverable this workspace signs off for itself is a task, not an acceptance
+  a plan promises somebody an artefact, or you ask what is owed and what was handed over.
 storage: {path: data/deliverables, format: md}
 # Project-scoped, because `project` is required: two plans may each owe a "final report".
 ids:
@@ -21,7 +21,8 @@ fields:
   name:
     type: string
     required: true
-    description: What the artefact is, as it would be written on an invoice line or a handover note.
+    description: >-
+      What the artefact is, as it would be written on an invoice line or a handover note. A record here is the thing that changes hands, not the outcome it serves, and it is accepted rather than done.
   project:
     type: projects
     required: true
@@ -38,7 +39,8 @@ fields:
   # ── WHEN, AND WHETHER IT LANDED ───────────────────────────────────────────────────────────────
   due:
     type: date
-    description: When it is owed by, as an absolute date. Absent means nobody has committed to one.
+    description: >-
+      When it is owed by, as an absolute date. Absent means nobody has committed to one. List by this field and by `status` to see what is owed and by when, and what has been handed over.
   delivered_on:
     type: date
     description: When it actually changed hands, not when it was finished.

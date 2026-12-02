@@ -1,9 +1,9 @@
 name: routines
 title: Routines
 description: >-
-  A recurring commitment — a chore that comes round on a rule and is never done, only done this time. A one-off commitment is a task.
+  A recurring commitment that comes round on a rule; a one-off commitment is a task.
 use_when: >-
-  something has to happen again and again on a schedule — a renewal, a filing, a weekly sweep — and a task would have to be re-created each time; asked "what recurs" or "what is due this month", list here by `next_due`
+  something recurs on a schedule, or you ask what recurs or what is due soon.
 storage: {path: data/routines, format: md}
 ids:
   from: "{{ name | slug }}"
@@ -12,7 +12,8 @@ fields:
   name:
     type: string
     required: true
-    description: The chore in one line, starting with a verb — "renew the car insurance", not "car insurance".
+    description: >-
+      The chore in one line, starting with a verb — "renew the car insurance", not "car insurance". A routine is never done, only done this time. Use one for a renewal, a filing or a weekly sweep that a task would have to be re-created for each time.
   recurrence:
     type: string
     required: true
@@ -27,7 +28,7 @@ fields:
   next_due:
     type: date
     description: >-
-      The next date this is owed — the first occurrence on or after today, written by `rrule.mjs roll`; set `recurrence` and `anchor`, never this. Empty on a daily routine by design, and empty on any other when `anchor` is missing.
+      The next date this is owed — the first occurrence on or after today, written by `rrule.mjs roll`; set `recurrence` and `anchor`, never this. Empty on a daily routine by design, and empty on any other when `anchor` is missing. List by this field to see what is due.
   status:
     type: string
     default: active
