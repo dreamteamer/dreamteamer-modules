@@ -25,7 +25,6 @@ import {
   buildMarkerHelper,
   sha256,
   launchdReachable,
-  loadedJobs,
   NO_LAUNCHD,
   type Sandbox,
 } from "./helpers.ts"
@@ -691,7 +690,6 @@ describe("the script on a Mac", { skip: macOnly }, () => {
     const again = step(sb, [], via)
     assert.match(again.stdout, /0 copied, 2 already copied/)
     assert.equal(sha256(sb.helper), was)
-    assert.deepEqual(loadedJobs("dev.dreamteamer.voice-memos-helper"), [])
   })
 
   test("a helper that cannot read the store: exit 3, the grant named, and a note that says so", t => {

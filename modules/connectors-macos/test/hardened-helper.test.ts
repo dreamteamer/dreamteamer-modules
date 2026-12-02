@@ -13,7 +13,11 @@ import path from "node:path"
 import { spawn } from "node:child_process"
 import {
   TOOL,
+  NEEDED,
   macOnly,
+  macOnlySkip,
+  missingTools,
+  required,
   sandbox,
   sandboxed,
   cleanupSandboxes,
@@ -32,6 +36,7 @@ import {
   launchOnce,
   launchdReachable,
   loadedJobs,
+  toolJobLoaded,
   NO_LAUNCHD,
   type Sandbox,
 } from "./helpers.ts"
@@ -42,6 +47,29 @@ const identity = (file: string) => {
   const s = fs.statSync(file)
   return { sha256: sha256(file), inode: s.ino, modified: s.mtimeMs, mode: s.mode & 0o777 }
 }
+
+describe("where a Mac-only test runs", () => {
+  test("it is skipped off a Mac or without the tools, with the reason, unless it is required: then it runs, and fails", () => {
+    const off = { platform: "linux", missing: NEEDED }
+    const bare = { platform: "darwin", missing: ["swiftc"] }
+    const mac = { platform: "darwin", missing: [] }
+    assert.match(String(macOnlySkip({ ...off, required: false })), /macOS with swiftc, codesign and sqlite3 only/)
+    assert.match(String(macOnlySkip({ ...bare, required: false })), /macOS with swiftc/)
+    assert.equal(macOnlySkip({ ...off, required: true }), false)
+    assert.equal(macOnlySkip({ ...bare, required: true }), false)
+    assert.equal(macOnlySkip({ ...mac, required: false }), false)
+    assert.equal(macOnlySkip({ ...mac, required: true }), false)
+  })
+  test(
+    "VOICE_MEMOS_TESTS_REQUIRED=1: this is a Mac with every tool the tests need",
+    { skip: !required && "only where VOICE_MEMOS_TESTS_REQUIRED=1 is set" },
+    () => {
+      assert.equal(process.platform, "darwin", "the Mac-only tests are required here, and this is not a Mac")
+      assert.deepEqual(missingTools, [], "the Mac-only tests are required here, and these tools are not on PATH")
+      assert.equal(macOnly, false)
+    }
+  )
+})
 
 describe("the helper the tool builds", { skip: macOnly }, () => {
   let sb: Sandbox, lib: string, audio: number, first: ReturnType<typeof tool>
@@ -105,7 +133,7 @@ describe("the helper the tool builds", { skip: macOnly }, () => {
     const control = await start(buildControlHelper(path.join(sb.dir, "control-launchd")), "control")
     assert.ok(control?.finished, "the control helper did not finish as a launchd job")
     assert.ok(fs.existsSync(control.marker), "the control's injection did not run under launchd")
-    assert.deepEqual(loadedJobs("dev.dreamteamer.tests.voice-memos"), [], "a test job is still loaded")
+    assert.deepEqual(loadedJobs(`dev.dreamteamer.tests.voice-memos.${process.pid}.`), [], "a test job is still loaded")
   })
 
   test("VOICE_MEMOS_VIA_HELPER=1 copies through launchd and the built helper; a second run copies nothing; no job is left", t => {
@@ -125,7 +153,7 @@ describe("the helper the tool builds", { skip: macOnly }, () => {
     assert.equal(again.status, 0, again.stderr)
     assert.match(again.stdout, /0 copied, 2 already copied/)
     assert.equal(landed(sb).length, 2)
-    assert.deepEqual(loadedJobs("dev.dreamteamer.voice-memos-helper"), [], "a job of the package is still loaded")
+    for (const done of [first, r, again]) assert.ok(!toolJobLoaded(done.pid), "a job of the package is still loaded")
   })
 
   test("a helper that is built is never built again: later runs leave the same file", () => {
@@ -212,6 +240,7 @@ describe("the first build", { skip: macOnly }, () => {
   test("two first runs at the same moment leave one hardened helper and no build folder", async () => {
     const sb = sandbox()
     fixtureStore(sb.store)
+    const pids: (number | undefined)[] = []
     const run = () =>
       new Promise<number | null>(resolve => {
         const child = spawn(TOOL, ["--dry-run"], {
@@ -219,6 +248,7 @@ describe("the first build", { skip: macOnly }, () => {
           cwd: sb.dir,
           stdio: "ignore",
         })
+        pids.push(child.pid)
         child.on("close", code => resolve(code))
       })
     const codes = await Promise.all([run(), run()])
@@ -227,7 +257,7 @@ describe("the first build", { skip: macOnly }, () => {
     assert.equal(entitlements(sb.helper), "")
     assert.equal(fs.statSync(sb.helper).nlink, 1, "the helper is still linked from a build folder")
     if (launchdReachable()) assert.deepEqual(codes, [0, 0])
-    assert.deepEqual(loadedJobs("dev.dreamteamer.voice-memos-helper"), [])
+    for (const pid of pids) assert.ok(!toolJobLoaded(pid), "a job of the package is still loaded")
   })
 
   test("a home folder and a Voice Memos folder whose names hold spaces, accents, a quote and an ampersand", t => {
@@ -301,6 +331,6 @@ test(
     assert.match(r.stderr, /Full Disk Access/)
     assert.match(r.stderr, /already listed and on, switch it off and on/)
     assert.deepEqual(identity(sb.helper), was)
-    assert.deepEqual(loadedJobs("dev.dreamteamer.voice-memos-helper"), [])
+    assert.ok(!toolJobLoaded(r.pid), "a job of the package is still loaded")
   }
 )

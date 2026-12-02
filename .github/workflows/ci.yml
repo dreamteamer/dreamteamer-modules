@@ -60,23 +60,61 @@ jobs:
       - name: tests
         run: node scripts/test.ts --shard=${{ matrix.shard }}/4
 
+  # WHY A macOS JOB. connectors-macos builds one small helper that a person grants Full Disk Access, and
+  # signs it with the hardened runtime so that another program cannot run its own code inside it. The tests
+  # that prove it (the signature's flags, an injected library that does not load, an unhardened helper that
+  # is refused) need swiftc, codesign and a Mac, so every one of them is skipped on the Linux shards above:
+  # a push that dropped the signing step would be green there. This job runs the connector's suite on a Mac
+  # on every push, and it is part of the `ci` context below. VOICE_MEMOS_TESTS_REQUIRED turns a Mac-only
+  # skip into a failure, so a runner without the tools reads red, not green. One kind of test may still
+  # skip, with its reason: one that starts a launchd job in the user's own domain, which a runner may not
+  # have. Every helper is built in a temporary folder; nothing here asks for, or holds, Full Disk Access.
+  connectors-macos:
+    name: connectors-macos · macOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # Every module's dist/ (scripts/build.ts). The test runner builds again before the suites.
+      - name: the modules built
+        run: npm run build
+
+      - name: the connector's tests, where a Mac-only test may not skip
+        env:
+          VOICE_MEMOS_TESTS_REQUIRED: "1"
+        run: node scripts/test.ts --only=connectors-macos
+
   # THE ONE CONTEXT BRANCH PROTECTION REQUIRES. Protection on main names `ci`, never the eight shard
   # names above: a change to the shard count would otherwise leave a required context that never
   # reports, and every push to main would wait on it. `if: always()` makes this job report even when a
-  # shard failed or was cancelled — and then it fails, so a red shard can never read as a green `ci`.
-  # tests/workflow-contexts.test.ts pins the name.
+  # shard or the macOS job failed or was cancelled — and then it fails, so a red job can never read as a
+  # green `ci`. tests/workflow-contexts.test.ts pins the name, and the two jobs it needs.
   ci:
     name: ci
     runs-on: ubuntu-latest
-    needs: verify
+    needs: [verify, connectors-macos]
     if: always()
     steps:
-      - name: every shard passed
+      - name: every shard and the macOS job passed
         env:
           VERIFY_RESULT: ${{ needs.verify.result }}
+          MACOS_RESULT: ${{ needs.connectors-macos.result }}
         run: |
+          failed=0
           if [ "${VERIFY_RESULT:-}" != "success" ]; then
             echo "::error::the test shards did not all pass (verify: ${VERIFY_RESULT:-none})"
-            exit 1
+            failed=1
           fi
-          echo "✔ every shard passed"
+          if [ "${MACOS_RESULT:-}" != "success" ]; then
+            echo "::error::the connector's tests did not pass on macOS (connectors-macos: ${MACOS_RESULT:-none})"
+            failed=1
+          fi
+          [ "$failed" = 0 ] || exit 1
+          echo "✔ every shard and the macOS job passed"

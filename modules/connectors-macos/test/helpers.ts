@@ -37,8 +37,25 @@ export const onPath = (bin: string, PATH = process.env.PATH ?? "") =>
 export const NEEDED = ["swiftc", "codesign", "sqlite3", "clang"]
 export const missingTools = NEEDED.filter(bin => !onPath(bin))
 export const onMac = process.platform === "darwin" && missingTools.length === 0
-/** The `skip` of a Mac-only suite: false on a Mac that has the tools, the reason anywhere else. */
-export const macOnly: false | string = !onMac && "macOS with swiftc, codesign and sqlite3 only"
+/**
+ * Where VOICE_MEMOS_TESTS_REQUIRED=1 (the macOS job of CI), a Mac-only test may not be skipped: on a machine
+ * that cannot run it, it runs and fails. Otherwise a suite that ran nowhere would read as one that passed.
+ */
+export const required = process.env.VOICE_MEMOS_TESTS_REQUIRED === "1"
+/** The `skip` of a Mac-only suite: false where it runs (a Mac with the tools, or anywhere it is required), the reason elsewhere. */
+export function macOnlySkip({
+  platform,
+  missing,
+  required,
+}: {
+  platform: string
+  missing: string[]
+  required: boolean
+}): false | string {
+  if (platform === "darwin" && missing.length === 0) return false
+  return required ? false : "macOS with swiftc, codesign and sqlite3 only"
+}
+export const macOnly = macOnlySkip({ platform: process.platform, missing: missingTools, required })
 
 // ── the sandbox ──────────────────────────────────────────────────────────────────────────────────
 
@@ -308,6 +325,14 @@ export function loadedJobs(prefix: string): string[] {
   const r = spawnSync("launchctl", ["print", domain()], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
   return [...new Set((r.stdout ?? "").match(new RegExp(`${prefix.replace(/\./g, "\\.")}[\\w.-]*`, "g")) ?? [])]
 }
+
+/**
+ * Whether the one-shot job the tool started in the run with this process id is still loaded. The tool labels its
+ * job with its own pid, so this asks about one run and never about a run of another test file going on beside it.
+ */
+export const toolJobLoaded = (pid: number | undefined) =>
+  spawnSync("launchctl", ["print", `${domain()}/dev.dreamteamer.voice-memos-helper.${pid}`], { stdio: "ignore" })
+    .status === 0
 
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
 let jobs = 0
