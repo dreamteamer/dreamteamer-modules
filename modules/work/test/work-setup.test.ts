@@ -467,7 +467,8 @@ describe("what the tarball ships", () => {
   })
 
   test("the README's install line and notes name this version", () => {
-    assert.equal(pkgOf("work").version, "0.3.0")
+    // The README and UPDATING name the minor; a patch release (0.3.1: shortened collection lines) keeps them.
+    assert.match(pkgOf("work").version, /^0\.3\.\d+$/)
     assert.match(read("README.md"), /^# Work 0\.3$/m)
     assert.match(read("UPDATING.md"), /^# Upgrading to Work 0\.3$/m)
   })
