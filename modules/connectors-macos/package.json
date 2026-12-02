@@ -1,7 +1,7 @@
 {
 	"name": "@dreamteamer/connectors-macos",
-	"version": "0.1.1",
-	"description": "Apple Voice Memos into the recordings inbox on a Mac: dt-voice-memos copies new memos through one helper granted Full Disk Access.",
+	"version": "0.2.0",
+	"description": "Apple Voice Memos into the recordings inbox on a Mac: /fetch-voice-memos copies new memos through one hardened helper granted Full Disk Access.",
 	"license": "Apache-2.0",
 	"type": "module",
 	"repository": {
@@ -29,7 +29,7 @@
 	],
 	"dreamteamer": {
 		"title": "macOS connector",
-		"description": "Reaches Apple Voice Memos for `recordings` on a Mac: `npx dt-voice-memos` copies each new memo into the first `INBOX_FOLDERS` root's `meeting-recordings/`, so `/process-new-meetings` imports, matches and transcribes it. One small helper, started as a launchd job, holds the Full Disk Access grant. The `importing-voice-memos` skill runs it before the pipeline.",
+		"description": "Reaches Apple Voice Memos for `recordings` on a Mac: `/fetch-voice-memos` copies each new memo into the first `INBOX_FOLDERS` root's `meeting-recordings/`, and `/process-new-meetings` runs it first. One small helper, built on the Mac and signed with the hardened runtime, holds the Full Disk Access grant; `dt doctor` reports it and its last run. `VOICE_MEMOS_FOLDER` copies one folder only.",
 		"engine": ">=0.50.0",
 		"dependencies": [
 			"@dreamteamer/recordings"

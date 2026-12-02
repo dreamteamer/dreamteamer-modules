@@ -19,6 +19,7 @@ import {
   packedFiles,
   cleanup,
 } from "../../../tests/helpers/workspace.ts"
+import { atLeast } from "../../../tests/helpers/atLeast.ts"
 
 after(cleanupSandboxes)
 after(cleanup)
@@ -35,6 +36,15 @@ const section = (doc: string, heading: string) => {
 /** The numbered steps of a section, each with the lines that continue it. */
 const steps = (text: string) => text.split(/^(?=\d+\. )/m).filter(s => /^\d+\. /.test(s))
 const flat = (text: string) => text.replace(/\s+/g, " ")
+
+test("this is 0.2.0 or later, and the README says from which version the copy asks for a hardened helper", () => {
+  assert.ok(atLeast(pkgOf("connectors-macos").version, "0.2.0"), pkgOf("connectors-macos").version)
+  assert.match(
+    flat(section(README, "If this Mac built the helper with 0.1.x")),
+    /From 0\.2\.0 the copy starts only a hardened helper/
+  )
+  assert.ok(pkgOf("connectors-macos").dreamteamer.description.includes("`/fetch-voice-memos`"))
+})
 
 describe("the README: setting up, from install to a first copy", () => {
   const setup = section(README, "Setup, once per Mac")
