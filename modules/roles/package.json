@@ -1,6 +1,6 @@
 {
 	"name": "@dreamteamer/roles",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "The positions people hold — team leader, backend developer — as one shared list each person names on users.roles.",
 	"license": "Apache-2.0",
 	"repository": {
