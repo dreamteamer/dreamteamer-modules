@@ -91,6 +91,41 @@ jobs:
           VOICE_MEMOS_TESTS_REQUIRED: "1"
         run: node scripts/test.ts --only=connectors-macos
 
+      # DIAGNOSTIC, read only (cr-modules-025, 3 Dec): the first run of this job saw injected code run inside
+      # the hardened helper, which a developer Mac refuses. This step only reads and prints: the macOS
+      # version, the machine's protection status as the OS reports it, the boot arguments, and, for the
+      # helper built and signed as the tool builds it and for a control signed without the runtime, the
+      # signature's flags and whether a library named in DYLD_INSERT_LIBRARIES ran inside it. Everything is
+      # built in a temporary folder. It changes no setting.
+      - name: diagnostic — this runner's protection state, and injection into a hardened build (read only)
+        if: always()
+        run: |
+          set -u
+          echo "== sw_vers"; sw_vers
+          echo "== uname"; uname -a
+          echo "== csrutil status"; csrutil status 2>&1 || echo "(csrutil status exited $?)"
+          echo "== csrutil authenticated-root status"; csrutil authenticated-root status 2>&1 || echo "(exited $?)"
+          echo "== nvram boot-args"; nvram boot-args 2>&1 || echo "(no boot-args, exited $?)"
+          echo "== sysctl kern.bootargs"; sysctl -n kern.bootargs 2>&1 || echo "(exited $?)"
+          echo "== spctl --status"; spctl --status 2>&1 || echo "(exited $?)"
+          d="$(mktemp -d)"
+          printf '%s\n' '#include <stdio.h>' '#include <stdlib.h>' \
+            '__attribute__((constructor)) static void mark(void) {' \
+            '  const char *f = getenv("INJECT_MARKER"); if (!f) return;' \
+            '  FILE *o = fopen(f, "w"); if (o) { fputs("injected\n", o); fclose(o); } }' > "$d/inject.c"
+          clang -dynamiclib -o "$d/inject.dylib" "$d/inject.c"
+          swiftc -O -o "$d/hardened" modules/connectors-macos/bin/voice-memos-helper.swift
+          cp "$d/hardened" "$d/control"
+          codesign --force -s - --options runtime "$d/hardened"
+          codesign --force -s - "$d/control"
+          for b in hardened control; do
+            echo "== $b: codesign -dv"; codesign -dv --verbose=4 "$d/$b" 2>&1 | grep -E '^(Format|CodeDirectory|Signature|Runtime|TeamIdentifier)' || true
+            echo "== $b: entitlements"; codesign -d --entitlements - "$d/$b" 2>/dev/null || true
+            rm -f "$d/marker-$b"
+            DYLD_INSERT_LIBRARIES="$d/inject.dylib" INJECT_MARKER="$d/marker-$b" "$d/$b" >/dev/null 2>&1 || true
+            if [ -f "$d/marker-$b" ]; then echo "== $b: the injected library RAN"; else echo "== $b: the injected library did not run"; fi
+          done
+
   # THE ONE CONTEXT BRANCH PROTECTION REQUIRES. Protection on main names `ci`, never the eight shard
   # names above: a change to the shard count would otherwise leave a required context that never
   # reports, and every push to main would wait on it. `if: always()` makes this job report even when a
