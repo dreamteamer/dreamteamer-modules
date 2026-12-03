@@ -8,6 +8,7 @@
 // HOME or VOICE_MEMOS_* paths are missing or lie outside the temporary folder: a forgotten variable fails the
 // test instead of falling back to the person's own files.
 import assert from "node:assert/strict"
+import { beforeEach, after as afterAll } from "node:test"
 import crypto from "node:crypto"
 import fs from "node:fs"
 import os from "node:os"
@@ -33,8 +34,11 @@ const isProgram = (file: string) => {
 export const onPath = (bin: string, PATH = process.env.PATH ?? "") =>
   PATH.split(path.delimiter).some(d => d !== "" && isProgram(path.join(d, bin)))
 
-/** What a Mac-only test runs: the compiler and the signer the tool itself uses, sqlite3 for the store, clang for the injected library. */
-export const NEEDED = ["swiftc", "codesign", "sqlite3", "clang"]
+/**
+ * What a Mac-only test runs: the compiler and the signer the tool itself uses, sqlite3 for the store, clang for
+ * the injected library, and ffmpeg (with ffprobe and afinfo) for memo audio that reads as audio.
+ */
+export const NEEDED = ["swiftc", "codesign", "sqlite3", "clang", "ffmpeg", "ffprobe", "afinfo"]
 export const missingTools = NEEDED.filter(bin => !onPath(bin))
 export const onMac = process.platform === "darwin" && missingTools.length === 0
 /**
@@ -56,6 +60,33 @@ export function macOnlySkip({
   return required ? false : "macOS with swiftc, codesign and sqlite3 only"
 }
 export const macOnly = macOnlySkip({ platform: process.platform, missing: missingTools, required })
+
+// ── a skip is a failure where the tests are required ─────────────────────────────────────────────
+//
+// Under VOICE_MEMOS_TESTS_REQUIRED=1 a test that skips itself at run time (`t.skip(…)`, R1's `t.skip(NO_LAUNCHD)`
+// included) or marks itself todo FAILS, with the reason it gave; and a file in which no test ran at all (a
+// --test-name-pattern that selected nothing, or every suite skipped) fails in its last hook. So a visible test's
+// runner can only pass by running what it names. A skip written in a test's options (`{ skip: … }`) is decided
+// before any hook runs and is not caught here: the Mac-only suites take `macOnly`, which is false where the tests
+// are required, and the off-a-Mac tests skip on a Mac by design.
+let testsRan = 0
+if (required) {
+  beforeEach(t => {
+    testsRan++
+    const refuse = (what: string) => (message?: string) => {
+      throw new Error(
+        `${what} under VOICE_MEMOS_TESTS_REQUIRED=1, which makes a ${what} a failure: ${message ?? "no reason given"}`
+      )
+    }
+    Object.assign(t, { skip: refuse("skip"), todo: refuse("todo") })
+  })
+  afterAll(() => {
+    if (testsRan === 0)
+      throw new Error(
+        "no test ran in this file under VOICE_MEMOS_TESTS_REQUIRED=1: a --test-name-pattern selected nothing, or every test was skipped"
+      )
+  })
+}
 
 // ── the sandbox ──────────────────────────────────────────────────────────────────────────────────
 
@@ -334,6 +365,8 @@ export const toolJobLoaded = (pid: number | undefined) =>
   spawnSync("launchctl", ["print", `${domain()}/dev.dreamteamer.voice-memos-helper.${pid}`], { stdio: "ignore" })
     .status === 0
 
+/** The label prefix of every job a test loads with launchOnce. */
+export const TEST_JOB_PREFIX = "dev.dreamteamer.test.voice-memos."
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
 let jobs = 0
 /**
@@ -356,7 +389,8 @@ export async function launchOnce({
 }): Promise<{ label: string; finished: boolean } | null> {
   assert.ok(inTemp(program), "a test starts only a helper it built in the temporary folder")
   if (!launchdReachable()) return null
-  const label = `dev.dreamteamer.tests.voice-memos.${process.pid}.${++jobs}`
+  // a label under dev.dreamteamer.test., the one prefix a test may load into the user's real launchd domain
+  const label = `${TEST_JOB_PREFIX}${process.pid}.${++jobs}`
   const plist = path.join(tempDir("dt-voice-memos-job-"), `${label}.plist`)
   const strings = (list: string[]) => list.map(s => `<string>${xml(s)}</string>`).join("")
   fs.writeFileSync(
@@ -384,4 +418,178 @@ export async function launchOnce({
   } finally {
     spawnSync("launchctl", ["bootout", `${domain()}/${label}`], { stdio: "ignore" })
   }
+}
+
+// ── the frozen helper (Release 2) ────────────────────────────────────────────────────────────────
+
+export const FROZEN = {
+  dir: path.join(MODULE, "helper"),
+  source: path.join(MODULE, "helper", "main.swift"),
+  build: path.join(MODULE, "helper", "build.sh"),
+  binary: path.join(MODULE, "helper", "dt-voice-memos-helper"),
+  lock: path.join(MODULE, "helper", "helper.lock.json"),
+  history: path.join(MODULE, "helper", "history.json"),
+}
+/** Where the helper finds the store and keeps its own folder, under a home (or a test home). */
+export const STORE_UNDER_HOME = path.join(
+  "Library",
+  "Group Containers",
+  "group.com.apple.VoiceMemos.shared",
+  "Recordings"
+)
+export const C_UNDER_HOME = path.join("Library", "Application Support", "dreamteamer-connectors-macos")
+export const storeOf = (home: string) => path.join(home, STORE_UNDER_HOME)
+export const cOf = (home: string) => path.join(home, C_UNDER_HOME)
+
+let variant: string | null = null
+/**
+ * The logic variant: main.swift compiled with `-D DT_HELPER_TEST` (which adds `--test-home` and `whoami`) and
+ * signed exactly as the shipped binary is, by build.sh itself, so the signing cannot drift. Built once per process,
+ * in a temporary folder.
+ */
+export function buildLogicVariant(): string {
+  if (variant) return variant
+  const out = path.join(tempDir("dt-voice-memos-variant-"), "dt-voice-memos-helper")
+  must("bash", [FROZEN.build, "--variant", out])
+  return (variant = out)
+}
+
+/** A copy of a helper in the temporary folder (so it may be started), its signature intact. */
+export function copyHelper(file: string, name = "dt-voice-memos-helper"): string {
+  const to = path.join(tempDir("dt-voice-memos-copy-"), name)
+  fs.copyFileSync(file, to)
+  fs.chmodSync(to, 0o755)
+  return to
+}
+
+let tone: { m4a: string; qta: string } | null = null
+/** One short sine made with ffmpeg as AAC in an .m4a, and the same in a QuickTime .qta, so afinfo and ffprobe read them. */
+export function toneFiles(): { m4a: string; qta: string } {
+  if (tone) return tone
+  const dir = tempDir("dt-voice-memos-tone-")
+  const m4a = path.join(dir, "tone.m4a")
+  const qta = path.join(dir, "tone.qta")
+  must("ffmpeg", [
+    "-nostdin",
+    "-loglevel",
+    "error",
+    "-f",
+    "lavfi",
+    "-i",
+    "sine=frequency=440:duration=3",
+    "-c:a",
+    "aac",
+    m4a,
+  ])
+  must("ffmpeg", ["-nostdin", "-loglevel", "error", "-i", m4a, "-c", "copy", "-f", "mov", qta])
+  return (tone = { m4a, qta })
+}
+
+/** One memo row of the synthetic store. `file` null: the row names no file; `missing`: it names one that is not there. */
+export interface SyntheticMemo {
+  id: string
+  folder: number
+  title: string
+  ext?: "m4a" | "qta"
+  /** seconds before now the audio file last changed (default 600: settled) */
+  changed?: number
+  /** ZDURATION; 0 means still recording */
+  duration?: number
+  deleted?: boolean
+  file?: "none" | "missing" | "present"
+  /** ZPATH as written, instead of `<id>.<ext>` */
+  zpath?: string
+  /** seconds before now the memo started (ZDATE) */
+  started?: number
+}
+/** The four folders: the opted-in one, another with the prefix, one without, and one with a no-break space. */
+export const FOLDERS: Record<number, string> = {
+  1: "Meetings",
+  2: "Meetings Northwind",
+  3: "Personal",
+  4: "Meetings\u00a0x",
+}
+/** The default memos: two settled Meetings memos, a .qta, personal-titled ones, and one of each kind that must not leave. */
+export const MEMOS: SyntheticMemo[] = [
+  { id: "M-ONE", folder: 1, title: "2026 11 17 0930 northwind weekly dana sam" },
+  { id: "M-TWO", folder: 1, title: "New Recording 3" },
+  { id: "M-QTA", folder: 1, title: "harbor mutual intro", ext: "qta" },
+  { id: "M-PERSONAL", folder: 1, title: "Personal call" },
+  { id: "M-PERSONAL-LOWER", folder: 1, title: " personal call" },
+  { id: "M-DELETED", folder: 1, title: "deleted meeting", deleted: true },
+  { id: "M-RECORDING", folder: 1, title: "still recording", duration: 0 },
+  { id: "M-FRESH", folder: 1, title: "changed ten seconds ago", changed: 10 },
+  { id: "M-ICLOUD", folder: 1, title: "still in icloud", file: "missing" },
+  { id: "N-ONE", folder: 2, title: "northwind board" },
+  { id: "P-ONE", folder: 3, title: "dentist" },
+  { id: "X-ONE", folder: 4, title: "lookalike folder memo" },
+]
+
+/**
+ * A synthetic Voice Memos store where the helper looks for it under `home`: CloudRecordings.db made with the
+ * system's sqlite3, and audio made with ffmpeg so it reads as audio. Each file's time is set to `changed` seconds
+ * ago. Also makes `Library/Application Support`, where the helper's own folder goes.
+ */
+export function syntheticStore(home: string, memos: SyntheticMemo[] = MEMOS, folders = FOLDERS) {
+  assert.ok(inTemp(home), "a synthetic store is made only under a temporary home")
+  const store = storeOf(home)
+  fs.mkdirSync(store, { recursive: true })
+  fs.mkdirSync(path.join(home, "Library", "Application Support"), { recursive: true })
+  const nowApple = Math.floor(Date.now() / 1000) - APPLE
+  const q = (s: string) => `'${s.replace(/'/g, "''")}'`
+  const rows = memos.map((m, i) => {
+    const ext = m.ext ?? "m4a"
+    const zpath = m.file === "none" ? "NULL" : q(m.zpath ?? `${m.id}.${ext}`)
+    const started = nowApple - (m.started ?? 3600 + i * 60)
+    return `INSERT INTO ZCLOUDRECORDING VALUES(${q(m.id)},${started},${m.duration ?? 3},${q(m.title)},${zpath},${m.folder},${m.deleted ? nowApple : "NULL"})`
+  })
+  const sql = [
+    "CREATE TABLE ZFOLDER(Z_PK INTEGER PRIMARY KEY, ZENCRYPTEDNAME TEXT)",
+    ...Object.entries(folders).map(([pk, name]) => `INSERT INTO ZFOLDER VALUES(${pk},${q(name)})`),
+    "CREATE TABLE ZCLOUDRECORDING(ZUNIQUEID TEXT, ZDATE REAL, ZDURATION REAL, ZENCRYPTEDTITLE TEXT, ZPATH TEXT, ZFOLDER INT, ZEVICTIONDATE REAL)",
+    ...rows,
+  ].join(";")
+  const made = spawnSync("sqlite3", [path.join(store, "CloudRecordings.db"), sql], { encoding: "utf8" })
+  assert.equal(made.status, 0, made.stderr)
+  const audio = toneFiles()
+  for (const m of memos) {
+    if (m.file === "none" || m.file === "missing" || m.zpath) continue
+    const ext = m.ext ?? "m4a"
+    const file = path.join(store, `${m.id}.${ext}`)
+    fs.copyFileSync(ext === "qta" ? audio.qta : audio.m4a, file)
+    const when = new Date(Date.now() - (m.changed ?? 600) * 1000)
+    fs.utimesSync(file, when, when)
+  }
+  return { store, c: cOf(home), memos, folders }
+}
+
+/** Every file under `dir` with its sha256, by relative path. */
+export function hashTree(dir: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  const walk = (d: string) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name)
+      if (e.isDirectory()) walk(p)
+      else out[path.relative(dir, p)] = e.isSymbolicLink() ? `link:${fs.readlinkSync(p)}` : sha256(p)
+    }
+  }
+  if (fs.existsSync(dir)) walk(dir)
+  return out
+}
+
+/** Every entry under `dir`, folders with a trailing slash, sorted: the census a test holds a run to. */
+export function census(dir: string): string[] {
+  const out: string[] = []
+  const walk = (d: string) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name)
+      const rel = path.relative(dir, p)
+      if (e.isDirectory()) {
+        out.push(rel + "/")
+        walk(p)
+      } else out.push(rel)
+    }
+  }
+  if (fs.existsSync(dir)) walk(dir)
+  return out.sort()
 }

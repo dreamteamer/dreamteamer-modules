@@ -24,6 +24,7 @@
 		"README.md",
 		"SETUP.md",
 		"dist",
+		"helper",
 		"commands",
 		"skills"
 	],
@@ -31,6 +32,9 @@
 		"title": "macOS connector",
 		"description": "Reaches Apple Voice Memos for `recordings` on a Mac: `/fetch-voice-memos` copies each new memo into the first `INBOX_FOLDERS` root's `meeting-recordings/`, and `/process-new-meetings` runs it first. One small helper, built on the Mac and signed with the hardened runtime, holds the Full Disk Access grant; `dt doctor` reports it and its last run. `VOICE_MEMOS_FOLDER` copies one folder only.",
 		"engine": ">=0.50.0",
+		"ignore": [
+			"helper"
+		],
 		"dependencies": [
 			"@dreamteamer/recordings"
 		],

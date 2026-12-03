@@ -276,7 +276,11 @@ describe("automatic intake is off: the package ships nothing that runs by itself
       fs.closeSync(fd)
       return MACH_O.has(head.toString("hex"))
     })
-    assert.deepEqual(programs, [])
+    // Release 2 (cr-modules-020 Task 1) ships one program, the frozen helper, and no other; Task 7 rewrites this test
+    assert.deepEqual(
+      programs.map(f => path.relative(installed, f)),
+      [path.join("helper", "dt-voice-memos-helper")]
+    )
   })
   test("the tool has no `auto` verb: it is an unknown argument, exit 2", { skip: macOnly }, () => {
     const sb = sandbox()

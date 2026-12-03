@@ -38,6 +38,7 @@ import {
   loadedJobs,
   toolJobLoaded,
   NO_LAUNCHD,
+  TEST_JOB_PREFIX,
   type Sandbox,
 } from "./helpers.ts"
 import { spawnRun, systemProtection } from "../lib/helper.ts"
@@ -167,7 +168,7 @@ describe("the helper the tool builds", { skip: macOnly }, () => {
     const control = await start(buildControlHelper(path.join(sb.dir, "control-launchd")), "control")
     assert.ok(control?.finished, "the control helper did not finish as a launchd job")
     assert.ok(fs.existsSync(control.marker), "the control's injection did not run under launchd")
-    assert.deepEqual(loadedJobs(`dev.dreamteamer.tests.voice-memos.${process.pid}.`), [], "a test job is still loaded")
+    assert.deepEqual(loadedJobs(`${TEST_JOB_PREFIX}${process.pid}.`), [], "a test job is still loaded")
   })
 
   test("VOICE_MEMOS_VIA_HELPER=1 copies through launchd and the built helper; a second run copies nothing; no job is left", t => {
