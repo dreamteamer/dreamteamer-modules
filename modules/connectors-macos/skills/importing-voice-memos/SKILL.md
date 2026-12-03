@@ -1,6 +1,6 @@
 ---
 name: importing-voice-memos
-description: use on a Mac before /process-new-meetings or /fetch-new-recordings, or when asked to "get my voice memos", "import the memo I just recorded", "transcribe my Voice Memos" — copies new Apple Voice Memos into the recordings inbox with `npx dt-voice-memos`, so the pipeline picks them up without anyone renaming or sharing a file.
+description: Copy new Apple Voice Memos into the recordings inbox with `npx dt-voice-memos`. Use on a Mac before /process-new-meetings or /fetch-new-recordings, or when asked to "get my voice memos", "import the memo I just recorded", "transcribe my Voice Memos".
 ---
 
 # importing voice memos

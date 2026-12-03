@@ -1,6 +1,6 @@
 ---
 name: ingesting-meeting-screenshots
-description: Use when screenshots taken during meetings need to come out of the INBOX_FOLDERS inbox and onto the meeting's folder — scanning, reading the capture time out of the filename, matching each shot to the meeting it belongs to, and filing it. The mechanics behind /fetch-meeting-screenshots.
+description: File meeting screenshots from the INBOX_FOLDERS inbox onto their meeting's folder, matched by the capture time in the filename. Use when screenshots taken during meetings need filing, or when running /fetch-meeting-screenshots.
 ---
 
 # ingesting meeting screenshots

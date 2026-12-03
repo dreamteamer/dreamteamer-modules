@@ -1,6 +1,6 @@
 ---
 name: scraping-contacts
-description: Use when you need LinkedIn profile or company data (headline, current role, experience, education, skills) for one or more people — to build or enrich contact records — given their profile URLs, or just names to search for, and WebFetch/a logged-in browser can't get past LinkedIn's auth wall.
+description: Fetch LinkedIn profile and company data (headline, role, experience, education, skills) to build or enrich contact records. Use when given profile URLs or names to look up, and WebFetch or a browser cannot get past LinkedIn's auth wall.
 ---
 
 # Scraping Contacts

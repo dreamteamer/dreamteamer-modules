@@ -1,6 +1,6 @@
 ---
 name: exporting-to-notebooklm
-description: "Use when the workspace should be read by NotebookLM rather than a coding agent — `dt notebooklm`, exporting or syncing the workspace into a notebook, choosing a plan or shard size, keeping a collection or a field out of the export (`sensitive: true` on the collection or on the field), writing or pasting the notebook persona, reading or maintaining NOTEBOOKLM.md, or a sync that added, replaced or removed the wrong sources."
+description: "Export or sync the workspace into a NotebookLM notebook (`dt notebooklm`). Use when choosing a plan or shard size, keeping a collection or field out (`sensitive: true`), writing the persona or NOTEBOOKLM.md, or a sync added or removed wrong sources."
 ---
 
 # exporting to NotebookLM — the workspace for a reader that is not a coding agent

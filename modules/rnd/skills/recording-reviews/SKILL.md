@@ -1,7 +1,6 @@
 ---
 name: recording-reviews
-description: >-
-  use when anything built is reviewed — a design doc, a change request, an implementation plan, a prototype, a test run, a code change or a pull request; superpowers:requesting-code-review, superpowers:receiving-code-review, a per-task reviewer gate. The review stage of the R&D lifecycle: every review is an rnd/reviews record, every problem an rnd/review-findings record, and an approve verdict is what moves the subject to the next stage.
+description: Record each review as an rnd/reviews record, each problem as an rnd/review-findings record. Use when a design, change request, plan, prototype, test run, code change or pull request is reviewed; superpowers:requesting-code-review; a reviewer gate.
 ---
 
 # recording-reviews

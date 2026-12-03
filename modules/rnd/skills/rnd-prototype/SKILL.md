@@ -1,7 +1,7 @@
 ---
 name: rnd-prototype
 description: >-
-  use when a design should become something a person can click — the first prototype of an rnd/design-docs record, or a round of feedback on an existing rnd/prototypes record; the mechanics behind /rnd:prototype, /rnd:prototype and /rnd:prototype. The prototype stage of the R&D lifecycle: the living mockup beside the product, never the product.
+  Build or iterate a clickable prototype of a design: an rnd/prototypes record beside the product, never the product. Use when an rnd/design-docs record needs its first prototype, a prototype gets a round of feedback, or on /rnd:prototype.
 ---
 
 # rnd-prototype

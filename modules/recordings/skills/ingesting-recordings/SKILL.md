@@ -1,6 +1,7 @@
 ---
 name: ingesting-recordings
-description: use when audio recordings need to come out of the INBOX_FOLDERS inbox and become meeting-recordings records — scanning for new files, deduping by content hash, parsing "[date] [who]" filenames, and importing the binary into its durable home under `${env:FILES_FOLDER}`. the mechanics behind /fetch-new-recordings.
+description: >-
+  Import new audio from the INBOX_FOLDERS inbox as meeting-recordings records: dedupe by content hash, parse "[date] [who]" filenames, archive under `${env:FILES_FOLDER}`. Use when running /fetch-new-recordings or new audio recordings arrive.
 ---
 
 # ingesting recordings

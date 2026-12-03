@@ -1,6 +1,6 @@
 ---
 name: working-with-routines
-description: Use when something recurs on a schedule — a renewal, a filing, a weekly sweep — and needs a `routines` record; when a routine's date has passed and must roll forward; or when a recurrence rule has to be written, read, or turned into English. Owns the RRULE grammar and the one script that reads it.
+description: Write and read `routines` records and their RRULE recurrence rules. Use when something recurs on a schedule (a renewal, a filing, a weekly sweep), a routine's date has passed and must roll forward, or a rule must be written, read or put into English.
 ---
 
 # working with routines

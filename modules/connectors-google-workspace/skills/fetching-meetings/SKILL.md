@@ -1,6 +1,6 @@
 ---
 name: fetching-meetings
-description: Use when the user wants to fetch, sync, snapshot, or back up their calendar meetings into `meetings` records for a week or a date range — e.g. "sync my work meetings this week", "fetch next week's meetings to files", "update my meetings". Covers which Google Calendars count as work (`WORK_CALENDARS`, read by `gcal.mjs rows`), deduping across calendars, company classification, non-English titles, and the meeting record convention.
+description: Fetch or sync calendar meetings into `meetings` records for a week or date range. Use when asked to "sync my work meetings this week", "fetch next week's meetings" or "update my meetings", or which calendars count as work (`WORK_CALENDARS`).
 ---
 
 # Fetching calendar meetings into `meetings` records

@@ -1,6 +1,6 @@
 ---
 name: searching-a-workspace
-description: use when looking for something in a workspace and grep is not obviously right — a half-remembered record, a question in your own words rather than the corpus's, or "everything we have about X". Owns the grep-vs-retrieval rule and the effort ladder (`npx dt-find`). Not for searching one assembled corpus of prose — that is `working-with-wikis`.
+description: Search a workspace's records when grep is not obviously right, with the effort ladder of `npx dt-find`. Use for a half-remembered record, a question in your own words, or "everything we have about X". Not for a wiki corpus (`working-with-wikis`).
 ---
 
 # searching a workspace

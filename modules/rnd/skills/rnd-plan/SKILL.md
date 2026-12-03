@@ -1,7 +1,6 @@
 ---
 name: rnd-plan
-description: >-
-  use when an accepted change request or an active design doc has to become a build plan — "plan the build of X", superpowers:writing-plans, "how do we implement this". The plan stage of the R&D lifecycle: an rnd/implementation-plans record an engineer who never saw the codebase can build from, and one rnd/tests record per proof it promises; never a file under docs/.
+description: Turn an accepted change request or active design doc into an rnd/implementation-plans record with its rnd/tests, never a file under docs/. Use when asked to "plan the build of X" or "how do we implement this", or with superpowers:writing-plans.
 ---
 
 # rnd-plan

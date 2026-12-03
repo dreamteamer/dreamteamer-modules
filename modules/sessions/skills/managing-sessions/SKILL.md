@@ -1,7 +1,6 @@
 ---
 name: managing-sessions
-description: >-
-  use when a coding-agent session should be accounted for — "save this session", "what did that session cost", "write up what we did", a `sessions` record for the sitting that just happened, or a Stop hook that keeps one current; and when a session should name the records it works on — `dt session bind`, /session:bind, "worked on in sessions/…" in `dt next`, `dt session end`, or asking a past session a question with `dt session send`. The mechanics behind /session:save and /session:analyze: the metrics come from the transcript, the recap and the analysis from reading it.
+description: Account for a coding-agent session as a `sessions` record, metrics from its transcript. Use on "save this session", "what did that session cost", "write up what we did", /session:save, /session:analyze, /session:bind, `dt session bind|end|send`.
 ---
 
 # managing-sessions

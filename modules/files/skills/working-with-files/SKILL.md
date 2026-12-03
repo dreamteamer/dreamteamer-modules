@@ -1,6 +1,6 @@
 ---
 name: working-with-files
-description: use when files on a mounted folder — a synced drive, a cloud folder, an inbox — should be known to the workspace as records, when `data/files` has to be brought level with the disk, when a record should point at a file, or when asked which files nothing references. The mechanics behind /sync-files and the `file-drives` · `files` collections.
+description: Index files on a mounted folder (a synced drive, a cloud folder, an inbox) as `files` records. Use when running /sync-files, bringing `data/files` level with the disk, pointing a record at a file, or asking which files nothing references.
 ---
 
 # working with files

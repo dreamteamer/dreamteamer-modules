@@ -1,7 +1,7 @@
 ---
 name: rnd-design
 description: >-
-  use when a design is being brainstormed or written and the result has to be kept — "let's design X", a spec for a feature, a product or a process, superpowers:brainstorming, a change request that has no design yet. The design stage of the R&D lifecycle: the spec is an rnd/design-docs record, never a file under docs/.
+  Write a design as an rnd/design-docs record, never a file under docs/. Use when a design is brainstormed or written and kept: "let's design X", a spec for a feature, product or process, superpowers:brainstorming, a change request with no design.
 ---
 
 # rnd-design

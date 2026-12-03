@@ -1,6 +1,6 @@
 ---
 name: running-retrospectives
-description: use when someone's own work should be read and an operating model built from it — /run-retrospective, "run a retrospective", "reflect on my work", "set up my second brain", "what do I keep re-finding", "who do I work with", "what was I working on in August", "build a perspective for a teammate", "what is my role, from the evidence"; resuming a run at its stage (installed · inventoried · read · clustered · projected · extracted · inferred · found · interviewed · proposed · synthesised · materialised · seeded); writing findings, activities, topics, decisions, workflows, concepts, insights or proposals; judging a conversation digest; importing a ChatGPT or Gemini paste-back; reading a Drive (`read-drive`) or a mailbox (`read-gmail`) as evidence. The mechanics behind /run-retrospective.
+description: Build an operating model from past work. Use on /run-retrospective, "reflect on my work", "set up my second brain", or stage installed/inventoried/read/clustered/projected/extracted/inferred/found/interviewed/proposed/synthesised/materialised/seeded.
 ---
 
 # running retrospectives

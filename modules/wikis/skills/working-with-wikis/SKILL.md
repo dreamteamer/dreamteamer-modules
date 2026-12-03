@@ -1,6 +1,7 @@
 ---
 name: working-with-wikis
-description: use when a body of reference material has to be READ rather than asked — building, filling, checking or searching a wiki (a folder of markdown sources a coding agent greps and cites); mirroring a live NotebookLM notebook's sources onto disk; answering "what still needs scraping"; or deciding whether a notebook should be served locally or through NotebookLM. Owns the completeness marker and the two-adapter rule. Not for NotebookLM command syntax — that is `using-notebooklm` and the vendor skill.
+description: >-
+  Build, fill, check or search a wiki: a folder of markdown sources an agent greps and cites. Use when reference material must be read, not asked; mirroring a NotebookLM notebook to disk; "what still needs scraping"; or serving locally vs NotebookLM.
 ---
 
 # working with wikis
