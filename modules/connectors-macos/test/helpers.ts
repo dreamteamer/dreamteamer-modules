@@ -15,6 +15,7 @@ import os from "node:os"
 import path from "node:path"
 import { spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
+import { C as cUnder, launchAgents } from "../lib/voiceMemos/paths.ts"
 
 export const MODULE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 export const TOOL = path.join(MODULE, "bin", "dt-voice-memos")
@@ -164,6 +165,12 @@ export function sandboxed(env: Record<string, string | undefined>): Record<strin
     assert.ok(value, `${key} is not set: this run could fall back to the real home folder`)
     assert.ok(inTemp(value), `${key} is outside the temporary folder: this run could reach a person's own files`)
   }
+  // Release 2: every path of the package derives from HOME (lib/voiceMemos/paths.ts); held to the temporary folder
+  for (const [what, p] of [
+    ["the package's folder C", cUnder(env.HOME as string)],
+    ["the LaunchAgents folder", launchAgents(env.HOME as string)],
+  ])
+    assert.ok(inTemp(p), `${what} resolves outside the temporary folder: ${p}`)
   return env as Record<string, string>
 }
 
@@ -602,4 +609,45 @@ export function census(dir: string): string[] {
   }
   if (fs.existsSync(dir)) walk(dir)
   return out.sort()
+}
+
+/** One more memo in a synthetic store made by syntheticStore (a row, and its audio unless `file` says otherwise). */
+export function addMemo(home: string, m: SyntheticMemo) {
+  assert.ok(inTemp(home))
+  const store = storeOf(home)
+  const nowApple = Math.floor(Date.now() / 1000) - APPLE
+  const q = (s: string) => `'${s.replace(/'/g, "''")}'`
+  const ext = m.ext ?? "m4a"
+  const zpath = m.file === "none" ? "NULL" : q(m.zpath ?? `${m.id}.${ext}`)
+  const sql = `INSERT INTO ZCLOUDRECORDING VALUES(${q(m.id)},${nowApple - (m.started ?? 600)},${m.duration ?? 3},${q(m.title)},${zpath},${m.folder},${m.deleted ? nowApple : "NULL"})`
+  const r = spawnSync("sqlite3", [path.join(store, "CloudRecordings.db"), sql], { encoding: "utf8" })
+  assert.equal(r.status, 0, r.stderr)
+  if (m.file === "none" || m.file === "missing" || m.zpath) return
+  const file = path.join(store, `${m.id}.${ext}`)
+  fs.copyFileSync(ext === "qta" ? toneFiles().qta : toneFiles().m4a, file)
+  const when = new Date(Date.now() - (m.changed ?? 600) * 1000)
+  fs.utimesSync(file, when, when)
+}
+
+/** Change one column of a memo's row in the synthetic store (a rename, a duration that settles). */
+export function setMemo(home: string, id: string, column: "ZENCRYPTEDTITLE" | "ZDURATION", value: string | number) {
+  const v = typeof value === "number" ? String(value) : `'${value.replace(/'/g, "''")}'`
+  const sql = `UPDATE ZCLOUDRECORDING SET ${column}=${v} WHERE ZUNIQUEID='${id.replace(/'/g, "''")}'`
+  const r = spawnSync("sqlite3", [path.join(storeOf(home), "CloudRecordings.db"), sql], { encoding: "utf8" })
+  assert.equal(r.status, 0, r.stderr)
+}
+
+/** Set a memo's audio file's time to `secondsAgo` before now (a memo that settles, or one that just changed). */
+export function ageMemo(home: string, file: string, secondsAgo: number) {
+  const when = new Date(Date.now() - secondsAgo * 1000)
+  fs.utimesSync(path.join(storeOf(home), file), when, when)
+}
+
+/** A workspace root in the sandbox (a folder with package.json and package-lock.json), its realpath. */
+export function workspaceIn(sb: Sandbox, name = "ws"): string {
+  const root = path.join(sb.dir, name)
+  fs.mkdirSync(root, { recursive: true })
+  fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name }) + "\n")
+  fs.writeFileSync(path.join(root, "package-lock.json"), "{}\n")
+  return fs.realpathSync(root)
 }

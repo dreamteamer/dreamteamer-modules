@@ -1,0 +1,681 @@
+// The copy engine and its one list (spec section 9): the one code path that copies, whoever starts it — the agent's
+// tick, the step, or a person's `npx dt-voice-memos`. Under the Mac's one lock it recovers what a dead run left,
+// lists the folder through the helper, chooses by id (never by date), exports, checks each copy, spools it whole,
+// and only then appends its line to copied.tsv. THIS FILE ALONE opens copied.tsv for writing (class CopiedList):
+// the append, and the two together-removals (`removeCopies`), plus the seed from 0.2.0's list.
+//
+// Nothing here prints, and nothing it writes holds a title but a spool item's sidecar (line 10).
+import crypto from "node:crypto"
+import fs from "node:fs"
+import path from "node:path"
+import { spawnSync } from "node:child_process"
+import { fileURLToPath } from "node:url"
+import { home as homeOf, layout, workspaceFiles, workspaceKey } from "./paths.ts"
+import { acquire, type AcquireOptions, type Lock } from "./lock.ts"
+import { launchdLauncher, type Launcher } from "./launcher.ts"
+import { isPersonal, personalMarker } from "./personal.ts"
+import { afinfoDuration } from "./parse.ts"
+import { folderSetting } from "../folderSetting.ts"
+
+type Env = Record<string, string | undefined>
+type Files = ReturnType<typeof workspaceFiles>
+
+export const DEFAULT_FOLDER = "Meetings"
+export const AFINFO = "/usr/bin/afinfo"
+/** At most this many ids per export (the helper's own limit). */
+export const BATCH = 50
+/** A copy that disagreed is tried again after this long. */
+export const RETRY_MS = 30 * 60_000
+/** The helper's settle age (7.4): a memo changed less than this long ago is unsettled. */
+export const SETTLE_MS = 120_000
+
+export type Role = "tick" | "step" | "manual"
+export type Outcome =
+  "ok" | "busy" | "refused" | "failed" | "no-folder" | "out-of-scope" | "folder-held" | "no-helper" | "helper-differs"
+
+export interface Counts {
+  copied: number
+  already: number
+  personal: number
+  unsettled: number
+  absent: number
+  disagreed: number
+  before_intake: number
+  in_spool: number
+}
+export interface RunNote {
+  instant: string
+  role: Role
+  outcome: Outcome
+  folder: string
+  counts: Counts
+  dry_run?: boolean
+  /** why a run that is not ok stopped: the helper's outcome or the launch's (never a title or a store path) */
+  reason?: string
+  /** the workspace that holds the folder on this Mac (folder-held) */
+  holder?: { key: string; name: string | null }
+  /** the earliest instant a memo counted unsettled may be settled (12.3) */
+  settle_at?: string | null
+}
+
+export interface RunOptions {
+  /** the workspace root, or (for the agent's tick, which cannot read the workspace) its key */
+  workspace: string | { key: string; name?: string }
+  role: Role
+  dryRun?: boolean
+  /** a person's `--since <YYYY-MM-DD>`: also copy the baseline's memos started on or after that local day */
+  since?: string
+  now?: () => number
+  launcher?: Launcher
+  home?: string
+  env?: Env
+  /** VOICE_MEMOS_FOLDER, else the workspace's .env, else Meetings */
+  folder?: string
+  /** VOICE_MEMOS_PERSONAL_MARKER, else Personal */
+  marker?: string
+  /** how long a step or a person waits for a live lock (120 s); a tick never waits */
+  waitMs?: number
+  /** the previous intake holder's `until` (11.1): memos started before it are left out of `before intake` */
+  previousUntil?: string
+  /** write the baseline again from this run's list (every `auto on` and `--take-over`, 9.4) */
+  rebaseline?: boolean
+  /** 0.2.0's list, seeded into copied.tsv at this workspace's first run here (13) */
+  legacyList?: string
+  /** the helper's pinned sha256 (helper.lock.json by default); only for the default launcher */
+  pinned?: string | null
+  lockOptions?: Omit<AcquireOptions, "waitMs" | "home">
+  /** called at each named point of a run (a test's kill points) */
+  at?: (point: string) => void
+}
+
+interface Memo {
+  id: string
+  started: string | null
+  duration: number | null
+  title: string
+  ext: string
+  size: number
+  file_state: string
+  shared_instant: number
+}
+
+// ── the folder rule, as the helper holds it (7.2) ──────────────────────────────────────────────────
+
+/** `Meetings`, or `Meetings`, one space and a rest with at least one character that is neither White_Space nor Cf (NFC). */
+export function inScope(name: string): boolean {
+  const n = String(name ?? "").normalize("NFC")
+  if (n === DEFAULT_FOLDER) return true
+  if (!n.startsWith(`${DEFAULT_FOLDER} `)) return false
+  return /[^\p{White_Space}\p{Cf}]/u.test(n.slice(DEFAULT_FOLDER.length + 1))
+}
+
+// ── small file tools ───────────────────────────────────────────────────────────────────────────────
+
+const ensureDir = (d: string) => fs.mkdirSync(d, { recursive: true, mode: 0o700 })
+
+function fsyncDir(dir: string) {
+  let fd: number | null = null
+  try {
+    fd = fs.openSync(dir, "r")
+    fs.fsyncSync(fd)
+  } catch {
+    // a folder that cannot be opened for fsync is still renamed into
+  } finally {
+    if (fd !== null) fs.closeSync(fd)
+  }
+}
+
+/** Write a file whole: a `.part` beside it, fsync, rename, fsync the folder. */
+function writeWhole(file: string, data: string | Buffer) {
+  const part = `${file}.part`
+  const fd = fs.openSync(part, "w", 0o600)
+  try {
+    fs.writeSync(fd, typeof data === "string" ? Buffer.from(data) : data)
+    fs.fsyncSync(fd)
+  } finally {
+    fs.closeSync(fd)
+  }
+  fs.renameSync(part, file)
+  fsyncDir(path.dirname(file))
+}
+
+function readJSON<T>(file: string, fallback: T): T {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"))
+  } catch {
+    return fallback
+  }
+}
+
+const sha256File = (file: string) => crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex")
+const iso = (ms: number) => new Date(ms).toISOString()
+const localDay = (ms: number) => {
+  const d = new Date(ms)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+}
+const localDayStart = (day: string) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
+  if (!m) throw new Error(`--since takes a day, YYYY-MM-DD: ${JSON.stringify(day)}`)
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime()
+}
+
+/** Remove everything inside a folder, not the folder (the helper made it and checks it is a real one). */
+function emptyFolder(dir: string) {
+  let names: string[]
+  try {
+    names = fs.readdirSync(dir)
+  } catch {
+    return
+  }
+  for (const n of names) fs.rmSync(path.join(dir, n), { recursive: true, force: true })
+}
+
+// ── copied.tsv: the one list, and its one writer ──────────────────────────────────────────────────
+
+/**
+ * `<uuid>\t<YYYY-MM-DD>\t<sha256 of the copy>\n`, append-only. A last line without its newline (a kill or a power
+ * loss mid-append) is cut away before the file is read, so the next append never joins onto it.
+ */
+class CopiedList {
+  file: string
+  constructor(file: string) {
+    this.file = file
+  }
+
+  lines(): string[] {
+    let text: string
+    try {
+      text = fs.readFileSync(this.file, "utf8")
+    } catch {
+      return []
+    }
+    if (text.length > 0 && !text.endsWith("\n")) {
+      const keep = text.lastIndexOf("\n") + 1
+      const fd = fs.openSync(this.file, "r+")
+      try {
+        fs.ftruncateSync(fd, Buffer.byteLength(text.slice(0, keep)))
+        fs.fsyncSync(fd)
+      } finally {
+        fs.closeSync(fd)
+      }
+      text = text.slice(0, keep)
+    }
+    return text.split("\n").filter(Boolean)
+  }
+
+  ids(): Set<string> {
+    return new Set(this.lines().map(l => l.split("\t")[0]))
+  }
+
+  append(line: string) {
+    this.lines()
+    ensureDir(path.dirname(this.file))
+    const fd = fs.openSync(this.file, "a", 0o600)
+    try {
+      fs.writeSync(fd, `${line}\n`)
+      fs.fsyncSync(fd)
+    } finally {
+      fs.closeSync(fd)
+    }
+  }
+
+  rewriteWithout(ids: Set<string>): number {
+    const all = this.lines()
+    const keep = all.filter(l => !ids.has(l.split("\t")[0]))
+    writeWhole(this.file, keep.map(l => `${l}\n`).join(""))
+    return all.length - keep.length
+  }
+
+  seed(entries: [string, string][]): number {
+    const have = this.ids()
+    let added = 0
+    for (const [id, day] of entries) {
+      if (have.has(id)) continue
+      this.append(`${id}\t${day}\t-`)
+      have.add(id)
+      added++
+    }
+    return added
+  }
+}
+// end CopiedList
+
+const copiedOf = (files: Files) => new CopiedList(files.copied)
+
+// ── the spool ──────────────────────────────────────────────────────────────────────────────────────
+
+interface Sidecar {
+  id: string
+  started: string | null
+  duration: number | null
+  title: string
+  ext: string
+  sha256: string
+  length: "checked" | "unchecked"
+  copied: string
+}
+
+/** Each spool item by id: its sidecar's and its audio's file names (the folder `held/` aside). */
+function spoolItems(dir: string): Map<string, { sidecar?: string; audio?: string }> {
+  const items = new Map<string, { sidecar?: string; audio?: string }>()
+  let names: string[] = []
+  try {
+    names = fs.readdirSync(dir)
+  } catch {
+    return items
+  }
+  for (const n of names) {
+    const m = /^([A-Za-z0-9-]{1,64})\.(json|m4a|qta)$/.exec(n)
+    if (!m) continue
+    const item = items.get(m[1]) ?? {}
+    if (m[2] === "json") item.sidecar = n
+    else item.audio = n
+    items.set(m[1], item)
+  }
+  return items
+}
+
+const wholeSidecar = (file: string): Sidecar | null => {
+  const s = readJSON<Partial<Sidecar> | null>(file, null)
+  return s && typeof s.id === "string" && typeof s.sha256 === "string" && typeof s.ext === "string"
+    ? (s as Sidecar)
+    : null
+}
+
+/**
+ * 9.3 step 1, under the lock: remove a dead run's helper outputs (a list result holds the folder's titles) and its
+ * `.part` files; remove a spool item missing its sidecar or its audio; list again a whole item whose line is gone.
+ */
+function recover(files: Files, l: ReturnType<typeof layout>) {
+  for (const d of [l.run, l.export, l.tmp]) emptyFolder(d)
+  let names: string[] = []
+  try {
+    names = fs.readdirSync(files.spool)
+  } catch {
+    return
+  }
+  for (const n of names) if (n.endsWith(".part")) fs.rmSync(path.join(files.spool, n), { force: true })
+  const copied = copiedOf(files)
+  const listed = copied.ids()
+  for (const [id, item] of spoolItems(files.spool)) {
+    const sidecar = item.sidecar ? wholeSidecar(path.join(files.spool, item.sidecar)) : null
+    if (!sidecar || !item.audio || sidecar.id !== id || item.audio !== `${id}.${sidecar.ext}`) {
+      for (const n of [item.sidecar, item.audio]) if (n) fs.rmSync(path.join(files.spool, n), { force: true })
+      continue
+    }
+    if (!listed.has(id)) {
+      copied.append(
+        `${id}\t${sidecar.started ? localDay(Date.parse(sidecar.started)) : "0000-00-00"}\t${sidecar.sha256}`
+      )
+      listed.add(id)
+    }
+  }
+}
+
+const inSpool = (files: Files) => [...spoolItems(files.spool).values()].filter(i => i.sidecar && i.audio).length
+
+// ── the folder claim (9.6) ─────────────────────────────────────────────────────────────────────────
+
+/** null when this workspace may read the folder (and, unless only checking, claims it); else the workspace that holds it. */
+function claimFolder(
+  file: string,
+  folder: string,
+  key: string,
+  name: string | null,
+  { check = false } = {}
+): { key: string; name: string | null } | null {
+  const claims = readJSON<Record<string, { key: string; name: string | null }>>(file, {})
+  const f = folder.normalize("NFC")
+  const held = claims[f]
+  if (held && held.key !== key) return { key: held.key, name: held.name ?? null }
+  if (!held && !check) {
+    claims[f] = { key, name }
+    ensureDir(path.dirname(file))
+    writeWhole(file, JSON.stringify(claims, null, 2) + "\n")
+  }
+  return null
+}
+
+const workspaceName = (root: string | null) => {
+  if (!root) return null
+  const pkg = readJSON<{ name?: unknown } | null>(path.join(root, "package.json"), null)
+  return typeof pkg?.name === "string" ? pkg.name : null
+}
+
+// ── the placed helper ──────────────────────────────────────────────────────────────────────────────
+
+/** The helper's pinned sha256: helper.lock.json of the package this file belongs to (or beside an installed copy). */
+export function pinnedSha256(): string | null {
+  let d = path.dirname(fileURLToPath(import.meta.url))
+  for (let i = 0; i < 5; i++) {
+    for (const f of [path.join(d, "helper", "helper.lock.json"), path.join(d, "helper.lock.json")]) {
+      const lock = readJSON<{ sha256?: unknown } | null>(f, null)
+      if (typeof lock?.sha256 === "string") return lock.sha256
+    }
+    d = path.dirname(d)
+  }
+  return null
+}
+
+/** Whether the helper placed under C is there and is the pinned one (8): the default launcher starts no other. */
+export function placedHelper(h: string, pinned: string | null): "missing" | "differs" | "ok" {
+  const file = layout(h).helper
+  let st: fs.Stats
+  try {
+    st = fs.lstatSync(file)
+  } catch {
+    return "missing"
+  }
+  if (!st.isFile() || !pinned) return "differs"
+  return sha256File(file) === pinned ? "ok" : "differs"
+}
+
+// ── one run ────────────────────────────────────────────────────────────────────────────────────────
+
+let jobs = 0
+const jobId = (role: Role) => `${role}-${process.pid}-${++jobs}-${crypto.randomBytes(3).toString("hex")}`
+
+const zero = (): Counts => ({
+  copied: 0,
+  already: 0,
+  personal: 0,
+  unsettled: 0,
+  absent: 0,
+  disagreed: 0,
+  before_intake: 0,
+  in_spool: 0,
+})
+
+/** The length afinfo reads, or null when it reads none (the check is then made at filing). */
+function afinfoLength(file: string): number | null {
+  const r = spawnSync(AFINFO, [file], { encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "ignore"] })
+  return r.status === 0 ? afinfoDuration(r.stdout ?? "") : null
+}
+
+/** One run of the copy engine (9.3). Throws only on a setting that cannot be (an empty marker). */
+export async function runCopy(o: RunOptions): Promise<RunNote> {
+  const env = o.env ?? process.env
+  const h = o.home ?? homeOf(env)
+  const now = o.now ?? Date.now
+  const at = o.at ?? (() => {})
+  const root = typeof o.workspace === "string" ? o.workspace : null
+  const key = typeof o.workspace === "string" ? workspaceKey(o.workspace) : o.workspace.key
+  const name = typeof o.workspace === "string" ? workspaceName(root) : (o.workspace.name ?? null)
+  const files = workspaceFiles(key, h)
+  const l = layout(h)
+  const folder = o.folder ?? folderSetting({ env, root }) ?? DEFAULT_FOLDER
+  const marker = o.marker ?? personalMarker(env)
+  isPersonal("", marker) // an empty marker stops here, before anything is read
+  const counts = zero()
+  const note = (outcome: Outcome, extra: Partial<RunNote> = {}): RunNote => ({
+    instant: iso(now()),
+    role: o.role,
+    outcome,
+    folder,
+    counts,
+    ...(o.dryRun ? { dry_run: true } : {}),
+    ...extra,
+  })
+  const writeNote = (n: RunNote) => {
+    ensureDir(files.dir)
+    writeWhole(files.lastRun, JSON.stringify(n, null, 2) + "\n")
+    return n
+  }
+  const stampTick = (outcome: string, listInstant: number, settleAt: number | null = null) => {
+    ensureDir(files.dir)
+    const tick = readJSON<Record<string, unknown>>(files.tick, {})
+    writeWhole(
+      files.tick,
+      JSON.stringify(
+        {
+          ...tick,
+          last_list: { instant: iso(listInstant), outcome },
+          settle_at: settleAt === null ? null : iso(settleAt),
+          counts,
+        },
+        null,
+        2
+      ) + "\n"
+    )
+  }
+
+  // the folder rule, before the lock and before any helper starts
+  if (!inScope(folder)) return note("out-of-scope")
+
+  let launcher = o.launcher
+  if (!launcher) {
+    const state = placedHelper(h, o.pinned === undefined ? pinnedSha256() : o.pinned)
+    if (state === "missing") return note("no-helper")
+    if (state === "differs") return writeNote(note("helper-differs"))
+    launcher = launchdLauncher({ home: h, key })
+  }
+
+  const lock = await acquire(o.role, key, {
+    ...o.lockOptions,
+    waitMs: o.waitMs ?? (o.role === "tick" ? 0 : 120_000),
+    home: h,
+  })
+  if (!lock) return writeNote(note("busy"))
+  try {
+    ensureDir(files.dir)
+    const holder = claimFolder(l.folders, folder, key, name, { check: !!o.dryRun })
+    if (holder) return writeNote(note("folder-held", { holder }))
+    if (o.dryRun) for (const d of [l.run, l.export, l.tmp]) emptyFolder(d)
+    else recover(files, l)
+    if (!o.dryRun && o.legacyList && !fs.existsSync(files.baseline)) seedFromLegacy(key, o.legacyList, h)
+
+    // list
+    const job = jobId(o.role)
+    const listed = await launcher("list", `${job}-l`, ["--folder", folder])
+    at("listed")
+    const listInstant = now()
+    if (listed.outcome !== "answered" || listed.result?.outcome !== "ok") {
+      const helperSaid = listed.result?.outcome
+      const outcome: Outcome = helperSaid === "refused" ? "refused" : "failed"
+      stampTick(outcome, listInstant)
+      return writeNote(note(outcome, { reason: String(helperSaid ?? listed.outcome) }))
+    }
+    if (listed.result.folder?.exists !== true) {
+      stampTick("no-folder", listInstant)
+      return writeNote(note("no-folder"))
+    }
+    const memos: Memo[] = Array.isArray(listed.result.memos) ? listed.result.memos : []
+
+    // baseline (9.4): the settled ids when intake starts here
+    let baseline: Set<string>
+    if (!fs.existsSync(files.baseline) || o.rebaseline) {
+      baseline = new Set(memos.filter(m => m.file_state === "settled").map(m => m.id))
+      if (!o.dryRun) writeWhole(files.baseline, [...baseline].map(id => `${id}\n`).join(""))
+    } else {
+      baseline = new Set(fs.readFileSync(files.baseline, "utf8").split("\n").filter(Boolean))
+    }
+
+    // choose
+    const copied = copiedOf(files)
+    const have = copied.ids()
+    const retry = readJSON<Record<string, string>>(files.retry, {})
+    const retryBefore = JSON.stringify(retry)
+    const sinceMs = o.since ? localDayStart(o.since) : null
+    const untilMs = o.previousUntil ? Date.parse(o.previousUntil) : null
+    const settle: { at: number | null } = { at: null }
+    const unsettled = () => {
+      counts.unsettled++
+      settle.at = Math.min(settle.at ?? Infinity, listInstant + SETTLE_MS)
+    }
+    const candidates: Memo[] = []
+    for (const m of memos) {
+      const started = m.started ? Date.parse(m.started) : NaN
+      if (have.has(m.id)) {
+        counts.already++
+        continue
+      }
+      const personal = isPersonal(m.title, marker)
+      if (baseline.has(m.id) && !(sinceMs !== null && started >= sinceMs)) {
+        if (personal) counts.personal++
+        else if (untilMs === null || !(started < untilMs)) counts.before_intake++
+        continue
+      }
+      if (personal) {
+        counts.personal++
+        continue
+      }
+      if (m.file_state === "unsettled") {
+        unsettled()
+        continue
+      }
+      if (m.file_state !== "settled") {
+        counts.absent++ // absent, and outside-store (Task 1's fourth state)
+        continue
+      }
+      if (retry[m.id] && Date.parse(retry[m.id]) > now()) {
+        counts.disagreed++
+        continue
+      }
+      candidates.push(m)
+    }
+    at("chose")
+
+    if (o.dryRun) {
+      counts.copied = candidates.length
+      counts.in_spool = inSpool(files)
+      stampTick("ok", listInstant, settle.at)
+      return writeNote(note("ok", { settle_at: settle.at === null ? null : iso(settle.at) }))
+    }
+
+    // export, check, spool, list
+    let failed: string | null = null
+    for (let i = 0; i < candidates.length && !failed; i += BATCH) {
+      const batch = candidates.slice(i, i + BATCH)
+      const byId = new Map(batch.map(m => [m.id, m]))
+      const ej = `${job}-e${i / BATCH}`
+      const exported = await launcher("export", ej, ["--folder", folder, ...batch.flatMap(m => ["--id", m.id])])
+      at("exported")
+      const exportDir = path.join(l.export, ej)
+      if (exported.outcome !== "answered" || exported.result?.outcome !== "ok") {
+        failed = String(exported.result?.outcome ?? exported.outcome)
+        fs.rmSync(exportDir, { recursive: true, force: true })
+        break
+      }
+      for (const r of exported.result.results ?? []) {
+        const m = byId.get(r?.id)
+        if (!m) continue
+        if (r.state !== "exported") {
+          if (r.state === "unsettled") unsettled()
+          else counts.absent++
+          continue
+        }
+        const file = path.join(exportDir, `${m.id}.${m.ext}`)
+        const disagree = () => {
+          counts.disagreed++
+          retry[m.id] = iso(now() + RETRY_MS)
+          fs.rmSync(file, { force: true })
+        }
+        if (!fs.existsSync(file) || sha256File(file) !== r.sha256) {
+          disagree()
+          continue
+        }
+        const length = afinfoLength(file)
+        const expected = typeof m.duration === "number" ? m.duration : null
+        if (length !== null && expected !== null && Math.abs(length - expected) > Math.max(2, expected * 0.01)) {
+          disagree()
+          continue
+        }
+        spoolOne(
+          files,
+          m,
+          file,
+          r.sha256,
+          length === null || expected === null ? "unchecked" : "checked",
+          now,
+          at,
+          copied
+        )
+        delete retry[m.id]
+        counts.copied++
+      }
+      fs.rmSync(exportDir, { recursive: true, force: true })
+    }
+    for (const id of Object.keys(retry)) if (have.has(id)) delete retry[id]
+    if (JSON.stringify(retry) !== retryBefore) writeWhole(files.retry, JSON.stringify(retry, null, 2) + "\n")
+    counts.in_spool = inSpool(files)
+    stampTick("ok", listInstant, settle.at)
+    const settled = { settle_at: settle.at === null ? null : iso(settle.at) }
+    return writeNote(failed ? note("failed", { reason: `export ${failed}`, ...settled }) : note("ok", settled))
+  } finally {
+    lock.release()
+  }
+}
+
+/** 9.3 step 6: the sidecar, then the audio, each whole; THEN the line; then the export file goes. */
+function spoolOne(
+  files: Files,
+  m: Memo,
+  exportFile: string,
+  sha256: string,
+  length: "checked" | "unchecked",
+  now: () => number,
+  at: (point: string) => void,
+  copied: CopiedList
+) {
+  ensureDir(files.spool)
+  const sidecar: Sidecar = {
+    id: m.id,
+    started: m.started,
+    duration: m.duration,
+    title: m.title,
+    ext: m.ext,
+    sha256,
+    length,
+    copied: iso(now()),
+  }
+  writeWhole(path.join(files.spool, `${m.id}.json`), JSON.stringify(sidecar, null, 2) + "\n")
+  at("sidecar")
+  const audio = path.join(files.spool, `${m.id}.${m.ext}`)
+  writeWhole(audio, fs.readFileSync(exportFile))
+  at("audio")
+  at("before-append")
+  copied.append(`${m.id}\t${m.started ? localDay(Date.parse(m.started)) : "0000-00-00"}\t${sha256}`)
+  at("appended")
+  fs.rmSync(exportFile, { force: true })
+}
+
+// ── the two together-removals' shared half, and the seed ──────────────────────────────────────────
+
+/**
+ * Take ids out of copied.tsv and their copies out of the spool, together, under the live lock: the list is
+ * rewritten (fsync, rename) FIRST, then the copies go, so a kill between the two leaves a whole copy whose line is
+ * gone, which the next run's recovery lists again. Returns how many lines were taken out.
+ */
+export function removeCopies(key: string, ids: string[], lock: Lock, at: (point: string) => void = () => {}): number {
+  if (!lock || !lock.live()) throw new Error("removeCopies needs the Mac's lock, held and live")
+  const files = workspaceFiles(key, lock.home)
+  const set = new Set(ids)
+  const removed = copiedOf(files).rewriteWithout(set)
+  at("rewritten")
+  for (const dir of [files.spool, files.held]) {
+    let names: string[] = []
+    try {
+      names = fs.readdirSync(dir)
+    } catch {
+      continue
+    }
+    for (const n of names) if (set.has(n.split(".")[0])) fs.rmSync(path.join(dir, n), { force: true })
+  }
+  return removed
+}
+
+/** 13 step 3: 0.2.0's list (`<uuid>\t<day>\t<file name>`) into copied.tsv as ids and days, never its file names. */
+export function seedFromLegacy(key: string, file: string, h: string = homeOf()): number {
+  let text: string
+  try {
+    text = fs.readFileSync(file, "utf8")
+  } catch {
+    return 0
+  }
+  const entries: [string, string][] = []
+  for (const line of text.split("\n")) {
+    const m = /^([A-Za-z0-9-]{1,64})\t(\d{4}-\d{2}-\d{2})(?:\t|$)/.exec(line)
+    if (m) entries.push([m[1], m[2]])
+  }
+  return copiedOf(workspaceFiles(key, h)).seed(entries)
+}
