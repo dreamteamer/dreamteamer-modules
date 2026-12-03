@@ -96,7 +96,7 @@ for (const m of moduleIds()) {
         assert.deepEqual(hits, [], `${hits.length} line(s):\n  ${hits.slice(0, 25).join("\n  ")}`)
       })
     }
-    test("dreamteamer.description is at most 400 characters — the orientation block renders it in every session", () => {
+    test("dreamteamer.description is at most 400 characters — it is the module's one line in every session", () => {
       const d = pkgOf(m).dreamteamer?.description ?? ""
       assert.ok(d.length <= 400, `${d.length} characters`)
     })
