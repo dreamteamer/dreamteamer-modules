@@ -46,16 +46,18 @@ note outside the workspace, `~/.local/state/dreamteamer/voice-memos-last-run.jso
 
 ## Setup, once per Mac (the person's)
 
-1. `npx dt-voice-memos --dry-run` from the workspace root builds the helper, signs it with the hardened
+1. Install: `dt install @dreamteamer/connectors-macos`, then `dt compile`. It needs `@dreamteamer/recordings`
+   with `INBOX_FOLDERS` set, and Xcode's command-line tools (`xcode-select --install`) for the next step.
+2. `npx dt-voice-memos --dry-run` from the workspace root builds the helper, signs it with the hardened
    runtime and prints its path. Until it is granted, the run exits 3.
-2. System Settings → Privacy & Security → Full Disk Access → **+**, ⌘⇧G, paste the path, switch it on.
+3. System Settings → Privacy & Security → Full Disk Access → **+**, ⌘⇧G, paste the path, switch it on.
    That one file, and never Terminal, the editor or this session.
-3. `/fetch-voice-memos --dry-run`: exit 0 means it works.
-4. Optional: `VOICE_MEMOS_FOLDER=<a Voice Memos folder>` in the workspace's `.env`, to copy one folder only.
-
-A Mac that built the helper with 0.1.x: the person runs `npx dt-voice-memos harden` (a report) and then,
-in a terminal of their own, `npx dt-voice-memos harden --resign`, switches the helper's entry off and
-on, and runs the step's dry run. The package's README has the four steps.
+4. `/fetch-voice-memos --dry-run`: exit 0 means it works.
+5. Optional: `VOICE_MEMOS_FOLDER=<a Voice Memos folder>` in the workspace's `.env`, to copy one folder only.
+6. Only on a Mac that built the helper with 0.1.x (`dt doctor` shows `helper hardening` blocked): the
+   person runs `npx dt-voice-memos harden` (a report), then, in a terminal of their own,
+   `npx dt-voice-memos harden --resign`, switches the helper's Full Disk Access entry off and on, and runs
+   `/fetch-voice-memos --dry-run`. The package's README has these steps in full.
 
 ## Flags
 

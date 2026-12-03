@@ -205,6 +205,18 @@ describe("the command and the skill", () => {
     assert.match(skill, /npx dt-voice-memos --dry-run/)
     assert.match(skill, /VOICE_MEMOS_FOLDER/)
   })
+  test("the skill's setup is numbered from install to a first copy, with the 0.1.x hardening as a step of its own", () => {
+    const list = steps(section(skill, "Setup, once per Mac (the person's)")).map(flat)
+    assert.match(list[0] ?? "", /^1\. Install: `dt install @dreamteamer\/connectors-macos`, then `dt compile`/)
+    assert.ok(
+      list.findIndex(s => /npx dt-voice-memos --dry-run/.test(s)) > 0,
+      "the build comes after the install, as a step"
+    )
+    const harden = list.find(s => /0\.1\.x/.test(s)) ?? ""
+    assert.match(harden, /npx dt-voice-memos harden --resign/, "the 0.1.x hardening is not a numbered step")
+    assert.match(harden, /off and on/)
+    assert.match(harden, /a terminal of their own/)
+  })
 })
 
 describe("automatic intake is off: the package ships nothing that runs by itself", () => {
