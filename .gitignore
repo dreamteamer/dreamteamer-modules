@@ -17,5 +17,8 @@ __pycache__/
 .vscode/
 # every module's build (scripts/build.ts), never sources
 modules/*/dist/
+# the universal Voice Memos helper, assembled from its committed slices by the build (over the leak gate's 210 KB)
+modules/connectors-macos/helper/dt-voice-memos-helper
+modules/connectors-macos/helper/dt-voice-memos-helper.part
 # the generated tsconfig scripts/build.ts writes for one tsc run and removes after it
 .tsconfig.build.*.json

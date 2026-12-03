@@ -16,6 +16,9 @@
 //     there — to the same .dreamteamer/skills/<name>/ paths their SKILL.md runs.
 // Each code .ts emits its .d.ts beside its .js (skills, which nothing imports, emit none), generated from the source's own types, so the declarations a consumer
 // compiles against cannot drift from the code. Files beside the code that are not TypeScript (assets) are copied.
+// A module that ships a prebuilt program assembles it from committed parts with `helper/assemble.ts` (node alone,
+// so the Ubuntu release runner needs no compiler): connectors-macos joins its two signed thin slices into the
+// universal helper, checked against its lock, because no blob over the leak gate's 210 KB may be committed.
 // Types are not checked here (`npm run typecheck` does that); a file tsc cannot emit fails the build.
 import { execFileSync } from "node:child_process"
 import fs from "node:fs"
@@ -131,6 +134,8 @@ export function buildModule(id: string): { code: number; skills: number } {
     }
     for (const f of skills) keepRunnable(path.join(out, path.relative(skillsDir, f)).replace(/\.mts$/, ".mjs"))
   }
+  const assemble = path.join(dir, "helper", "assemble.ts")
+  if (fs.existsSync(assemble)) execFileSync(process.execPath, [assemble], { cwd: dir, stdio: "inherit" })
   return { code: code.length, skills: skills.length }
 }
 

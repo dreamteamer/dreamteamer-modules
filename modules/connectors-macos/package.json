@@ -25,6 +25,7 @@
 		"SETUP.md",
 		"dist",
 		"helper",
+		"!helper/slices",
 		"commands",
 		"skills"
 	],

@@ -36,17 +36,20 @@ import {
   sha256,
   flags,
   entitlements,
+  MAX_BLOB,
   type Sandbox,
 } from "./helpers.ts"
+import { packedFiles } from "../../../tests/helpers/workspace.ts"
 import { spawnRun, systemProtection } from "../lib/helper.ts"
 
 after(cleanupSandboxes)
 
 const readJSON = (file: string) => JSON.parse(fs.readFileSync(file, "utf8"))
 const lock = () => readJSON(FROZEN.lock) as Record<string, unknown>
+/** The first line of `<cmd> 2>&1`, as build.sh writes the lock's toolchain (swiftc prints its driver line on stderr, first). */
 const firstLine = (cmd: string, args: string[]) => {
-  const r = spawnSync(cmd, args, { encoding: "utf8" })
-  return `${r.stdout}${r.stderr}`.split("\n")[0].trim()
+  const r = spawnSync("bash", ["-c", '"$0" "$@" 2>&1 | head -1', cmd, ...args], { encoding: "utf8" })
+  return r.stdout.trim()
 }
 
 /** The shipped binary, started from a copy in the temporary folder, only with arguments that name no job. */
@@ -58,6 +61,10 @@ function shipped(args: string[], env: Record<string, string> = {}) {
 describe("line 11: the shipped binary, as a file", { skip: macOnly }, () => {
   test("line 11: its sha256 equals the lock's and the history's last line, and the lock pins main.swift", () => {
     const pinned = lock()
+    assert.ok(
+      fs.existsSync(FROZEN.binary),
+      "no assembled helper: it is a build output now (npm run build, or node helper/assemble.ts)"
+    )
     assert.equal(pinned.helper_version, 1)
     assert.equal(sha256(FROZEN.binary), pinned.sha256, "the committed binary is not the pinned one")
     assert.equal(sha256(FROZEN.source), pinned.source_sha256, "main.swift changed since the binary was built")
@@ -68,6 +75,119 @@ describe("line 11: the shipped binary, as a file", { skip: macOnly }, () => {
     assert.match(lines.at(-2) ?? "", new RegExp(String(pinned.sha256)), "the lock's sha256 is not history's last line")
     assert.match(String(pinned.toolchain), /^swift-driver version: .*Apple Swift version /)
     assert.match(String(pinned.sdk), /^\d+\.\d+/)
+  })
+
+  test("line 11: the two thin slices are committed under 210 KB each, signed ad hoc with the hardened runtime on their own, and pinned", () => {
+    const pinned = lock().slices as Record<string, string>
+    assert.deepEqual(Object.keys(pinned ?? {}).sort(), ["arm64", "x86_64"], "the lock does not pin the two slices")
+    const tracked = spawnSync("git", ["ls-files", "--", "slices", "dt-voice-memos-helper"], {
+      cwd: FROZEN.dir,
+      encoding: "utf8",
+    })
+      .stdout.split("\n")
+      .filter(Boolean)
+      .sort()
+    assert.deepEqual(tracked, ["slices/dt-voice-memos-helper.arm64", "slices/dt-voice-memos-helper.x86_64"])
+    for (const [arch, file] of Object.entries(FROZEN.slices)) {
+      assert.ok(fs.statSync(file).size < MAX_BLOB, `the ${arch} slice is over the leak gate's 210 KB`)
+      assert.equal(sha256(file), pinned[arch], `the ${arch} slice is not the pinned one`)
+      const r = spawnSync("lipo", ["-archs", file], { encoding: "utf8" })
+      assert.equal(r.stdout.trim(), arch, `the ${arch} slice is not thin`)
+      assert.equal(flags(file), "adhoc,runtime", `the ${arch} slice is not signed with the hardened runtime`)
+      assert.equal(entitlements(file), "", `the ${arch} slice carries entitlements`)
+      assert.match(
+        spawnSync("codesign", ["-dv", file], { encoding: "utf8" }).stderr,
+        /^Identifier=dev\.dreamteamer\.voice-memos-helper$/m
+      )
+      assert.equal(spawnSync("codesign", ["-v", file]).status, 0, `the ${arch} slice's signature does not verify`)
+    }
+    // the universal file is a build output: ignored, so no blob over 210 KB can be committed by a slip
+    assert.equal(
+      spawnSync("git", ["check-ignore", "-q", FROZEN.binary]).status,
+      0,
+      "the assembled helper is not ignored"
+    )
+  })
+
+  test("line 11: the node assembly equals lipo -create of the two slices, byte for byte", () => {
+    const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "dt-voice-memos-assemble-"))
+    try {
+      const byNode = path.join(dir, "node")
+      const byLipo = path.join(dir, "lipo")
+      const slices = [FROZEN.slices.arm64, FROZEN.slices.x86_64]
+      const n = spawnSync(process.execPath, [FROZEN.assemble, "--out", byNode, ...slices], { encoding: "utf8" })
+      assert.equal(n.status, 0, n.stderr)
+      const l = spawnSync("lipo", ["-create", ...slices, "-output", byLipo], { encoding: "utf8" })
+      assert.equal(l.status, 0, l.stderr)
+      assert.equal(sha256(byNode), sha256(byLipo), "the node writer and lipo disagree")
+      // the order the slices are named in does not change the file
+      const again = path.join(dir, "again")
+      spawnSync(process.execPath, [FROZEN.assemble, "--out", again, ...slices.reverse()])
+      assert.equal(sha256(again), sha256(byLipo))
+      assert.equal(fs.statSync(byNode).mode & 0o777, 0o755)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test("line 11: the package build assembles the helper with no lipo and no swift, and refuses a slice off its pin", () => {
+    // a copy of the module under a root of its own, built as prepack builds it, with only node on PATH (the
+    // Ubuntu release runner has no lipo and no swiftc)
+    const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "dt-voice-memos-package-build-"))
+    try {
+      const mod = path.join(root, "modules", "connectors-macos")
+      fs.cpSync(path.join(FROZEN.dir, ".."), mod, {
+        recursive: true,
+        filter: src => !/node_modules|[/]dist$/.test(src) && src !== FROZEN.binary,
+      })
+      assert.ok(!fs.existsSync(path.join(mod, "helper", "dt-voice-memos-helper")))
+      const repo = path.join(FROZEN.dir, "..", "..", "..")
+      const build = path.join(repo, "scripts", "build.ts")
+      // tsc finds @types/node from the root it builds, as in the checkout
+      fs.symlinkSync(path.join(repo, "node_modules"), path.join(root, "node_modules"), "dir")
+      const env = { PATH: path.dirname(process.execPath), HOME: root }
+      assert.equal(spawnSync("lipo", ["-h"], { env }).error?.message.includes("ENOENT"), true)
+      const r = spawnSync(process.execPath, [build, `--root=${root}`, "--module=connectors-macos"], {
+        env,
+        encoding: "utf8",
+        timeout: 300_000,
+      })
+      assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
+      const assembled = path.join(mod, "helper", "dt-voice-memos-helper")
+      assert.equal(sha256(assembled), lock().sha256, "the package build did not assemble the pinned helper")
+      assert.equal(fs.statSync(assembled).mode & 0o777, 0o755)
+      // a slice that is not the pinned one stops the build, and leaves no helper behind
+      fs.rmSync(assembled)
+      fs.appendFileSync(path.join(mod, "helper", "slices", "dt-voice-memos-helper.x86_64"), "x")
+      const bad = spawnSync(process.execPath, [build, `--root=${root}`, "--module=connectors-macos"], {
+        env,
+        encoding: "utf8",
+        timeout: 300_000,
+      })
+      assert.notEqual(bad.status, 0, "a slice off its pin was assembled")
+      assert.match(`${bad.stdout}${bad.stderr}`, /x86_64.*pin/)
+      assert.ok(!fs.existsSync(assembled), "a helper was left behind by a refused assembly")
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test("line 11: npm pack ships the assembled helper and what rebuilds it, not the slices", () => {
+    const files = packedFiles("connectors-macos")
+    for (const f of [
+      "helper/dt-voice-memos-helper",
+      "helper/main.swift",
+      "helper/build.sh",
+      "helper/assemble.ts",
+      "helper/helper.lock.json",
+      "helper/history.json",
+    ])
+      assert.ok(files.includes(f), `the tarball does not ship ${f}`)
+    assert.deepEqual(
+      files.filter(f => f.startsWith("helper/slices")),
+      [],
+      "the tarball ships the slices beside the assembled helper"
+    )
   })
 
   test("line 11: lipo -archs is x86_64 arm64, and the mode is executable", () => {
@@ -127,7 +247,10 @@ describe("line 11: the shipped binary, as a file", { skip: macOnly }, () => {
     const cwd = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "dt-voice-memos-elsewhere-"))
     const r = spawnSync("bash", [FROZEN.build, out], { cwd, encoding: "utf8", timeout: 600_000 })
     assert.equal(r.status, 0, r.stderr)
-    assert.equal(sha256(out), sha256(FROZEN.binary), "build.sh does not reproduce the committed binary")
+    // each slice, and the universal file joined from them (build.sh writes the slices beside it)
+    for (const [arch, file] of Object.entries(FROZEN.slices))
+      assert.equal(sha256(`${out}.${arch}`), sha256(file), `build.sh does not reproduce the committed ${arch} slice`)
+    assert.equal(sha256(out), sha256(FROZEN.binary), "build.sh does not reproduce the pinned helper")
     fs.rmSync(path.dirname(out), { recursive: true, force: true })
     fs.rmSync(cwd, { recursive: true, force: true })
   })

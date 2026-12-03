@@ -426,10 +426,20 @@ export const FROZEN = {
   dir: path.join(MODULE, "helper"),
   source: path.join(MODULE, "helper", "main.swift"),
   build: path.join(MODULE, "helper", "build.sh"),
+  /** the node writer of the fat Mach-O header that joins the two slices: run by build.sh and by the package build */
+  assemble: path.join(MODULE, "helper", "assemble.ts"),
+  /** the universal binary: a build output, assembled from the committed slices, never committed itself */
   binary: path.join(MODULE, "helper", "dt-voice-memos-helper"),
+  /** the two thin slices, each built, stripped and signed on its own, each under the leak gate's 210 KB: committed */
+  slices: {
+    arm64: path.join(MODULE, "helper", "slices", "dt-voice-memos-helper.arm64"),
+    x86_64: path.join(MODULE, "helper", "slices", "dt-voice-memos-helper.x86_64"),
+  },
   lock: path.join(MODULE, "helper", "helper.lock.json"),
   history: path.join(MODULE, "helper", "history.json"),
 }
+/** The leak gate's size rule (agent-gilad's leak-scan.sh, MAX_BLOB): no tracked file over 210 KB. */
+export const MAX_BLOB = 215040
 /** Where the helper finds the store and keeps its own folder, under a home (or a test home). */
 export const STORE_UNDER_HOME = path.join(
   "Library",
