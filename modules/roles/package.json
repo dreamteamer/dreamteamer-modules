@@ -23,7 +23,7 @@
 	},
 	"dreamteamer": {
 		"title": "Roles",
-		"description": "`roles`: a position a person holds — team leader, backend developer, product manager, QA engineer — one record per role, and an overlay of `users` adding `roles`, so \"who are the backend developers\" is a filter and each role lists its people back. Depends on `users`.",
+		"description": "Positions people hold, such as team leader or backend developer, so who holds a role is one filter on `users`.",
 		"engine": ">=0.48.0",
 		"dependencies": [
 			"@dreamteamer/users"

@@ -27,7 +27,7 @@
   },
   "dreamteamer": {
     "title": "Knowledge",
-    "description": "Capture raw thoughts, prepare reader-facing briefs and synthesize evidence across records and periods. Optional knowledge schemas and procedures; ships no personal records.",
+    "description": "Captures raw thoughts, writes reader-facing briefs and synthesises patterns across records and periods of work.",
     "engine": ">=0.49.0",
     "nav": "nav.yaml",
     "dependencies": [

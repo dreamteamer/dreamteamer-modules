@@ -22,7 +22,7 @@
 	],
 	"dreamteamer": {
 		"title": "Contacts",
-		"description": "People you deal with — `contacts`, each pointing at the `companies` record they work for, with an avatar from `assets`. With `meetings` installed, each contact also carries the latest meeting they attended. Filling a person in from LinkedIn is `@dreamteamer/connectors-linkedin`, installed separately.",
+		"description": "The people you deal with, each linked to the company they work for and the latest meeting they attended.",
 		"engine": ">=0.33.0",
 		"dependencies": [
 			"@dreamteamer/assets",

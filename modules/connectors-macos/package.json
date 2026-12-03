@@ -27,7 +27,7 @@
 	],
 	"dreamteamer": {
 		"title": "macOS connector",
-		"description": "Reaches Apple Voice Memos for `recordings` on a Mac: `npx dt-voice-memos` copies each new memo into the first `INBOX_FOLDERS` root's `meeting-recordings/`, so `/process-new-meetings` imports, matches and transcribes it. One small helper, started as a launchd job, holds the Full Disk Access grant. The `importing-voice-memos` skill runs it before the pipeline.",
+		"description": "Copies new Apple Voice Memos into the recordings inbox on a Mac (`npx dt-voice-memos`) for `/process-new-meetings`.",
 		"engine": ">=0.49.0",
 		"dependencies": [
 			"@dreamteamer/recordings"

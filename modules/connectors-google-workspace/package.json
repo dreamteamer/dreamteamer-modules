@@ -36,7 +36,7 @@
 		"extension": "./dist/lib/activate.js",
 		"title": "Google Workspace connector",
 		"engine": ">=0.50.0",
-		"description": "Access an explicitly selected Google account through a local workspace-mcp process — a fixed read-only tool set by default, no call without a stored credential, credentials kept outside the workspace — and sync work calendars into `meetings` records (`/fetch-meetings`). Two setup units: `google-workspace` (the account) and `meetings` (`WORK_CALENDARS`). Authorize each account per computer.",
+		"description": "Google account access through a local read-only workspace-mcp bridge; `/fetch-meetings` syncs work calendars.",
 		"env": [
 			"GOOGLE_CLIENT_SECRET_PATH",
 			"WORKSPACE_MCP_CREDENTIALS_DIR",

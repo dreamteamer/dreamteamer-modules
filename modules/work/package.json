@@ -26,7 +26,7 @@
   ],
   "dreamteamer": {
     "title": "Work",
-    "description": "Goals and reusable strategies, with typed task, session and decision links and a ready Work setup: Goals 3D, Gantt and Graph, Tasks by status, goal, parent and project, Sessions by status, open decisions, and /work:goals-interview, which turns clients into a goal tree. No data or execution authority.",
+    "description": "Goals and reusable strategies, linked to tasks, sessions and decisions, with the Work views and /work:goals-interview.",
     "engine": ">=0.53.0",
     "nav": "nav.yaml",
     "peer_collections": [

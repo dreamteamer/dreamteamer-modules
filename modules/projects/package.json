@@ -24,7 +24,7 @@
 	},
 	"dreamteamer": {
 		"title": "Projects",
-		"description": "The plan and everyone in it: projects, decisions, deliverables and risks, staffed with the `teams` users ships (projects adds `teams.projects`). The work itself is planned as `tasks` (the tasks module); a project is the effort they hang off. Owners and leads point at `users`, outside parties at `contacts`. `bin/check-records.mjs` enforces what a schema cannot.",
+		"description": "Delivery efforts and their plans: projects with leads and teams, the decisions made, deliverables owed and the risks.",
 		"engine": ">=0.50.0",
 		"peer_collections": [
 			"companies",

@@ -26,7 +26,7 @@
   "dreamteamer": {
     "extension": "./dist/src/activate.js",
     "title": "Code",
-    "description": "dt editor starts code-server over the existing workspace without Docker. The authenticated URL listens only on IPv4 loopback. A Claude coordinator receives cross-session messages and uses scoped MCP tools to navigate the data app; files stay on the host and processes run as the current user.",
+    "description": "Runs code-server over this workspace at a loopback URL (`dt editor`), with no Docker and a coordinating Claude session.",
     "engine": ">=0.50.0",
     "scripts": {
       "dt-editor": "dist/bin/dt-editor.js",

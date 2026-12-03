@@ -27,7 +27,7 @@
 	],
 	"dreamteamer": {
 		"title": "Workflows",
-		"description": "`workflows`: a chain of commands written down — each step a command, the records it walks (a `dt list --where` filter) and where a person decides. `/workflow:run <id>` walks one with `dt next` and records nothing about the run: the records the commands touch are the progress. `npx dt-workflows install <id>` copies a shipped workflow in; `customer-factory` ships here.",
+		"description": "Chains of commands written down, with where a person decides; `/workflow:run` walks one over its records.",
 		"engine": ">=0.50.0",
 		"ignore": [
 			"data"

@@ -24,7 +24,7 @@
 	],
 	"dreamteamer": {
 		"title": "Docker workspaces",
-		"description": "Runs a dreamteamer workspace as a local Docker container, and moves its workspaces between containers as one encrypted file. `dt-docker` is a global command needing only Node and Docker: it starts, stops, opens, lists and removes containers, each a code-server editor at a loopback URL over three named volumes. Installed in a workspace, it adds the `running-workspaces-in-containers` skill.",
+		"description": "Runs a workspace in a local Docker container (`dt-docker`) and moves workspaces between containers as an encrypted file.",
 		"engine": ">=0.50.0",
 		"scripts": {
 			"dt-docker": "dist/bin/dt-docker.js"

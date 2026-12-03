@@ -34,7 +34,7 @@
 			"ASANA_PAT"
 		],
 		"engine": ">=0.50.0",
-		"description": "Reads a person's past work — git history, coding-agent sessions, tickets, mail, Drive files and notes — and builds the operating model it runs on: activities, projects, decisions, workflows, vocabulary, goals, findings and the assumptions under them, ending in proposals for what your workspace should track. Every record is found, never authored. Start with /run-retrospective.",
+		"description": "Reads someone's past work — git, agent sessions, tickets, mail, notes — into an operating model: /run-retrospective.",
 		"peer_collections": [
 			"contacts",
 			"companies",

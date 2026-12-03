@@ -20,7 +20,7 @@
 	],
 	"dreamteamer": {
 		"title": "Artifacts",
-		"description": "`artifacts`: a built page someone OPENS — a pitch, a prototype, a report, a canvas — kept as a folder whose `index.md` carries the fields and the tour and whose `index.html` runs straight from disk; a published copy is recorded on `published_url`. Not `assets`, which are pictures a view draws. Peers `companies`.",
+		"description": "Built pages people open in a browser — pitches, prototypes, reports — each a folder whose `index.html` runs from disk.",
 		"engine": ">=0.48.0",
 		"peer_collections": [
 			"companies"
