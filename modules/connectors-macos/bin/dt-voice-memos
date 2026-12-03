@@ -17,18 +17,22 @@
 # --since    only memos that started on or after this day. Default: the day after the last memo copied,
 #            or the last 2 days on the first run (older memos usually came in through the inbox already,
 #            and a phone share is never byte-identical, so the inbox could not tell them apart).
-# --folder   only memos in this Voice Memos folder (default: every folder; Recently Deleted never).
+# --folder   only memos in this Voice Memos folder. Default: VOICE_MEMOS_FOLDER (the process's own variable,
+#            then the workspace's .env, read by lib/folderSetting beside this tool's folder), else every
+#            folder, which the closing line then says; Recently Deleted never. A name that is no folder of
+#            the store copies nothing and exits 5.
 # Env: VOICE_MEMOS_STORE (the store folder), VOICE_MEMOS_INBOX (an inbox root; default the first
 #      INBOX_FOLDERS line in the workspace .env), VOICE_MEMOS_STATE (the ids already copied),
 #      VOICE_MEMOS_HELPER_DIR (where the helper is built), DT_WORKSPACE (the workspace; default the cwd),
 #      VOICE_MEMOS_VIA_HELPER=1 (go through the helper and launchd even when VOICE_MEMOS_STORE names a
 #      readable store; it only ever adds the helper to a run).
-# Exit: 0 done · 2 usage · 3 the helper did not read the store · 4 the helper is there and cannot be used.
+# Exit: 0 done · 2 usage · 3 the helper did not read the store · 4 the helper is there and cannot be used ·
+#       5 the folder asked for (--folder or VOICE_MEMOS_FOLDER) is not a folder of the store; nothing copied.
 #       harden: 0 hardened, or no helper · 1 not hardened, or nothing was changed.
 set -euo pipefail
 [ "$(uname)" = Darwin ] || { echo "dt-voice-memos reads Apple Voice Memos and runs on macOS only" >&2; exit 2; }
 
-MODE=copy; RESIGN=0; DRY=0; SINCE=""; FOLDER=""
+MODE=copy; RESIGN=0; DRY=0; SINCE=""; FOLDER=""; FOLDER_FROM=""
 if [ "${1:-}" = harden ]; then
 	# `harden` takes one flag and nothing else: no flag and no variable answers its question for a person
 	MODE=harden; shift
@@ -45,7 +49,7 @@ while [ $# -gt 0 ]; do
 		--dry-run) DRY=1 ;;
 		--since|--folder)
 			[ $# -ge 2 ] || { echo "$1 needs a value" >&2; exit 2; }
-			if [ "$1" = --since ]; then SINCE="$2"; else FOLDER="$2"; fi
+			if [ "$1" = --since ]; then SINCE="$2"; else FOLDER="$2"; FOLDER_FROM="--folder"; fi
 			shift ;;
 		*) echo "unknown argument: $1" >&2; exit 2 ;;
 	esac
@@ -264,6 +268,17 @@ fi
 [ -n "$INBOX" ] || { echo "no inbox: set INBOX_FOLDERS in .env or VOICE_MEMOS_INBOX" >&2; exit 2; }
 DEST="$INBOX/meeting-recordings"
 
+# The folder setting, when no --folder was given: read by the package's one reader, so the step, the doctor
+# and a person running this tool by hand all take the same folder from the same .env line.
+if [ -z "$FOLDER_FROM" ]; then
+	READER=""
+	for f in "$HERE/../lib/folderSetting.js" "$HERE/../lib/folderSetting.ts"; do [ -f "$f" ] && { READER="$f"; break; }; done
+	[ -n "$READER" ] || { echo "the package's folder reader is missing beside $HERE; reinstall @dreamteamer/connectors-macos" >&2; exit 2; }
+	command -v node >/dev/null 2>&1 || { echo "node is not on PATH, so VOICE_MEMOS_FOLDER cannot be read; nothing was copied" >&2; exit 2; }
+	FOLDER="$(node "$READER" "$ROOT")" || { echo "could not read VOICE_MEMOS_FOLDER; nothing was copied" >&2; exit 2; }
+	[ -z "$FOLDER" ] || FOLDER_FROM="VOICE_MEMOS_FOLDER"
+fi
+
 mkdir -p "$(dirname "$STATE")"; touch "$STATE"
 if [ -z "$SINCE" ]; then
 	LAST="$(cut -f2 "$STATE" | sort | tail -1)"
@@ -313,7 +328,15 @@ EOF
 fi
 
 FOLDER_SQL=""
-[ -n "$FOLDER" ] && FOLDER_SQL="AND f.ZENCRYPTEDNAME = '$(printf '%s' "$FOLDER" | sed "s/'/''/g")'"
+if [ -n "$FOLDER" ]; then
+	QUOTED="'$(printf '%s' "$FOLDER" | sed "s/'/''/g")'"
+	FOLDER_SQL="AND f.ZENCRYPTEDNAME = $QUOTED"
+	FOUND="$(sqlite3 -readonly "$STAGE/CloudRecordings.db" "SELECT COUNT(*) FROM ZFOLDER WHERE ZENCRYPTEDNAME = $QUOTED;")"
+	if [ "${FOUND:-0}" = 0 ]; then
+		echo "no Voice Memos folder is named \"$FOLDER\" (from $FOLDER_FROM), so nothing was copied: set it to a folder's name as the Voice Memos app shows it, or remove it to copy every folder" >&2
+		exit 5
+	fi
+fi
 
 sqlite3 -readonly -separator $'\t' "$STAGE/CloudRecordings.db" "
 	SELECT r.ZUNIQUEID, CAST(r.ZDATE + 978307200 AS INTEGER), CAST(ROUND(r.ZDURATION) AS INTEGER),
@@ -356,3 +379,4 @@ done < "$TMP/memos.tsv"
 verb="copied"; [ "$DRY" = 1 ] && verb="to copy"
 echo "voice memos since $SINCE: $copied $verb, $skipped already copied, $missing not downloaded — into $DEST"
 [ "$DRY" = 1 ] || [ "$copied" = 0 ] || echo "next: /process-new-meetings (or /fetch-new-recordings)"
+[ -n "$FOLDER" ] || echo "voice memos: every Voice Memos folder was read; to copy only one, set VOICE_MEMOS_FOLDER=<its name> in the workspace's .env (or pass --folder \"<its name>\")"

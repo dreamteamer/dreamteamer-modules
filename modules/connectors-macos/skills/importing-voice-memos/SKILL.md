@@ -36,6 +36,7 @@ do. You run the copy, read what it prints, and tell them.
 | `voice memos: skipped — … not built on this Mac` | the person never set this up | say it; the setup below is theirs |
 | `voice memos: refused — … not hardened`, **exit 4** | the helper was built by 0.1.x and is not signed with the hardened runtime; nothing was started | give the person the line; the fix is theirs, in a terminal of their own |
 | `voice memos: refused — … not executable`, **exit 4** | the helper lost its execute bit; nothing was started | give the person the `chmod u+x` line it printed |
+| `no Voice Memos folder is named "…"`, **exit 5** | `VOICE_MEMOS_FOLDER` or `--folder` names no folder of the store; nothing was copied | say it; the person sets the folder's name as the Voice Memos app shows it, or removes the setting |
 | `the helper could not read the Voice Memos store …`, **exit 3** | the helper has no Full Disk Access, or was built or signed since it was granted | give the person the path it printed and the step: add that one file and switch it on, or, if its entry is already listed and on, switch it off and on |
 | any other exit | the copy failed | say its message |
 

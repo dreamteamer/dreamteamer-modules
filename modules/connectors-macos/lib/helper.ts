@@ -88,8 +88,8 @@ export function helperState(file: string, run: Run = spawnRun()): HelperState {
 
 // ── the last-run note ────────────────────────────────────────────────────────────────────────────
 
-export type Outcome = "ok" | "grant" | "unhardened" | "not-executable" | "failed"
-const OUTCOMES: readonly string[] = ["ok", "grant", "unhardened", "not-executable", "failed"]
+export type Outcome = "ok" | "grant" | "unhardened" | "not-executable" | "no-folder" | "failed"
+const OUTCOMES: readonly string[] = ["ok", "grant", "unhardened", "not-executable", "no-folder", "failed"]
 
 /**
  * What the step leaves after a run or a refusal, for `dt doctor`. `summary` is the tool's one counts line and

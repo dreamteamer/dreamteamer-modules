@@ -3,7 +3,8 @@
 //
 // IT ONLY READS. `inspect` looks at file metadata and the bytes of the helper (for a checksum), runs
 // `codesign -dv` and `codesign -d --entitlements -` on it, looks for the tools on PATH, reads VOICE_MEMOS_FOLDER
-// from the environment the engine hands it, and reads the note the step left after its last run. It starts no
+// with the package's one reader (lib/folderSetting.ts: the environment the engine hands it, then the workspace's
+// .env, as the tool reads it), and reads the note the step left after its last run. It starts no
 // helper, opens no file of the Voice Memos store, makes no network call and asks nothing. `plan` is the same
 // rows with no action, and there is no `apply` and no input: building the helper, granting it and signing a
 // 0.1.x one again are a person's acts, and `dt setup` can be run by a session. Every fix is a command a person
@@ -15,6 +16,7 @@
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import { folderSetting } from "./folderSetting.ts"
 import { countsOf, helperPath, helperState, readLastRun, spawnRun, type Run } from "./helper.ts"
 
 /** What the engine hands a setup unit. */
@@ -163,20 +165,31 @@ export function inspect(ctx: SetupContext, options: Options = {}): { checks: Che
   }
 
   // ── which Voice Memos folders the pipeline's copy takes ───────────────────────────────────────
-  const folder = env.VOICE_MEMOS_FOLDER?.trim()
-  checks.push({
-    id: "macos.voice-memos-folder",
-    status: "configured",
-    title: "Voice Memos folder",
-    detail: folder
-      ? `only "${folder}"`
-      : "every folder is copied; to copy only one, set VOICE_MEMOS_FOLDER=<its name> in the workspace's .env",
-  })
+  const note = readLastRun(home)
+  const folder = folderSetting({ env, root: ctx.root })
+  const current = note !== null && state.present && note.helper_sha256 !== null && note.helper_sha256 === state.sha256
+  if (current && note.outcome === "no-folder")
+    checks.push({
+      id: "macos.voice-memos-folder",
+      status: "blocked",
+      title: "Voice Memos folder",
+      detail: `the last run (${when(note.at)}) found no Voice Memos folder of the name ${folder === null ? "it was given" : `"${folder}"`} and copied nothing`,
+      fix: `set VOICE_MEMOS_FOLDER in the workspace's .env to a folder's name as the Voice Memos app shows it, or remove the line to copy every folder; then ${STEP_DRY_RUN}`,
+    })
+  else
+    checks.push({
+      id: "macos.voice-memos-folder",
+      status: "configured",
+      title: "Voice Memos folder",
+      detail:
+        folder !== null
+          ? `only "${folder}"`
+          : "every folder is copied; to copy only one, set VOICE_MEMOS_FOLDER=<its name> in the workspace's .env",
+    })
 
   // ── access: what the last run proved, about the helper that is on disk now ────────────────────
   const access = (check: Omit<Check, "id" | "title">) =>
     checks.push({ id: "macos.voice-memos-access", title: "Voice Memos access", ...check })
-  const note = readLastRun(home)
   const prove = `${STEP_DRY_RUN}   (it reads the store through the helper, copies nothing, and records the result)`
   if (!note)
     access({
@@ -197,6 +210,13 @@ export function inspect(ctx: SetupContext, options: Options = {}): { checks: Che
       status: "unverified",
       detail: `the helper on disk is not the one the last run (${when(note.at)}) used: it was built or signed since, and has not read the store yet`,
       fix: prove,
+    })
+  else if (note.outcome === "no-folder")
+    // the helper read the store; the folder row above says what is wrong
+    access({
+      status: "ready",
+      detail: `last read ${when(note.at)} (${note.dry_run ? "dry run" : "copy"}) · no folder of the set name, nothing copied`,
+      evidence: { at: note.at },
     })
   else if (note.outcome === "ok") {
     const counts = countsOf(note.summary)

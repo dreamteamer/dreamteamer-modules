@@ -14,7 +14,9 @@
 // - It never builds the helper and never signs it. The helper holds a person's Full Disk Access grant, and a
 //   new build or signature voids it; setting it up, and `harden --resign`, are a person's acts.
 // - With VOICE_MEMOS_FOLDER set (the process's environment first, then the workspace's .env) only that Voice
-//   Memos folder is copied; `--folder` wins. With neither, every folder is read, and a closing line says so.
+//   Memos folder is copied; `--folder` wins. The tool reads the setting itself (lib/folderSetting.ts), so a
+//   person who runs `npx dt-voice-memos` by hand gets the same folder; with neither, the tool's closing line says
+//   that every folder was read. A setting that names no folder of the store copies nothing and exits 5.
 // - After a run or a refusal it writes the last-run note (lib/helper.ts): the time, dry run or not, the exit
 //   code, the outcome, the checksum of the helper that was there, the tool's one counts line and the helper's
 //   own error line. Never another line: every other line may hold a memo's title.
@@ -27,6 +29,7 @@ import path from "node:path"
 import { spawn } from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { findWorkspace } from "../lib/findWorkspace.ts"
+import { FOLDER_SETTING, folderSetting } from "../lib/folderSetting.ts"
 import {
   countsLine,
   helperPath,
@@ -44,7 +47,8 @@ interface Sink {
 
 /** The shell tool: the file beside this one, in the source tree and in the build alike. */
 export const TOOL = path.join(path.dirname(fileURLToPath(import.meta.url)), "dt-voice-memos")
-export const FOLDER_SETTING = "VOICE_MEMOS_FOLDER"
+// The folder setting is read in one place, lib/folderSetting.ts, by the tool itself; re-exported for callers.
+export { FOLDER_SETTING, folderSetting }
 
 /**
  * What the step does here. Exactly one of three: it runs (`run`); it is skipped, with nothing wrong (`skipped`:
@@ -161,34 +165,17 @@ export function outcome(
   let kind: Outcome = "failed"
   let reason: string | null = said || null
   if (code === 0) kind = "ok"
-  else if (code === 3 && !/did not finish/.test(said)) kind = "grant"
+  else if (code === 5) {
+    // the setting or --folder names no folder of the store; the name itself is not kept
+    kind = "no-folder"
+    reason = "no Voice Memos folder has the name the setting gives"
+  } else if (code === 3 && !/did not finish/.test(said)) kind = "grant"
   else if (code === 4) {
     // the tool's own gate refused (the helper changed between this step's look and the tool's)
     kind = /not executable/.test(stderr) ? "not-executable" : "unhardened"
     reason = kind === "not-executable" ? "not executable" : "not hardened"
   }
   return { exit: code, outcome: kind, summary, reason }
-}
-
-/** VOICE_MEMOS_FOLDER: the process's own variable first, then the workspace's .env; null when neither names a folder. */
-export function folderSetting({ env, root }: { env: Env; root: string }): string | null {
-  const own = env[FOLDER_SETTING]?.trim()
-  if (own) return own
-  let text: string
-  try {
-    text = fs.readFileSync(path.join(root, ".env"), "utf8").replace(/^\uFEFF/, "")
-  } catch {
-    return null
-  }
-  let value: string | null = null
-  for (const line of text.split(/\r?\n/)) {
-    const m = /^\s*(?:export\s+)?VOICE_MEMOS_FOLDER\s*=(.*)$/.exec(line)
-    if (!m) continue
-    let v = m[1].trim()
-    if (v.length >= 2 && (v[0] === '"' || v[0] === "'") && v.at(-1) === v[0]) v = v.slice(1, -1)
-    value = v === "" ? null : v
-  }
-  return value
 }
 
 /**
@@ -295,24 +282,14 @@ export async function main({
     return 4
   }
   const root = env.DT_WORKSPACE || findWorkspace(cwd) || cwd
-  const folder = args.includes("--folder") ? null : folderSetting({ env, root })
-  const everyFolder = !args.includes("--folder") && folder === null
-  const r = await runStep({
-    tool,
-    args: folder === null ? args : [...args, "--folder", folder],
-    root,
-    home,
-    env,
-    helperSha: p.sha256,
-    out,
-    err,
-  })
-  if (r.outcome === "ok") {
-    if (everyFolder)
-      out.write(
-        `voice memos: every Voice Memos folder was read; to copy only one, set ${FOLDER_SETTING}=<its name> in the workspace's .env (or pass --folder "<its name>")\n`
-      )
-  } else if (r.outcome === "grant")
+  const r = await runStep({ tool, args, root, home, env, helperSha: p.sha256, out, err })
+  // on "ok" there is nothing to add: the tool's own closing line says when every folder was read
+  if (r.outcome === "ok") return 0
+  if (r.outcome === "no-folder")
+    err.write(
+      `voice memos: no Voice Memos folder has the name ${FOLDER_SETTING} or --folder gives, so nothing was copied; set it to a folder's name as the Voice Memos app shows it, or remove it to copy every folder. The pipeline goes on with the inbox as it is.\n`
+    )
+  else if (r.outcome === "grant")
     err.write(
       `voice memos: the helper did not read the store, most often because its Full Disk Access grant is missing or no longer covers it; grant it to ${p.helper} and to nothing else (if its entry is already listed and on, switch it off and on), then run again. The pipeline goes on with the inbox as it is.\n`
     )

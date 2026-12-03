@@ -274,13 +274,12 @@ describe("the first build", { skip: macOnly }, () => {
     assert.equal(r.status, 0, r.stderr)
     assert.match(r.stdout, /2 copied, 0 already copied, 1 not downloaded/)
     assert.equal(landed(sb).length, 2)
+    // a quote in the name stays part of the name: no folder has it, so the copy says so and takes nothing
+    // (had the quote changed the query, the folder check would have counted every folder and copied memos)
     const other = tool(sb, ["--dry-run", "--folder", "Meetings' OR '1'='1"], VIA_HELPER)
-    assert.equal(other.status, 0, other.stderr)
-    assert.match(
-      other.stdout,
-      /0 to copy, 0 already copied, 0 not downloaded/,
-      "a quote in the folder name changed the query"
-    )
+    assert.equal(other.status, 5, `a quote in the folder name changed the query: ${other.stdout}${other.stderr}`)
+    assert.match(other.stderr, /no Voice Memos folder is named "Meetings' OR '1'='1" \(from --folder\)/)
+    assert.doesNotMatch(other.stdout, /to copy/)
   })
 })
 

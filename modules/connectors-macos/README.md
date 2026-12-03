@@ -35,9 +35,10 @@ npm install @dreamteamer/connectors-macos @dreamteamer/recordings @dreamteamer/m
    inbox. Add `--dry-run` to see what would be copied first.
 5. `dt doctor` shows how it stands, under `macos-voice-memos`: the helper, its hardening, which folders
    are copied, and whether the helper read the store on its last run. `SETUP.md` explains each row.
-6. Optional: `VOICE_MEMOS_FOLDER=<a Voice Memos folder>` in the workspace's `.env` narrows the pipeline's
-   copy to that one folder. Without it every folder is copied (never Recently Deleted), and the copy's
-   closing line says so.
+6. Optional: `VOICE_MEMOS_FOLDER=<a Voice Memos folder>` in the workspace's `.env` narrows the copy to
+   that one folder, for the pipeline and for `npx dt-voice-memos` run by hand alike. Without it every
+   folder is copied (never Recently Deleted), and the copy's closing line says so. A name that is no
+   folder of Voice Memos copies nothing and says so (exit 5), and `dt doctor` shows the folder row blocked.
 
 ## If this Mac built the helper with 0.1.x
 
@@ -108,7 +109,9 @@ not `node`, not an agent session. What the grant still allows:
 ## Behaviour
 
 - Copies memos started since the last copied day; the first run, the last two days (`--since` reaches back).
-- Skips Recently Deleted; `VOICE_MEMOS_FOLDER` or `--folder "<name>"` takes one Voice Memos folder.
+- Skips Recently Deleted; `VOICE_MEMOS_FOLDER` or `--folder "<name>"` takes one Voice Memos folder
+  (`--folder` wins). The tool reads the setting itself: the process's variable first, then the workspace's
+  `.env`. A name that is no folder of the store copies nothing and exits 5.
 - Names a file `YYYY-MM-DD HHMM <title>.m4a`; a title already starting with a date is kept as it is.
 - A `.qta` memo becomes an `.m4a` holding its stereo track (ffmpeg stream copy, no re-encode).
 - Remembers what it copied in `~/.local/state/dreamteamer/voice-memos-copied.tsv`, so a second run copies nothing again.
@@ -119,7 +122,7 @@ not `node`, not an agent session. What the grant still allows:
   the time, the outcome, the helper's checksum and the counts. Never a memo's title.
 
 Exit codes of `dt-voice-memos` and of the step: 0 done, 2 usage, 3 the helper did not read the store,
-4 the helper is there and cannot be used.
+4 the helper is there and cannot be used, 5 the folder asked for is not a folder of the store.
 
 Environment: `VOICE_MEMOS_FOLDER`, `VOICE_MEMOS_INBOX`, `VOICE_MEMOS_STORE`, `VOICE_MEMOS_STATE`,
 `VOICE_MEMOS_HELPER_DIR`, `VOICE_MEMOS_VIA_HELPER`, `DT_WORKSPACE`.
