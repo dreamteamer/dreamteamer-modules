@@ -68,7 +68,9 @@ jobs:
   # on every push, and it is part of the `ci` context below. VOICE_MEMOS_TESTS_REQUIRED turns a Mac-only
   # skip into a failure, so a runner without the tools reads red, not green. One kind of test may still
   # skip, with its reason: one that starts a launchd job in the user's own domain, which a runner may not
-  # have. Every helper is built in a temporary folder; nothing here asks for, or holds, Full Disk Access.
+  # have. Where the runner does not enforce the hardened runtime (System Integrity Protection off), the
+  # injection tests assert what is true there and the last step says what was not proven. Every helper is
+  # built in a temporary folder; nothing here asks for, or holds, Full Disk Access.
   connectors-macos:
     name: connectors-macos · macOS
     runs-on: macos-latest
@@ -91,40 +93,23 @@ jobs:
           VOICE_MEMOS_TESTS_REQUIRED: "1"
         run: node scripts/test.ts --only=connectors-macos
 
-      # DIAGNOSTIC, read only (cr-modules-025, 3 Dec): the first run of this job saw injected code run inside
-      # the hardened helper, which a developer Mac refuses. This step only reads and prints: the macOS
-      # version, the machine's protection status as the OS reports it, the boot arguments, and, for the
-      # helper built and signed as the tool builds it and for a control signed without the runtime, the
-      # signature's flags and whether a library named in DYLD_INSERT_LIBRARIES ran inside it. Everything is
-      # built in a temporary folder. It changes no setting.
-      - name: diagnostic — this runner's protection state, and injection into a hardened build (read only)
+      # WHAT THIS RUNNER CANNOT PROVE, read only. The hardened runtime keeps an injected library out of the
+      # helper only where macOS enforces it, which it does while System Integrity Protection is on. GitHub's
+      # macOS runners report it off (measured 3 Dec 2026, run 47043157022: the helper signed adhoc,runtime
+      # with no entitlements, and an injected library ran in it and in an unhardened control alike). There
+      # the injection tests assert what is true instead (the helper is hardened, still copies, and the setup
+      # unit reports the machine as not enforcing it) and do not skip; this step says plainly, as an
+      # annotation on the run, that refusal of injected code was not proven here. It changes no setting.
+      - name: what this runner could not prove (read only)
         if: always()
         run: |
-          set -u
-          echo "== sw_vers"; sw_vers
-          echo "== uname"; uname -a
-          echo "== csrutil status"; csrutil status 2>&1 || echo "(csrutil status exited $?)"
-          echo "== csrutil authenticated-root status"; csrutil authenticated-root status 2>&1 || echo "(exited $?)"
-          echo "== nvram boot-args"; nvram boot-args 2>&1 || echo "(no boot-args, exited $?)"
-          echo "== sysctl kern.bootargs"; sysctl -n kern.bootargs 2>&1 || echo "(exited $?)"
-          echo "== spctl --status"; spctl --status 2>&1 || echo "(exited $?)"
-          d="$(mktemp -d)"
-          printf '%s\n' '#include <stdio.h>' '#include <stdlib.h>' \
-            '__attribute__((constructor)) static void mark(void) {' \
-            '  const char *f = getenv("INJECT_MARKER"); if (!f) return;' \
-            '  FILE *o = fopen(f, "w"); if (o) { fputs("injected\n", o); fclose(o); } }' > "$d/inject.c"
-          clang -dynamiclib -o "$d/inject.dylib" "$d/inject.c"
-          swiftc -O -o "$d/hardened" modules/connectors-macos/bin/voice-memos-helper.swift
-          cp "$d/hardened" "$d/control"
-          codesign --force -s - --options runtime "$d/hardened"
-          codesign --force -s - "$d/control"
-          for b in hardened control; do
-            echo "== $b: codesign -dv"; codesign -dv --verbose=4 "$d/$b" 2>&1 | grep -E '^(Format|CodeDirectory|Signature|Runtime|TeamIdentifier)' || true
-            echo "== $b: entitlements"; codesign -d --entitlements - "$d/$b" 2>/dev/null || true
-            rm -f "$d/marker-$b"
-            DYLD_INSERT_LIBRARIES="$d/inject.dylib" INJECT_MARKER="$d/marker-$b" "$d/$b" >/dev/null 2>&1 || true
-            if [ -f "$d/marker-$b" ]; then echo "== $b: the injected library RAN"; else echo "== $b: the injected library did not run"; fi
-          done
+          sw_vers -productVersion
+          said="$(/usr/bin/csrutil status 2>&1 | head -1)"
+          echo "$said"
+          case "$said" in
+            *"status: enabled.") echo "macOS enforces the hardened runtime here: the injection tests proved refusal on this runner" ;;
+            *) echo "::warning title=connectors-macos · injection refusal not proven on this runner::$said The hardened runtime is not enforced here, so an injected library runs in any program; the tests proved the signing, the refusal of an unhardened helper and the setup unit's report, and refusal of injected code is proven only on a Mac where System Integrity Protection is on." ;;
+          esac
 
   # THE ONE CONTEXT BRANCH PROTECTION REQUIRES. Protection on main names `ci`, never the eight shard
   # names above: a change to the shard count would otherwise leave a required context that never

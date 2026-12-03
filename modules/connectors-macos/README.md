@@ -97,7 +97,9 @@ not `node`, not an agent session. What the grant still allows:
   helper takes its source and its destination as arguments, as it did in 0.1.x; `VOICE_MEMOS_FOLDER` and
   `--folder` are applied after it, by the tool. A link or a folder named like a memo is copied as it is.
 - **What the hardened runtime closes** is the wider thing: another program's code running inside the
-  helper, where it could read any file on the disk.
+  helper, where it could read any file on the disk. macOS enforces it only while System Integrity
+  Protection is on. On a Mac where it is off, an injected library runs in the hardened helper as in any
+  program, and `dt doctor` says so on its `system protection` row, which keeps the unit from reading ready.
 - **The grant is tied to the exact program.** A different program at the helper's path is not granted,
   and the grant lasts until you remove the entry.
 - **Switching the entry off and on grants whatever file is at the helper's path at that moment.**

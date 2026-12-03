@@ -40,9 +40,41 @@ import {
   NO_LAUNCHD,
   type Sandbox,
 } from "./helpers.ts"
+import { spawnRun, systemProtection } from "../lib/helper.ts"
+import { inspect } from "../lib/voiceMemosSetup.ts"
 
 after(cleanupSandboxes)
 const VIA_HELPER = { VOICE_MEMOS_VIA_HELPER: "1" }
+
+/**
+ * Whether macOS enforces the hardened runtime on this machine. Where System Integrity Protection is on, an
+ * injected library must not run in the hardened helper. Where it is off (measured on 3 Dec 2026: GitHub's macOS
+ * runners), macOS lets it run in any program, so refusal cannot be proven there; the test then asserts what is
+ * true there instead, says plainly what it could not prove, and never skips. A state macOS does not report is a
+ * failure, never a pass.
+ */
+const PROTECTION = process.platform === "darwin" ? systemProtection(spawnRun()) : { state: "unknown", said: "" }
+const NOT_PROVEN =
+  "NOT PROVEN HERE: System Integrity Protection is off on this machine, so macOS does not enforce the hardened runtime and an injected library runs in any program; refusal is proven only on a Mac where it is on"
+function unenforced(t: { diagnostic: (m: string) => void }, sb: Sandbox, marker: string) {
+  if (PROTECTION.state === "on") return false
+  assert.equal(
+    PROTECTION.state,
+    "off",
+    `macOS did not say whether System Integrity Protection is on: ${PROTECTION.said}`
+  )
+  // what is true here: the helper is still the hardened build, the injection ran as this OS allows, and the
+  // setup unit says this machine does not enforce the hardening instead of reading ready
+  assert.ok(flags(sb.helper)?.split(",").includes("runtime"), `flags: ${flags(sb.helper)}`)
+  assert.equal(entitlements(sb.helper), "")
+  assert.ok(fs.existsSync(marker), "protection is reported off and the injection did not run: measure again")
+  const rows = inspect({ root: sb.dir, env: sandboxed({ ...sb.env }) }).checks
+  const sip = rows.find(r => r.id === "macos.system-protection")
+  assert.equal(sip?.status, "blocked", JSON.stringify(sip))
+  t.diagnostic(NOT_PROVEN)
+  process.stdout.write(`::warning title=connectors-macos::${NOT_PROVEN}\n`)
+  return true
+}
 const identity = (file: string) => {
   const s = fs.statSync(file)
   return { sha256: sha256(file), inode: s.ino, modified: s.mtimeMs, mode: s.mode & 0o777 }
@@ -91,12 +123,13 @@ describe("the helper the tool builds", { skip: macOnly }, () => {
     assert.deepEqual(fs.readdirSync(sb.helperDir), ["voice-memos-helper"], "the build left something beside the helper")
   })
 
-  test("started with DYLD_INSERT_LIBRARIES it runs none of the injected code, and still copies the store", () => {
+  test("started with DYLD_INSERT_LIBRARIES it runs none of the injected code, and still copies the store", t => {
     const stage = fs.mkdtempSync(path.join(sb.dir, "stage-"))
     const marker = path.join(sb.dir, "marker-direct-hardened")
     const r = startHelper(sb.helper, [sb.store, stage, "0"], { DYLD_INSERT_LIBRARIES: lib, INJECT_MARKER: marker })
     assert.equal(r.status, 0, r.stderr)
     assert.equal(fs.readFileSync(path.join(stage, ".done"), "utf8"), `ok ${audio}\n`)
+    if (unenforced(t, sb, marker)) return
     assert.ok(!fs.existsSync(marker), "injected code ran inside the hardened helper")
   })
 
@@ -129,7 +162,8 @@ describe("the helper the tool builds", { skip: macOnly }, () => {
     if (!hardened) return t.skip(NO_LAUNCHD)
     assert.ok(hardened.finished, "the hardened helper did not finish as a launchd job")
     assert.equal(fs.readFileSync(path.join(hardened.stage, ".done"), "utf8"), `ok ${audio}\n`)
-    assert.ok(!fs.existsSync(hardened.marker), "injected code ran inside the hardened helper under launchd")
+    if (!unenforced(t, sb, hardened.marker))
+      assert.ok(!fs.existsSync(hardened.marker), "injected code ran inside the hardened helper under launchd")
     const control = await start(buildControlHelper(path.join(sb.dir, "control-launchd")), "control")
     assert.ok(control?.finished, "the control helper did not finish as a launchd job")
     assert.ok(fs.existsSync(control.marker), "the control's injection did not run under launchd")

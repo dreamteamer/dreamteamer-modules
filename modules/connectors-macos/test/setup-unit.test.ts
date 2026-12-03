@@ -26,7 +26,7 @@ import {
   type Sandbox,
 } from "./helpers.ts"
 import { UNIT_ID, SETUP_UNIT, inspect, plan } from "../lib/voiceMemosSetup.ts"
-import { writeLastRun, type LastRun, type Run } from "../lib/helper.ts"
+import { CSRUTIL, spawnRun, systemProtection, writeLastRun, type LastRun, type Run } from "../lib/helper.ts"
 import {
   virginWorkspace,
   installPacked,
@@ -64,11 +64,18 @@ const ctxOf = (sb: Sandbox, env: Record<string, string> = {}) => ({
   env: sandboxed({ ...sb.env, PATH: pathWith(sb, EVERY_TOOL), ...env }),
   receiptDir: path.join(sb.dir, ".dreamteamer", "setup", UNIT_ID),
 })
-/** A `codesign` that answers from a table instead of reading a file: the flags, and what the entitlements display prints. */
-function codesign(flags: string | null, entitlements = "") {
+/**
+ * A `codesign` that answers from a table instead of reading a file: the flags, and what the entitlements display
+ * prints; and a `csrutil status` that says System Integrity Protection is `sip` (null: it says nothing).
+ */
+function codesign(flags: string | null, entitlements = "", sip: string | null = "enabled") {
   const calls: string[][] = []
   const runner: Run = (command, args) => {
     calls.push([command, ...args])
+    if (command === CSRUTIL)
+      return sip == null
+        ? { status: 1, stdout: "", stderr: "csrutil: failed\n" }
+        : { status: 0, stdout: `System Integrity Protection status: ${sip}.\n`, stderr: "" }
     if (args[0] === "-dv")
       return flags == null
         ? { status: 1, stdout: "", stderr: "code object is not signed at all\n" }
@@ -165,6 +172,7 @@ describe("on a Mac, each row and each of its states", () => {
       "macos.platform",
       "macos.tools",
       "macos.helper",
+      "macos.system-protection",
       "macos.voice-memos-folder",
       "macos.voice-memos-access",
     ])
@@ -395,13 +403,53 @@ describe("on a Mac, each row and each of its states", () => {
     })
   })
 
-  test("only codesign is run, and only to display", () => {
+  test("system protection on: configured; off: blocked, saying what it exposes; unknown: unverified", () => {
+    const sb = sandbox()
+    fakeHelper(sb)
+    const sip = (state: string | null) => {
+      const rows = inspect(ctxOf(sb), { platform: "darwin", run: codesign(HARDENED, "", state).run }).checks as Row[]
+      wellFormed(rows)
+      return { rows, row: row(rows, "macos.system-protection") }
+    }
+    const on = sip("enabled")
+    assert.equal(on.row?.status, "configured")
+    assert.match(on.row?.detail ?? "", /System Integrity Protection is on/)
+    const off = sip("disabled")
+    assert.equal(off.row?.status, "blocked", "a Mac where macOS does not enforce the hardening read as fine")
+    assert.match(off.row?.detail ?? "", /System Integrity Protection is off/)
+    assert.match(off.row?.detail ?? "", /run its own code inside the helper/)
+    // it reports the state and never asks anyone to switch a protection off
+    assert.doesNotMatch(off.row?.fix ?? "", /csrutil|disable|switch (it )?off|turn (it )?off/i)
+    assert.match(off.row?.fix ?? "", /Full Disk Access entry away/)
+    // the hardening row still says what the signature is: the two rows are separate facts
+    assert.equal(row(off.rows, "macos.helper-hardening")?.status, "configured")
+    for (const state of [null, "enabled (Custom Configuration)"]) {
+      const unknown = sip(state)
+      assert.equal(unknown.row?.status, "unverified", String(state))
+      assert.match(unknown.row?.fix ?? "", /csrutil status/)
+    }
+  })
+
+  test("the protection is read by the full path of csrutil, so a PATH without it changes nothing", () => {
+    assert.equal(CSRUTIL, "/usr/bin/csrutil")
+    const said = (stdout: string, status = 0) => systemProtection(() => ({ status, stdout, stderr: "" })).state
+    assert.equal(said("System Integrity Protection status: enabled.\n"), "on")
+    assert.equal(said("System Integrity Protection status: disabled.\n"), "off")
+    assert.equal(said("System Integrity Protection status: enabled.\n", 1), "unknown")
+    assert.equal(said(""), "unknown")
+  })
+
+  test("only codesign and csrutil status are run, and only to display", () => {
     const sb = sandbox()
     fakeHelper(sb)
     const { run: runner, calls } = codesign(HARDENED)
     inspect(ctxOf(sb), { platform: "darwin", run: runner })
     assert.ok(calls.length > 0)
     for (const call of calls) {
+      if (call[0] === CSRUTIL) {
+        assert.deepEqual(call, [CSRUTIL, "status"])
+        continue
+      }
       assert.equal(call[0], "codesign")
       assert.ok(["-dv", "-d"].includes(call[1]), call.join(" "))
       assert.ok(!call.includes("--force") && !call.includes("-s"), call.join(" "))
@@ -542,7 +590,14 @@ describe("through the engine, on a packed install", () => {
       const env = sandboxed({ ...sb.env, VOICE_MEMOS_FOLDER: "Meetings" })
       const doctor = run(root, ["doctor"], env)
       const rows = section(doctor.stdout)
+      // READY only where macOS enforces the hardening: a runner with System Integrity Protection off is not
+      if (systemProtection(spawnRun()).state !== "on") {
+        assert.doesNotMatch(rows[0], /READY/, "the unit reads ready where macOS does not enforce the hardening")
+        assert.match(rows.join("\n"), /✖ system protection {2}System Integrity Protection is off/)
+        return
+      }
       assert.match(rows[0], /READY/)
+      assert.match(rows.join("\n"), /✔ system protection {2}System Integrity Protection is on/)
       assert.match(rows.join("\n"), /✔ Voice Memos folder {2}only "Meetings"/)
       assert.match(
         rows.join("\n"),

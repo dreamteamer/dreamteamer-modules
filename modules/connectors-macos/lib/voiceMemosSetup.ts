@@ -2,7 +2,8 @@
 // Voice Memos on this Mac (setup contribution, version 1).
 //
 // IT ONLY READS. `inspect` looks at file metadata and the bytes of the helper (for a checksum), runs
-// `codesign -dv` and `codesign -d --entitlements -` on it, looks for the tools on PATH, reads VOICE_MEMOS_FOLDER
+// `codesign -dv` and `codesign -d --entitlements -` on it, runs `csrutil status` (which only reports whether System
+// Integrity Protection is on, without which macOS does not enforce the hardened runtime), looks for the tools on PATH, reads VOICE_MEMOS_FOLDER
 // with the package's one reader (lib/folderSetting.ts: the environment the engine hands it, then the workspace's
 // .env, as the tool reads it), and reads the note the step left after its last run. It starts no
 // helper, opens no file of the Voice Memos store, makes no network call and asks nothing. `plan` is the same
@@ -17,7 +18,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { folderSetting } from "./folderSetting.ts"
-import { countsOf, helperPath, helperState, readLastRun, spawnRun, type Run } from "./helper.ts"
+import { countsOf, helperPath, helperState, readLastRun, spawnRun, systemProtection, type Run } from "./helper.ts"
 
 /** What the engine hands a setup unit. */
 interface SetupContext {
@@ -163,6 +164,35 @@ export function inspect(ctx: SetupContext, options: Options = {}): { checks: Che
         fix: "a person, in a terminal of their own: npx dt-voice-memos harden --resign   (it asks for a typed word; a session never runs it), then switch the helper's Full Disk Access entry off and on",
       })
   }
+
+  // ── whether macOS enforces the hardening at all ───────────────────────────────────────────────
+  // The hardened runtime keeps another program's code out of the helper only while System Integrity Protection
+  // is on. This row reports the state; it never asks anyone to change it.
+  const sip = systemProtection(run)
+  if (sip.state === "on")
+    checks.push({
+      id: "macos.system-protection",
+      status: "configured",
+      title: "system protection",
+      detail: "System Integrity Protection is on, so macOS enforces the helper's hardened runtime",
+    })
+  else if (sip.state === "off")
+    checks.push({
+      id: "macos.system-protection",
+      status: "blocked",
+      title: "system protection",
+      detail:
+        "System Integrity Protection is off on this Mac, as macOS reports it: macOS does not enforce the hardened runtime here, so a program of this user can run its own code inside the helper and use its Full Disk Access grant",
+      fix: "nothing in this package changes it, and the copy still runs; it is a setting of the Mac that its owner turns back on from macOS Recovery (Apple's guide: About System Integrity Protection on your Mac). Until then, on a Mac you do not control, take the helper's Full Disk Access entry away",
+    })
+  else
+    checks.push({
+      id: "macos.system-protection",
+      status: "unverified",
+      title: "system protection",
+      detail: `macOS did not say whether System Integrity Protection is on (${sip.said || "no answer from csrutil status"}), so whether it enforces the helper's hardened runtime is not known`,
+      fix: "/usr/bin/csrutil status   (it only reads; its first line says enabled or disabled), then dt doctor",
+    })
 
   // ── which Voice Memos folders the pipeline's copy takes ───────────────────────────────────────
   const note = readLastRun(home)

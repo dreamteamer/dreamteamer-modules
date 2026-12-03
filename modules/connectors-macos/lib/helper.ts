@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process"
 
 type Env = Record<string, string | undefined>
 
-/** A command run for its output. The one this file runs is `codesign`; a test hands in its own. */
+/** A command run for its output: `codesign`, and `csrutil status`; a test hands in its own. */
 export type Run = (command: string, args: string[]) => { status: number | null; stdout: string; stderr: string }
 
 export const spawnRun =
@@ -21,6 +21,29 @@ export const spawnRun =
     const r = spawnSync(command, args, { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30_000 })
     return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" }
   }
+
+// ── the Mac's System Integrity Protection, as macOS reports it ──────────────────────────────────
+
+/**
+ * Whether macOS says System Integrity Protection is on. The hardened runtime keeps a library named in
+ * DYLD_INSERT_LIBRARIES out of the helper only where it is: measured on 3 Dec 2026, a GitHub macOS runner
+ * reports it disabled, and there an injected library runs inside a helper signed exactly as on a Mac where it
+ * is refused. `csrutil status` only reads; it is run by its full path, so a PATH without it changes nothing.
+ * Anything but a plain "enabled." or "disabled." (a custom configuration, no answer) is `unknown`.
+ */
+export type Protection = "on" | "off" | "unknown"
+export const CSRUTIL = "/usr/bin/csrutil"
+export function systemProtection(run: Run): { state: Protection; said: string } {
+  const r = run(CSRUTIL, ["status"])
+  const said =
+    String(r.stdout ?? "")
+      .split("\n")
+      .map(l => l.trim())
+      .find(l => /^System Integrity Protection status:/i.test(l)) ?? ""
+  if (r.status === 0 && /^System Integrity Protection status: enabled\.$/i.test(said)) return { state: "on", said }
+  if (r.status === 0 && /^System Integrity Protection status: disabled\.$/i.test(said)) return { state: "off", said }
+  return { state: "unknown", said: said.slice(0, 200) }
+}
 
 /** The helper's path, as the shell tool computes it: VOICE_MEMOS_HELPER_DIR when it is set and not empty, else under the home. */
 export function helperPath(env: Env, home: string): string {
