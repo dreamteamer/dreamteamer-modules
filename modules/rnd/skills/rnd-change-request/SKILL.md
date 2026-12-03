@@ -8,6 +8,10 @@ description: >-
 
 ## What you are doing
 
+A product change is run by the `rnd-agent`, stage by stage, and every review of it is dispatched to
+the `qa-manager`: the builder never reviews its own work.
+
+
 You turn an ask into one `rnd/change-requests` record that says what changes, against which design, with the evidence to accept it. You leave it `suggested`, queued for review.
 
 ## Before you start

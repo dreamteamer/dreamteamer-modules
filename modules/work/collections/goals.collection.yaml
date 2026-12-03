@@ -47,7 +47,7 @@ fields:
   status:
     type: string
     default: active
-    description: "Lifecycle status: active or archived. Separate from evidence status; archived records remain resolvable."
+    description: "Lifecycle status: active or archived. Separate from evidence status; archived records remain resolvable. Never change it to improve a progress display: a goal that cannot advance keeps its status and gets a blocked task."
   use_when:
     type: markdown
     description: When this outcome or reusable strategy should guide the current session.

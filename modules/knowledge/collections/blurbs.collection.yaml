@@ -29,8 +29,8 @@ fields:
   raw_input:
     type: markdown
     description: >-
-      Verbatim user-provided input, kept separate from interpretation. Never reconstruct an exact
-      quote from memory.
+      Verbatim user-provided input, kept separate from interpretation: the person's own words, or
+      left empty. Never reconstruct an exact quote from memory.
   content:
     type: markdown
     body: true

@@ -5,6 +5,9 @@ description: Account for a coding-agent session as a `sessions` record, metrics 
 
 # managing-sessions
 
+Every agent session saves a recap here, and a request it sends to another agent or session carries
+its Session ID, so the reply can be joined to the work.
+
 ## What you are doing
 
 You turn one sitting of agent work into a `sessions` record, in two steps that a person can run apart. **Save** reads the transcript the harness keeps and upserts the record's metrics — turns, tool calls, tokens in and out, cache read and written, cost at list price, wall and API minutes, models, lines added and removed — plus a pointer to a kept copy of the transcript and a recap in the session's own words. **Analyze** reads the transcript as a reviewer and writes `analysis` and `description` onto the same record. The record's id is the harness's session id, so a save is idempotent and a hook can run it every turn.
