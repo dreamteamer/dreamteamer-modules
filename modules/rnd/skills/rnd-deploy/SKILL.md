@@ -30,6 +30,7 @@ dt get repos/<id>                        # where the code lives on this machine
 5. Record it. A change request: `dt get rnd/change-requests/<id>` for its `tags`, then ONE write — `dt set rnd/change-requests/<id> deployed_on=<now> tags=<each existing> tags=deployed stage=live-check` (a `dt set` of `tags` replaces the list, so name every tag it already had — `<each existing>` is every tag it already has except `deployed`, so a re-run lists it once; `dt check` warns while `deployed` and `deployed_on` disagree). Do it before filing any live acceptance review, so the review is dated after `deployed_on` and counts for the deployed stage; and a `## Deployed <date>` section in the body — command, environment, URL, what you checked, who was told. A prototype: run `deploy`, `dt set rnd/prototypes/<id> live_url=<url>` if it moved, a dated line in the body.
 6. Tell the people who asked for it, with the URL. Commit by id. The next word on a change request is `/rnd:review`, kind `acceptance`, subject the request — the live check by someone else: each acceptance line seen on the running thing. Its `approve` sets `status: implemented`.
 7. Write what the deploy taught — a step that surprised you, a check that should have existed — as a `decisions` record where installed, or a dated line on the design doc. The next plan reads it.
+8. **Remove the worktree.** The change was built in a linked worktree (`rnd-implement`): now that it is deployed, remove it in every repository the plan touched — `git worktree remove .worktrees/<name>` from the main checkout, or `dt worktree rm <name>` where `@dreamteamer/worktrees` is installed — never `--force`. Git refuses a worktree that holds modified or untracked files: commit them on the branch, or delete what is junk, and remove it again. A worktree on a detached HEAD gets a branch first (`git branch <name> <sha>`), because nothing else holds its commits and git does not check. Plain git keeps the branch; deleting one is the person's call. Checked when `git worktree list` no longer shows it.
 
 ## Don't
 
@@ -38,7 +39,8 @@ dt get repos/<id>                        # where the code lives on this machine
 - Don't deploy from the branch. Merge first, then deploy what was merged.
 - Don't skip the rollback line. If you cannot say how to undo it, you cannot do it unattended.
 - Don't set `implemented` yourself. The live acceptance review does, after `deployed_on`.
+- Don't force a worktree's removal, and don't leave it standing "for later". A worktree that will not go holds work nobody committed: that is the finding.
 
 ## Done when
 
-`deployed_on` is set, the body says what ran and what was checked, and the asker has the URL. `dt next rnd/change-requests/<id>` answers `/rnd:review` — the live check — and after its `approve` (`status: implemented`) nothing more.
+`deployed_on` is set, the body says what ran and what was checked, the asker has the URL, and no worktree of the change is left standing. `dt next rnd/change-requests/<id>` answers `/rnd:review` — the live check — and after its `approve` (`status: implemented`) nothing more.

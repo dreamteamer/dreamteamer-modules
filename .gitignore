@@ -9,6 +9,8 @@ __pycache__/
 .pytest_cache/
 # agent worktrees — a second checkout of this repo, one blanket add away from being committed
 .claude/
+# a change is built in a linked worktree at .worktrees/<name> of this checkout, removed once it lands
+.worktrees/
 # scratch the perspective readers rebuild while their tests run
 .perspective/
 # the repo root opened as a workspace: runtime, the env list compile derives, the editor settings it writes
