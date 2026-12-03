@@ -1,0 +1,20 @@
+# captured 2026-12-03 on macOS 26.6.2 (25G83), Apple Silicon, /usr/bin/afinfo on x.m4a made in a temporary folder with: ffmpeg 9.0.1 -f lavfi -i sine=frequency=440:duration=3 -c:a aac x.m4a
+File:           x.m4a
+File type ID:   m4af
+Num Tracks:     1
+----
+Data format:     1 ch,  44100 Hz, aac  (0x00000000) 0 bits/channel, 0 bytes/packet, 1024 frames/packet, 0 bytes/frame
+                no channel layout.
+estimated duration: 3.000000 sec
+audio bytes: 26294
+audio packets: 131
+bit rate: 69153 bits per second
+packet size upper bound: 265
+maximum packet size: 265
+audio data file offset: 44
+not optimized
+audio 132300 valid frames + 1024 priming + 820 remainder = 134144
+format list:
+[ 0] format:	  1 ch,  44100 Hz, aac  (0x00000000) 0 bits/channel, 0 bytes/packet, 1024 frames/packet, 0 bytes/frame
+Channel layout: Mono
+----

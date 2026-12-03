@@ -1,0 +1,14 @@
+
+	disabled services = {
+		"dev.dreamteamer.test.example" => enabled
+		"dev.dreamteamer.test.example" => enabled
+		"dev.dreamteamer.test.example" => disabled
+		"com.apple.Siri.agent" => disabled
+		"dev.dreamteamer.test.example" => enabled
+		"dev.dreamteamer.test.example" => enabled
+		"dev.dreamteamer.test.example" => disabled
+		"dev.dreamteamer.test.example" => enabled
+		"dev.dreamteamer.test.example" => disabled
+		"dev.dreamteamer.test.example" => disabled
+		"dev.dreamteamer.test.example" => enabled
+	}
