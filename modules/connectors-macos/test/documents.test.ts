@@ -169,6 +169,10 @@ for (const [doc, text] of Object.entries(DOCS))
       assert.match(t, /npx dt-voice-memos auto on --take-over/)
       assert.match(t, /`TAKE OVER`/)
       assert.match(t, /gone, lost or wiped/)
+      // test-stage finding: on a new Mac the first read stops at the intake file; the take-over makes the read itself
+      assert.match(t, /the first read \(`--dry-run`\) on the new Mac reads nothing/)
+      assert.match(t, /its own read is the first read/)
+      assert.match(t, /refused \(the grant is not on yet\) it switches nothing on/)
     })
     test(`line 17: ${doc}: from 0.2.0, the order is grant, read, then retire`, () => {
       const list = steps(section(text, "From 0.2.0 (or 0.1.x)")).map(flat)

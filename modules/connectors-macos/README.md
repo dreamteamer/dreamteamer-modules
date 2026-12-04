@@ -131,9 +131,12 @@ status` and `dt doctor` say that the agent reads another folder; run `npx dt-voi
 7. On the new Mac: leave the background item on in System Settings → General → Login Items.
 8. On the new Mac: commit and push the intake file, as `auto on` prints it.
 
-When the old Mac is gone, lost or wiped, step 6 is `npx dt-voice-memos auto on --take-over` with the word
-`TAKE OVER`, and steps 1 to 3 are skipped. A memo the old Mac filed is never copied again. If the old Mac comes
-back, it copies nothing once it has pulled and run `/fetch-voice-memos`; run `npx dt-voice-memos auto off` there.
+When the old Mac is gone, lost or wiped, steps 1 to 3 are skipped, and step 5 stops at the grant: while the intake
+file names the old Mac, the first read (`--dry-run`) on the new Mac reads nothing and says that intake is held
+there. Step 6 is then `npx dt-voice-memos auto on --take-over` with the word `TAKE OVER`: its own read is the first
+read, and when that read is refused (the grant is not on yet) it switches nothing on and says so. A memo the old Mac
+filed is never copied again. If the old Mac comes back, it copies nothing once it has pulled and run
+`/fetch-voice-memos`; run `npx dt-voice-memos auto off` there.
 
 ## From 0.2.0 (or 0.1.x)
 

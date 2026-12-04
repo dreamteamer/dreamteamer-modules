@@ -361,23 +361,6 @@ export async function autoOn(o: AutoOptions): Promise<number> {
   } catch (e) {
     return refuse(2, (e as Error).message)
   }
-  const last = readJSON<{ outcome?: unknown; instant?: unknown; folder?: unknown } | null>(files.lastRun, null)
-  if (last?.outcome === "no-folder" && last.folder === folder)
-    return refuse(
-      5,
-      `the last read here found no Voice Memos folder named ${JSON.stringify(folder)}; set ${FOLDER_SETTING} to a folder's name, then: dt run @dreamteamer/connectors-macos voice-memos-step --dry-run`
-    )
-  if (last?.outcome !== "ok")
-    return refuse(
-      3,
-      `the last read of the Voice Memos store on this Mac was not ok (${last ? String(last.outcome) : "none yet"}); a person grants the helper Full Disk Access and runs the first read: dt run @dreamteamer/connectors-macos voice-memos-step --dry-run`
-    )
-  const held = folderHolder(readJSON<Claims>(layout(h).folders, {}), folder, key)
-  if (held)
-    return refuse(
-      6,
-      `the Voice Memos folder ${describeFolder(folder)} overlaps one held by the workspace ${held.name ?? held.key} on this Mac; a person frees it, in that workspace: npx dt-voice-memos folder release`
-    )
   const read = readIntake(root)
   if (read.state === "unreadable") return refuse(7, `${INTAKE_FILE} cannot be read (${read.reason})`)
   const hardware = o.hardware ?? readHardwareId
@@ -392,6 +375,29 @@ export async function autoOn(o: AutoOptions): Promise<number> {
     return refuse(
       6,
       `intake is held by ${who.holder?.name ?? "another Mac"} since ${who.holder?.since || "an earlier day"}; either a person switches it off on that Mac (npx dt-voice-memos auto off), or, when that Mac is gone, takes it over here: npx dt-voice-memos auto on --take-over`
+    )
+
+  // A Mac that takes intake over from a Mac gone, lost or wiped cannot make the first read with the step: while the
+  // intake file names the other Mac (or this Mac's state came from another), the step reads nothing (line 3). Its
+  // first read is the baseline run below, and a refused read there switches nothing on (test-stage finding: the
+  // take-over was a dead end on a new Mac).
+  const readsHere = !(o.takeOver && (who.holds === "other" || who.foreign))
+  const last = readJSON<{ outcome?: unknown; instant?: unknown; folder?: unknown } | null>(files.lastRun, null)
+  if (last?.outcome === "no-folder" && last.folder === folder)
+    return refuse(
+      5,
+      `the last read here found no Voice Memos folder named ${JSON.stringify(folder)}; set ${FOLDER_SETTING} to a folder's name, then: dt run @dreamteamer/connectors-macos voice-memos-step --dry-run`
+    )
+  if (readsHere && last?.outcome !== "ok")
+    return refuse(
+      3,
+      `the last read of the Voice Memos store on this Mac was not ok (${last ? String(last.outcome) : "none yet"}); a person grants the helper Full Disk Access and runs the first read: dt run @dreamteamer/connectors-macos voice-memos-step --dry-run`
+    )
+  const held = folderHolder(readJSON<Claims>(layout(h).folders, {}), folder, key)
+  if (held)
+    return refuse(
+      6,
+      `the Voice Memos folder ${describeFolder(folder)} overlaps one held by the workspace ${held.name ?? held.key} on this Mac; a person frees it, in that workspace: npx dt-voice-memos folder release`
     )
 
   // the typed word
@@ -428,6 +434,10 @@ export async function autoOn(o: AutoOptions): Promise<number> {
     err.write(
       `auto on: the read that takes the baseline did not succeed (${baseline.outcome}${baseline.reason ? `: ${baseline.reason}` : ""}); nothing was switched on\n`
     )
+    if (baseline.outcome === "refused")
+      err.write(
+        `auto on: the helper's read was refused, most often because its Full Disk Access grant is missing: a person grants it to ${layout(h).helper} and to nothing else, then runs auto on${o.takeOver ? " --take-over" : ""} again\n`
+      )
     return baseline.outcome === "folder-held"
       ? 6
       : baseline.outcome === "busy"

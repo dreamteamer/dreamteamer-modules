@@ -750,6 +750,66 @@ describe("line 14: the tick starts the helper rarely", { skip: macOnly }, () => 
   })
 })
 
+// ── line 4, test-stage fix pass: a new Mac takes intake over from a lost one ──────────────────────
+
+describe("line 4: a new Mac takes intake over from a Mac that is gone", { skip: macOnly }, () => {
+  const LOST = { mac: "the-lost-mac", name: "Mac14,2 dead" }
+
+  test("line 4: a new Mac whose first read stops at the intake file takes intake over: auto on --take-over makes the read itself", async () => {
+    const m = mac()
+    writeIntake(m.ws, LOST, "taken over")
+    // the documented first read on the new Mac: intake is held by the lost Mac, so it reads nothing
+    const out = sink()
+    const err = sink()
+    const launcher = launcherOf(m)
+    const dry = await step({
+      argv: ["--dry-run"],
+      platform: "darwin",
+      env: m.env,
+      home: m.sb.home,
+      cwd: m.ws,
+      out,
+      err,
+      launcher,
+      pinned: m.pinned,
+      hardware: () => m.hw,
+    })
+    assert.equal(dry, 0, out.text() + err.text())
+    assert.match(out.text(), /intake is held by Mac14,2 dead; this Mac copies nothing/)
+    assert.equal(launcher.calls.length, 0)
+    // plain auto on refuses, naming the holder; --take-over is the way on, and its run is the first read
+    assert.equal((await on(m)).code, 6)
+    const r = await on(m, { takeOver: true })
+    assert.equal(r.code, 0, r.out + r.err)
+    assert.match(r.out, /taken over from Mac14,2 dead/)
+    const read = readIntake(m.ws)
+    assert.equal(read.state, "ok")
+    if (read.state !== "ok") return
+    assert.equal(read.intake.holder?.mac, ensureMachineId(m.sb.home, () => m.hw).id)
+    assert.deepEqual([read.intake.previous?.mac, read.intake.previous?.how], ["the-lost-mac", "taken over"])
+    assert.ok(fs.existsSync(m.files.baseline), "no baseline was taken")
+    assert.ok(
+      agentCalls(m).some(c => c[0] === "bootstrap"),
+      "the agent was not loaded"
+    )
+  })
+
+  test("line 4: --take-over whose read is refused (no grant yet) switches nothing on, leaves the intake file, and says how to grant", async () => {
+    const m = mac()
+    writeIntake(m.ws, LOST, "taken over")
+    const before = fs.readFileSync(path.join(m.ws, INTAKE_FILE), "utf8")
+    const refusing = Object.assign(async () => ({ outcome: "answered" as const, result: { outcome: "refused" } }), {
+      calls: [],
+    })
+    const r = await on(m, { takeOver: true, launcher: refusing })
+    assert.equal(r.code, 3, r.out + r.err)
+    assert.match(r.err, /Full Disk Access/)
+    assert.equal(fs.readFileSync(path.join(m.ws, INTAKE_FILE), "utf8"), before)
+    assert.ok(!fs.existsSync(agentPlistFile(m.key, m.sb.home)))
+    assert.deepEqual(agentCalls(m), [])
+  })
+})
+
 // ── line 27: auto on again on the holder keeps the baseline ───────────────────────────────────────
 
 describe("line 27: auto on run again on the Mac that holds intake", { skip: macOnly }, () => {
