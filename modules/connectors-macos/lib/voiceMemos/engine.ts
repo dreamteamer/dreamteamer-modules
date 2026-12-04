@@ -85,7 +85,7 @@ export interface RunOptions {
   waitMs?: number
   /** the previous intake holder's `until` (11.1): memos started before it are left out of `before intake` */
   previousUntil?: string
-  /** write the baseline again from this run's list (every `auto on` and `--take-over`, 9.4) */
+  /** write the baseline again from this run's list (an `auto on` that newly takes intake, and `--take-over`, 9.4) */
   rebaseline?: boolean
   /** 0.2.0's list (at its default path and where VOICE_MEMOS_STATE points), seeded into copied.tsv at this
    * workspace's first run here (13) */

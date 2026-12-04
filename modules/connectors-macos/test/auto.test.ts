@@ -714,6 +714,45 @@ describe("line 14: the tick starts the helper rarely", { skip: macOnly }, () => 
   })
 })
 
+// ── line 27: auto on again on the holder keeps the baseline ───────────────────────────────────────
+
+describe("line 27: auto on run again on the Mac that holds intake", { skip: macOnly }, () => {
+  test("line 27: an uncopied settled memo survives auto on run again on the holder, and is copied by the next run", async () => {
+    const m = mac()
+    await firstRead(m)
+    assert.equal((await on(m)).code, 0)
+    const before = fs.readFileSync(m.files.baseline, "utf8")
+    // a memo the agent has not copied yet (the wait after a refused read, the Mac asleep, the lock busy)
+    addMemo(m.sb.home, { id: "M-NEW", folder: 1, title: "new meeting" })
+    const again = await on(m) // the package was updated, or the person runs it again
+    assert.equal(again.code, 0, again.out + again.err)
+    assert.ok(
+      !fs.readFileSync(m.files.baseline, "utf8").includes("M-NEW"),
+      "auto on again put the memo into the baseline"
+    )
+    assert.equal(fs.readFileSync(m.files.baseline, "utf8"), before)
+    const t = await tickOf(m, { storeMtime: () => Math.random() })
+    assert.equal(t.outcome, "ok")
+    assert.deepEqual(spool(m), ["M-NEW.json", "M-NEW.m4a"])
+  })
+
+  test("line 27: a Mac that newly takes intake writes a new baseline: auto on after auto off", async () => {
+    const m = mac()
+    await firstRead(m)
+    assert.equal((await on(m)).code, 0)
+    assert.equal((await off(m)).code, 0)
+    addMemo(m.sb.home, { id: "M-OFF", folder: 1, title: "new meeting" })
+    assert.equal((await on(m)).code, 0)
+    assert.ok(
+      fs.readFileSync(m.files.baseline, "utf8").includes("M-OFF"),
+      "auto on after auto off kept the old baseline"
+    )
+    const t = await tickOf(m, { storeMtime: () => Math.random() })
+    assert.equal(t.outcome, "ok")
+    assert.deepEqual(spool(m), [])
+  })
+})
+
 // ── no title in what the agent leaves ──────────────────────────────────────────────────────────────
 
 describe("the agent leaves no title", { skip: macOnly }, () => {

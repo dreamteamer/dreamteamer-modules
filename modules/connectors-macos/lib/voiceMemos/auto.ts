@@ -400,11 +400,15 @@ export async function autoOn(o: AutoOptions): Promise<number> {
   const name = o.name?.trim() || macName(mac.id, (o.model ?? hardwareModel)())
   const version = o.version ?? packageVersion()
 
-  // the baseline (9.4), before the agent can tick: every settled id the folder holds now
+  // the baseline (9.4), before the agent can tick: every settled id the folder holds now, written only when this Mac
+  // newly takes intake (the first auto on, after auto off, --take-over, or another Mac held it). Run again on the
+  // holder (an updated package, a changed folder) it keeps the baseline, widened through 23.4 for a wider folder, so
+  // a memo the agent had not copied yet is still copied (line 27).
+  const holdsAlready = readAuto(key, h)?.on === true && who.holds === "this" && !who.foreign && !o.takeOver
   const baseline: RunNote = await runCopy({
     workspace: root,
     role: "manual",
-    rebaseline: true,
+    rebaseline: !holdsAlready,
     home: h,
     env,
     now,
