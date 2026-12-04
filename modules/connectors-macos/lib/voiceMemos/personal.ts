@@ -15,9 +15,17 @@ const LEADING = /^[\p{White_Space}\p{Cf}]+/u
 /**
  * Default case folding, as far as JavaScript reaches it: upper then lower case maps the full foldings that grow a
  * string (ß → ss, the ligatures) the way case folding does, and NFC before and after keeps a decomposed spelling
- * equal to its composed one.
+ * equal to its composed one. The dotless ı (U+0131) is the one letter that round trip moves and folding does not
+ * (ı → I → i): it is kept apart and folds to itself (test-stage finding: `ıstanbul` matched `ISTANBUL`).
  */
-const fold = (s: string) => s.normalize("NFC").toUpperCase().toLowerCase().normalize("NFC")
+const DOTLESS_I = "\u0131"
+const fold = (s: string) =>
+  s
+    .normalize("NFC")
+    .split(DOTLESS_I)
+    .map(piece => piece.toUpperCase().toLowerCase())
+    .join(DOTLESS_I)
+    .normalize("NFC")
 
 /** Whether `title` starts with `marker` (9.7); throws on an empty marker. */
 export function isPersonal(title: string, marker: string): boolean {

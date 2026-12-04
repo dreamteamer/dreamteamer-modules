@@ -625,6 +625,16 @@ describe("line 8: a personal memo is never exported, spooled or listed", { skip:
     assert.throws(() => isPersonal("x", ""), /marker/)
   })
 
+  test("line 8: the dotless ı (U+0131) folds to itself, as default case folding has it: never to I or i", () => {
+    assert.ok(!isPersonal("ISTANBUL trip", "\u0131stanbul"), "ı matched I")
+    assert.ok(!isPersonal("istanbul trip", "\u0131stanbul"), "ı matched i")
+    assert.ok(isPersonal("\u0131stanbul trip", "\u0131STANBUL"), "ı did not match itself")
+    assert.ok(!isPersonal("\u0131stanbul trip", "Istanbul"), "I matched ı")
+    assert.ok(isPersonal("ISTANBUL trip", "Istanbul"))
+    assert.ok(isPersonal("STRASSE talk", "straße"), "ß still folds to ss")
+    assert.ok(isPersonal("\u0130stanbul", "\u0130STANBUL"), "İ folds to itself's folding")
+  })
+
   test("line 8: at every point of a run, no personal memo is in the export folder, the spool or the list; renamed, it is copied", async () => {
     const personal = [
       { id: "P-A", folder: 1, title: "Personal call" },
