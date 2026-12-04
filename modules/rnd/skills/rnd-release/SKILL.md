@@ -1,7 +1,6 @@
 ---
 name: rnd-release
-description: >-
-  use when a version of something this workspace builds is being planned, cut or published — "release it", "cut 0.6.0", "what goes in the next release", "is it out", "publish the extension", a verified change request whose `dt next` names /rnd:release. The release stage of the R&D lifecycle: one rnd/releases record walked plan → cut → published, the cut a person's, the publication stamping deployed_on on every change it carries.
+description: Plan, cut and publish a release as an rnd/releases record; the cut is a person's. Use when asked to "release it", "cut 0.6.0", "what goes in the next release", "is it out", "publish the extension", or `dt next` names /rnd:release.
 ---
 
 # rnd-release

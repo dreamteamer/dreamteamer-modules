@@ -1,6 +1,6 @@
 {
   "name": "@dreamteamer/knowledge",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Optional raw thought capture, reader-facing briefs and cross-record synthesis for dreamteamer workspaces.",
   "license": "Apache-2.0",
   "type": "module",
@@ -27,7 +27,7 @@
   },
   "dreamteamer": {
     "title": "Knowledge",
-    "description": "Capture raw thoughts, prepare reader-facing briefs and synthesize evidence across records and periods. Optional knowledge schemas and procedures; ships no personal records.",
+    "description": "Captures raw thoughts, writes reader-facing briefs and synthesises patterns across records and periods of work.",
     "engine": ">=0.49.0",
     "nav": "nav.yaml",
     "dependencies": [

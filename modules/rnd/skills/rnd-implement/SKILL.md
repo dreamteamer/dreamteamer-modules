@@ -1,7 +1,6 @@
 ---
 name: rnd-implement
-description: >-
-  use when an approved rnd/implementation-plans record is being built — "implement the plan", "continue task N", superpowers:executing-plans, superpowers:subagent-driven-development. The implement stage of the R&D lifecycle: the plan record is the progress marker, tests are set from runs, deviations are written down.
+description: Build an approved rnd/implementation-plans record, keeping the plan as the progress marker. Use when asked to "implement the plan" or "continue task N", or with superpowers:executing-plans or superpowers:subagent-driven-development.
 ---
 
 # rnd-implement

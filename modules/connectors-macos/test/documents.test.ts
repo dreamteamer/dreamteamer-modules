@@ -370,9 +370,7 @@ describe("what the package ships: one program, the frozen helper; nothing that r
     assert.equal(pkg.dreamteamer.env, undefined, "an optional key is not declared: the engine would warn")
     const d = flat(pkg.dreamteamer.description)
     assert.match(d, /`\/fetch-voice-memos`/)
-    assert.match(d, /ships built/)
     assert.match(d, /off until a person/)
-    assert.match(d, /`VOICE_MEMOS_FOLDER`/)
     assert.doesNotMatch(d, /built on the Mac/)
   })
   test("an installed package compiles its command and skill, and holds exactly one program: the helper", () => {

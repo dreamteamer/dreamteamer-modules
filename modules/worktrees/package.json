@@ -1,6 +1,6 @@
 {
 	"name": "@dreamteamer/worktrees",
-	"version": "0.2.1",
+	"version": "0.2.2",
 	"description": "Parallel checkouts of a dreamteamer workspace: dt worktree cuts and inspects them, and dt land brings a worktree's committed records home.",
 	"license": "Apache-2.0",
 	"type": "module",
@@ -21,7 +21,7 @@
 	"dreamteamer": {
 		"extension": "./dist/src/activate.js",
 		"title": "Worktrees",
-		"description": "Parallel checkouts of a workspace. `dt worktree add|list|get|rm` cuts, lists, inspects and removes linked worktrees, each installed and compiled; `dt land` brings a worktree's committed records back onto the primary branch and stops on any conflict. Ships WorktreeCreate and WorktreeRemove hooks for a coding agent, and the `working-in-worktrees` skill.",
+		"description": "Parallel checkouts of a workspace: `dt worktree` cuts and removes linked worktrees, and `dt land` brings records back.",
 		"engine": ">=0.33.0"
 	},
 	"scripts": {

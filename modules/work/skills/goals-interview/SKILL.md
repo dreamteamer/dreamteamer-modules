@@ -1,10 +1,6 @@
 ---
 name: goals-interview
-description: >-
-  use once when a workspace is new to Work, or when its person asks to set up or redo their goals — /work:goals-interview,
-  "interview me for my goals", "set up my goals by client", "prefill my CRM". Reads the sessions and meetings already
-  in the workspace, asks about each client and what the person wants there, proposes one goal tree by client and the
-  CRM records it implies, and writes only what they confirm.
+description: Interview a person for their goals and write a goal tree by client, with its CRM records, as confirmed. Use when a workspace is new to Work, or on /work:goals-interview, "interview me for my goals", "set up my goals by client", "prefill my CRM".
 ---
 
 # goals-interview

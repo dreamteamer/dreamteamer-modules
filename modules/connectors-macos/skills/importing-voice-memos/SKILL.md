@@ -1,6 +1,6 @@
 ---
 name: importing-voice-memos
-description: use on a Mac before /process-new-meetings or /fetch-new-recordings, when running /fetch-voice-memos, or when asked to "get my voice memos", "import the memo I just recorded", "transcribe my Voice Memos", "is automatic intake on", or how to set up, switch on or off, move or uninstall Voice Memos intake — runs the voice-memos-step script, says what each line and exit means, and gives the person's numbered steps, which a session never runs itself.
+description: Copy new Apple Voice Memos into the recordings inbox with the voice-memos-step script. Use on a Mac before /process-new-meetings, for /fetch-voice-memos, "get my voice memos", or setting up or switching Voice Memos intake.
 ---
 
 # importing voice memos

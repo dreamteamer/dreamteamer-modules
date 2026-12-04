@@ -1,6 +1,6 @@
 ---
 name: working-in-worktrees
-description: Use when a second checkout of this workspace is involved — cutting, listing, inspecting or removing a linked git worktree (`dt worktree add|list|get|rm`), a throwaway `--temp` sandbox, bringing a worktree's committed records back onto the primary branch (`dt land`), a landing that refused or stopped on a conflict, a session running inside `.worktrees/<name>`, or wiring a harness's WorktreeCreate / WorktreeRemove hooks (`dt install --print-adapters`). From @dreamteamer/worktrees.
+description: Work with linked git worktrees of a workspace (`dt worktree add|list|get|rm`, `dt land`). Use when cutting, inspecting or removing a worktree or `--temp` sandbox, landing records or a conflict, a session in `.worktrees/`, or WorktreeCreate hooks.
 ---
 
 # working in worktrees — a second checkout, and the one verb that brings its records home

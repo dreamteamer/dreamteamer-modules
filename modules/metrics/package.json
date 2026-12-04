@@ -1,6 +1,6 @@
 {
 	"name": "@dreamteamer/metrics",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"description": "Named measures a workspace watches — unit, scope, target and the dated readings that make the series — one record per measure.",
 	"license": "Apache-2.0",
 	"repository": {
@@ -23,7 +23,7 @@
 	},
 	"dreamteamer": {
 		"title": "Metrics",
-		"description": "`metrics`: one named measure a workspace watches — agent hours per project, open tasks per person, sessions per week — with its unit, the record it is scoped to, its target and the dated readings that make its series, the latest copied into `current` and `as_of`. Depends on `users` (a measure may be scoped to a person); peers `projects`.",
+		"description": "Named measures a workspace tracks over time — agent hours, open tasks, sessions per week — with targets and readings.",
 		"engine": ">=0.48.0",
 		"dependencies": [
 			"@dreamteamer/users"

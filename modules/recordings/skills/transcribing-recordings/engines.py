@@ -133,6 +133,18 @@ def strip_bidi(text):
     return _BIDI.sub("", text)
 
 
+# C0 control characters and DEL. whisper.cpp 1.9.5 can decode a token to one and writes it into its
+# JSON unescaped — measured on a 42-minute English call, a raw newline inside a word's text
+# (cr-modules-027). Tab, newline and carriage return become a space, so two tokens are never glued;
+# the rest go. None of them belongs in a transcript.
+_CONTROL_SPACE = re.compile("[\t\n\r]")
+_CONTROL = re.compile("[\x00-\x1f\x7f]")
+
+
+def strip_controls(text):
+    return _CONTROL.sub("", _CONTROL_SPACE.sub(" ", text))
+
+
 def words_from_whisper_json(doc):
     """whisper.cpp's `-oj` output, run with `-ml 1 -sow`, as the words faster-whisper would have given.
 
@@ -148,7 +160,7 @@ def words_from_whisper_json(doc):
     """
     words = []
     for seg in doc.get("transcription") or []:
-        text = strip_bidi(seg.get("text") or "")
+        text = strip_controls(strip_bidi(seg.get("text") or ""))
         if not text.strip() or _MARKER.match(text):
             continue
         off = seg.get("offsets") or {}
@@ -183,22 +195,58 @@ def whisper_cli_args(cli, model, wav, out_base, language=None):
     ]
 
 
-def run_whisper_cli(cli, model, wav, language=None):
+def parse_whisper_json(raw):
+    """whisper-cli's `-oj` bytes as a document.
+
+    whisper.cpp writes the bytes it decoded. A token boundary inside a multi-byte character must not
+    abort a whole call, so an invalid byte becomes U+FFFD rather than an exception; and a token that
+    decodes to a control character lands inside a JSON string unescaped, which strict JSON refuses
+    (`Invalid control character`), so the parse is not strict (cr-modules-027). words_from_whisper_json
+    drops the control characters from the words."""
+    return json.loads(raw.decode("utf-8", "replace"), strict=False)
+
+
+def keep_raw_output(src, keep_dir):
+    """Copy whisper-cli's raw JSON into `keep_dir` (default: the transcription cache's `asr/`) and
+    return the copy's path, so a pass that ran for hours is not lost with the temporary folder."""
+    if keep_dir is None:
+        import locations  # stdlib only, beside this file
+        keep_dir = locations.asr_cache_dir()
+    os.makedirs(keep_dir, exist_ok=True)
+    fd, dst = tempfile.mkstemp(prefix="whisper-cli-unparsed-", suffix=".json", dir=keep_dir)
+    os.close(fd)
+    shutil.copyfile(src, dst)
+    return dst
+
+
+def run_whisper_cli(cli, model, wav, language=None, keep_dir=None):
     """Run whisper-cli and return words_from_whisper_json's result. Raises SystemExit with the tool's
-    own last lines when it fails."""
+    own last lines when it fails, and — when its JSON cannot be parsed — names the copy of that JSON
+    kept in `keep_dir` (default: the transcription cache's `asr/`). A run that parses keeps nothing."""
     tmp = tempfile.mkdtemp(prefix="whisper-cpp-")
     out_base = os.path.join(tmp, "asr")
+    leave_tmp = False
     try:
         p = subprocess.run(whisper_cli_args(cli, model, wav, out_base, language), capture_output=True)
         if p.returncode != 0 or not os.path.exists(out_base + ".json"):
             tail = p.stderr.decode("utf-8", "replace").strip().splitlines()[-5:]
             raise SystemExit(f"✖ whisper-cli failed (exit {p.returncode}):\n  " + "\n  ".join(tail))
         with open(out_base + ".json", "rb") as f:
-            # whisper.cpp writes the bytes it decoded; a token boundary inside a multi-byte character
-            # must not abort a whole call, so an invalid byte becomes U+FFFD rather than an exception.
-            doc = json.loads(f.read().decode("utf-8", "replace"))
+            raw = f.read()
+        try:
+            doc = parse_whisper_json(raw)
+        except ValueError as e:
+            try:
+                kept = keep_raw_output(out_base + ".json", keep_dir)
+            except OSError as copy_error:
+                # The copy failed too: the temporary folder stays, so the pass is still not lost.
+                leave_tmp, kept = True, out_base + ".json"
+                raise SystemExit(f"✖ whisper-cli's JSON could not be read ({e}), nor copied ({copy_error}); "
+                                 f"its raw output is left at {kept}")
+            raise SystemExit(f"✖ whisper-cli's JSON could not be read ({e}); its raw output is kept at {kept}")
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        if not leave_tmp:
+            shutil.rmtree(tmp, ignore_errors=True)
     return words_from_whisper_json(doc)
 
 

@@ -1,6 +1,7 @@
 ---
 name: building-from-references
-description: use when something should be built "like THAT" — a competitor's product, a screen recording, a design pattern or a spec arrives and a product of ours must be defined against it; when a design doc needs its PRD written from references and branding; when a prototype must exist, be deployed and iterated on feedback; when a design is ready to become a project plan. The mechanics behind /rnd:ingest-reference, /rnd:reference-prd, /rnd:draft-prd, /rnd:prototype, /rnd:prototype and /rnd:plan — a software factory that runs reference → PRD → prototype → plan → materialised repo, each hop a field `dt next` can read.
+description: >-
+  Define a product of ours against a reference and take it to a plan: reference, PRD, prototype, plan. Use when something should be built "like THAT" (a competitor, a recording, a spec), or on /rnd:ingest-reference, /rnd:reference-prd, /rnd:draft-prd.
 ---
 
 # building from references

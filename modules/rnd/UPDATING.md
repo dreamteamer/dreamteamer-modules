@@ -10,6 +10,12 @@ npx dreamteamer check
 
 ---
 
+## 0.12.3 — one capped line for engine 0.56.0
+
+The `rnd-agent` agent and the `recording-reviews`, `rnd-design` and `rnd-change-request` skills carry three rules a rules file used to repeat: a product change goes to the R&D manager, every review is the qa-manager's and is logged where its subject lives, and an open question is an open `decisions` record where the workspace's `decisions` takes one. Skill descriptions fit 250. A workspace rules file that repeats these can drop them after the update.
+
+---
+
 ## 0.12.1 — no record layers
 
 With engine 0.51.0 every change request is the workspace's own, so the stage check judges every request and the

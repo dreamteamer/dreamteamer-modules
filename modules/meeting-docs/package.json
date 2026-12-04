@@ -1,6 +1,6 @@
 {
 	"name": "@dreamteamer/meeting-docs",
-	"version": "0.1.8",
+	"version": "0.1.9",
 	"description": "The documents a call produces: a prep to read before it, a neutral summary after it, a critique built on the transcript, and its tasks.",
 	"license": "Apache-2.0",
 	"type": "module",
@@ -28,7 +28,7 @@
 	],
 	"dreamteamer": {
 		"title": "Meeting docs",
-		"description": "The documents a call produces: a `meeting-preps` read before it, a neutral `meeting-summaries` record of what was said, a `meeting-analyses` critique built on the raw transcript, and the `tasks` it leaves. Each points at its `meetings` record, and a prep or critique at its `engagements` record. `/process-new-meetings` runs the chain from calendar sync to critique.",
+		"description": "The documents a call produces: a prep before it, a summary and critique after; `/process-new-meetings` runs the chain.",
 		"engine": ">=0.33.0",
 		"dependencies": [
 			"@dreamteamer/meetings",

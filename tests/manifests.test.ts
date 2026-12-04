@@ -70,7 +70,7 @@ for (const m of moduleIds()) {
       if (!dt.extension) return
       assert.ok(packedFiles(m).includes(dt.extension.replace(/^\.\//, "")), `${dt.extension} is not in the tarball`)
     })
-    test("says what it is twice — one npm line, one orienting paragraph", () => {
+    test("says what it is twice — one npm line, one orienting line", () => {
       assert.ok(pkg.description && pkg.description.length <= 160, "npm description: one line")
       assert.ok(dt.title, "dreamteamer.title")
       assert.ok(

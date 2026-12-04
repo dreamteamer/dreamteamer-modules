@@ -1,6 +1,6 @@
 ---
 name: running-workspaces-in-containers
-description: Use when a dreamteamer workspace should run in a local Docker container, or a container already holds one — starting, stopping, opening or removing a workspace container, listing templates or containers, checking Docker is ready, or moving a container's workspaces to another container or machine as one encrypted file (dt-docker export / import).
+description: Run a dreamteamer workspace in a local Docker container with `dt-docker`. Use when starting, stopping, opening, listing or removing a workspace container, checking Docker is ready, or moving workspaces to another container or machine (export/import).
 ---
 
 # running workspaces in containers

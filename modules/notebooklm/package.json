@@ -1,6 +1,6 @@
 {
 	"name": "@dreamteamer/notebooklm",
-	"version": "0.4.1",
+	"version": "0.4.2",
 	"description": "NotebookLM for a dreamteamer workspace: export and sync the workspace as notebook sources, and keep each notebook as a record it is restored from.",
 	"license": "Apache-2.0",
 	"type": "module",
@@ -36,7 +36,7 @@
 		"extension": "./dist/src/activate.js",
 		"title": "NotebookLM",
 		"engine": ">=0.50.0",
-		"description": "NotebookLM for a dreamteamer workspace. `dt notebooklm` exports the schema and records as sources and syncs them into a notebook; the `notebooklm` harness keeps NOTEBOOKLM.md's persona and settings current. A `notebooks` record holds a notebook's ordered sources, chat settings, id and login, which `npx dt-notebook` restores and captures. Sensitive collections and fields never travel.",
+		"description": "Exports and syncs the workspace into NotebookLM notebooks (`dt notebooklm`), and restores a notebook from its record.",
 		"peer_collections": [
 			"wikis",
 			"companies"

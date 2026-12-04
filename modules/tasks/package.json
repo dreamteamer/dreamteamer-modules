@@ -1,6 +1,6 @@
 {
 	"name": "@dreamteamer/tasks",
-	"version": "0.4.2",
+	"version": "0.4.3",
 	"description": "Concrete commitments with a focused unfinished-work Board and List, creation dates and preserved task history.",
 	"license": "Apache-2.0",
 	"type": "module",
@@ -25,7 +25,7 @@
 	],
 	"dreamteamer": {
 		"title": "Tasks",
-		"description": "`tasks`: concrete commitments with owners, dates, tags and source links. Default Board and List show suggested, todo, doing and blocked work. Older inbox, by-person and Gantt routes remain accessible without extra navigation entries. The working-with-tasks skill manages the existing lifecycle; no records are migrated by this display update.",
+		"description": "Concrete commitments with owners, due dates, tags and source links, worked from a Board and a List of open tasks.",
 		"engine": ">=0.50.0",
 		"dependencies": [
 			"@dreamteamer/users"

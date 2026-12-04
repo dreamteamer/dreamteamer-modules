@@ -1,6 +1,6 @@
 ---
 name: transcribing-recordings
-description: use when a meeting recording (audio file), a pasted Gemini/Meet transcript, or unlabeled conversation text needs to land in its meeting-recordings record as a transcript. offline, Hebrew+English, diarized. transcription only — never summarizes or resolves speakers.
+description: Transcribe a meeting recording offline, Hebrew and English, diarized, into its meeting-recordings record. Use when an audio file, a pasted Gemini or Meet transcript, or unlabeled conversation text needs to become a transcript. Never summarizes.
 ---
 
 # transcribing recordings

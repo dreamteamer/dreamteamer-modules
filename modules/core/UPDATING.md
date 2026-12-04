@@ -11,6 +11,18 @@ npx dreamteamer check
 
 ---
 
+## 0.14.5 — recordings 0.6.4, Metal transcription survives whisper's control characters
+
+`recordings` moves to 0.6.4: a Metal run no longer dies at the end on a raw control character in whisper-cli's JSON (cr-modules-027). Nothing to do but the update above.
+
+---
+
+## 0.14.4 — one capped line for engine 0.56.0
+
+Every member moves to its patch release with a module line of at most 120 characters and skill descriptions of at most 250, for engine 0.56.0's compiled agent files. `projects`, `sessions` and `tasks` now carry the workspace rules a rules file used to repeat (see their notes). Nothing to do but the update above.
+
+---
+
 ## 0.14.1 — patch members for engine 0.51.0
 
 `tasks`, `meetings`, `recordings`, `workflows` and `sessions` move to their patch releases: their scripts find the

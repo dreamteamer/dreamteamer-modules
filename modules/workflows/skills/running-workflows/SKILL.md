@@ -1,7 +1,6 @@
 ---
 name: running-workflows
-description: >-
-  use when a `workflows` record is run, written or installed — /workflow:run, "run the customer factory", "process this week's leads", "take the software factory from the calls to a deploy", `npx dt-workflows install` — or when the same chain of commands keeps being run by hand over many records and should be written down once. How a session walks a workflow's steps over their record sets with `dt next`, where it stops for a person, and why a run is never recorded.
+description: Run, write or install a `workflows` record, walking its steps with `dt next` and stopping where a person decides. Use on /workflow:run, "run the customer factory", "process this week's leads", `npx dt-workflows install`, or a chain repeated by hand.
 ---
 
 # running-workflows

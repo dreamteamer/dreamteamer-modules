@@ -80,7 +80,10 @@ fields:
   decision:
     type: string
     required: true
-    description: What was chosen, stated plainly and in the active voice.
+    description: >-
+      What was chosen, stated plainly and in the active voice. This collection is the decision log: a
+      choice made for someone is written here before moving on, after searching it so nothing is
+      decided twice.
   alternatives:
     type: string
     many: true

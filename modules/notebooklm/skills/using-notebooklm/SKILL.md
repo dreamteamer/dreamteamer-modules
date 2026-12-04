@@ -1,6 +1,6 @@
 ---
 name: using-notebooklm
-description: use for any NotebookLM work in this workspace — creating notebooks, adding sources, asking questions, generating podcasts/video/slides/reports/quizzes, downloading artifacts, exporting the workspace into a notebook, applying a persona, restoring a notebook on another Google account from its record, capturing a live notebook's sources onto its record. load this BEFORE the vendor `notebooklm` skill, which owns the command syntax but not this workspace's rules.
+description: Apply this workspace's rules to NotebookLM work. Use when creating notebooks, adding sources, asking questions, generating podcasts, slides or quizzes, restoring or capturing a notebook from its record. Load before the vendor `notebooklm` skill.
 ---
 
 # using notebooklm

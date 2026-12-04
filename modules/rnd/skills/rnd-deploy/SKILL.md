@@ -1,7 +1,7 @@
 ---
 name: rnd-deploy
 description: >-
-  use when a change or a prototype should go where its people can reach it — "deploy it", "ship it", "put it live", "refresh the prototype". The deploy stage of the R&D lifecycle: the deploy command runs, the result is checked live, and the record carries deployed_on, the command and what was seen.
+  Deploy a change or a prototype where its people can reach it, check it live and stamp the record. Use when asked to "deploy it", "ship it", "put it live" or "refresh the prototype": the deploy stage of the R&D lifecycle.
 ---
 
 # rnd-deploy

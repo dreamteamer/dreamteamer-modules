@@ -1,6 +1,6 @@
 {
 	"name": "@dreamteamer/meetings",
-	"version": "0.5.2",
+	"version": "0.5.3",
 	"description": "Your meetings as records, with attendees as contacts and screenshots filed beside each call; the calendar sync is @dreamteamer/connectors-google-workspace.",
 	"license": "Apache-2.0",
 	"type": "module",
@@ -26,7 +26,7 @@
 	],
 	"dreamteamer": {
 		"title": "Meetings",
-		"description": "Your meetings as records — written by hand, by `/create-meeting` or by the calendar sync in `@dreamteamer/connectors-google-workspace` — with attendees as `contacts`, the company as `companies` and your people in the room as `users` (`ours`). Files a call's screenshots beside it (`/fetch-meeting-screenshots`) and stamps each attendee's contact with their latest meeting.",
+		"description": "Meetings as records, with attendees, company and your people in the room; by hand, `/create-meeting` or calendar sync.",
 		"engine": ">=0.50.0",
 		"dependencies": [
 			"@dreamteamer/contacts",

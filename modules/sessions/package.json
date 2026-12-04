@@ -1,6 +1,6 @@
 {
 	"name": "@dreamteamer/sessions",
-	"version": "0.2.2",
+	"version": "0.2.3",
 	"description": "Sittings of work by a person or an agent — who, when, how long, what came out — saved from the transcript, analysed and bound to records.",
 	"license": "Apache-2.0",
 	"type": "module",
@@ -30,7 +30,7 @@
 	},
 	"dreamteamer": {
 		"title": "Sessions",
-		"description": "`sessions`: one sitting of work — an agent session, an agent run, a person's focused block — with who, when, how long, what it cost and what came out. /session:save reads the metrics from the transcript, /session:analyze writes the critique, `dt session bind` names the records a session worked on and `dt next` lists them. Draws `agents` in the nav. Depends on `users`; peers `projects`, `tasks`.",
+		"description": "Sittings of work — agent sessions, runs, focus blocks — with cost and outcome; /session:save reads the transcript.",
 		"engine": ">=0.50.0",
 		"extension": "./dist/src/activate.js",
 		"vars": [

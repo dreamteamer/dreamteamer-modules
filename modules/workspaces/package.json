@@ -1,6 +1,6 @@
 {
   "name": "@dreamteamer/workspaces",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Typed desired organization, Git repository and workspace assignments; local validation only, never provisioning.",
   "license": "Apache-2.0",
   "type": "module",
@@ -28,7 +28,7 @@
     "namespaces": [
       "workspaces"
     ],
-    "description": "Local desired workspace catalog, AI Ops repository, organization memberships and Work Areas. Validates scoped roles and assignments without managing grants, credentials or processes.",
+    "description": "A local catalog of desired workspaces, the AI Ops repository, memberships and Work Areas; validates roles, grants none.",
     "engine": ">=0.53.0",
     "scripts": {
       "check-records": "dist/bin/check-records.js"

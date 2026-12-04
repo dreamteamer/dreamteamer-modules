@@ -139,6 +139,17 @@ class WordsFromWhisperJson(unittest.TestCase):
         self.assertEqual([w["text"] for w in words], [" \u05db\u05df", " ok"])
         self.assertFalse(any(E._BIDI.search(w["text"]) for w in words))
 
+    def test_control_characters_never_reach_a_word(self):
+        doc = {"transcription": [seg(0, 300, " a\x00b\x08c"), seg(300, 600, " \x1b[0mred"), seg(600, 900, " \x7f"),
+                                 seg(900, 1200, " \u05e9\x01\u05dc")]}
+        words = E.words_from_whisper_json(doc)["words"]
+        self.assertEqual([w["text"] for w in words], [" abc", " [0mred", " \u05e9\u05dc"])
+
+    def test_a_newline_tab_or_return_inside_a_segment_is_a_space_not_glue(self):
+        doc = {"transcription": [seg(0, 300, " \n-Northwind"), seg(300, 600, " ships\tTuesday"), seg(600, 900, " ok\r\n")]}
+        words = E.words_from_whisper_json(doc)["words"]
+        self.assertEqual([w["text"] for w in words], [" -Northwind", " ships Tuesday", " ok"])
+
     def test_the_words_render_through_the_existing_aligner(self):
         from render import align_words_to_speakers  # stdlib-only module beside the skill
         words = E.words_from_whisper_json({"transcription": [
@@ -183,6 +194,80 @@ class WhisperCli(unittest.TestCase):
             out = E.run_whisper_cli(cli, "model.bin", "audio.wav", language="en")
         self.assertEqual([w["text"] for w in out["words"]], [" hello", " there"])
         self.assertEqual(out["language"], "en")
+
+    # whisper.cpp 1.9.5 writes the bytes it decoded, and a token can decode to a raw C0 control
+    # character, which it puts inside a JSON string unescaped. Strict json.loads refuses that, so the
+    # whole Metal pass was lost at its last step (cr-modules-027). The fixture writes the raw bytes
+    # itself: json.dumps would escape them and prove nothing.
+    RAW_CONTROL_JSON = """
+        import sys
+        a = sys.argv
+        body = ('{"result": {"language": "en"}, "transcription": ['
+                '{"offsets": {"from": 0, "to": 500}, "text": " ok"},'
+                '{"offsets": {"from": 500, "to": 900}, "text": " we\x01ll"},'
+                '{"offsets": {"from": 900, "to": 1300}, "text": " ship\x1f"},'
+                '{"offsets": {"from": 1300, "to": 1600}, "text": " it\x7f"},'
+                '{"offsets": {"from": 1600, "to": 2000}, "text": " \\n-Tuesday"}]}')
+        assert "\x01" in body and "\\n" in body  # the raw bytes, not escapes
+        open(a[a.index("-of") + 1] + ".json", "wb").write(body.encode("utf-8"))
+    """
+
+    def test_a_raw_control_character_inside_a_word_does_not_lose_the_run(self):
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as home:
+            cli = self._fake_cli(d, self.RAW_CONTROL_JSON)
+            with mock.patch.dict(os.environ, {"TRANSCRIPTION_HOME": home}):
+                out = E.run_whisper_cli(cli, "model.bin", "audio.wav", language="en")
+            self.assertEqual(os.listdir(home), [], "a run that parses keeps nothing")
+        self.assertEqual([w["text"] for w in out["words"]], [" ok", " well", " ship", " it", " -Tuesday"])
+        self.assertEqual(out["duration"], 2.0)
+
+    def test_a_json_that_still_cannot_be_parsed_is_kept_and_named(self):
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as keep:
+            cli = self._fake_cli(d, """
+                import sys
+                a = sys.argv
+                open(a[a.index("-of") + 1] + ".json", "wb").write(b'{"transcription": [{"text": " cut off')
+            """)
+            with self.assertRaises(SystemExit) as cm:
+                E.run_whisper_cli(cli, "model.bin", "audio.wav", keep_dir=keep)
+            kept = [os.path.join(keep, n) for n in os.listdir(keep)]
+            self.assertEqual(len(kept), 1)
+            self.assertIn(kept[0], str(cm.exception))
+            with open(kept[0], "rb") as f:
+                self.assertEqual(f.read(), b'{"transcription": [{"text": " cut off')
+
+    def test_when_the_copy_fails_too_the_raw_output_is_left_where_whisper_wrote_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            cli = self._fake_cli(d, """
+                import sys
+                a = sys.argv
+                open(a[a.index("-of") + 1] + ".json", "wb").write(b'not json')
+            """)
+            not_a_dir = os.path.join(d, "a-file")
+            open(not_a_dir, "w").close()
+            with self.assertRaises(SystemExit) as cm:
+                E.run_whisper_cli(cli, "model.bin", "audio.wav", keep_dir=not_a_dir)
+            msg = str(cm.exception)
+            left = msg.rsplit(" left at ", 1)[-1]
+            self.assertIn("nor copied", msg)
+            with open(left, "rb") as f:
+                self.assertEqual(f.read(), b"not json")
+            import shutil
+            shutil.rmtree(os.path.dirname(left))
+
+    def test_the_raw_output_is_kept_in_the_asr_cache_by_default(self):
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as home:
+            cli = self._fake_cli(d, """
+                import sys
+                a = sys.argv
+                open(a[a.index("-of") + 1] + ".json", "wb").write(b'not json')
+            """)
+            with mock.patch.dict(os.environ, {"TRANSCRIPTION_HOME": home}):
+                with self.assertRaises(SystemExit) as cm:
+                    E.run_whisper_cli(cli, "model.bin", "audio.wav")
+            asr = os.path.join(home, "asr")
+            self.assertEqual(len(os.listdir(asr)), 1)
+            self.assertIn(asr, str(cm.exception))
 
     def test_a_failing_binary_is_a_clear_exit(self):
         with tempfile.TemporaryDirectory() as d:

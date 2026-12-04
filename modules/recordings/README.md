@@ -52,6 +52,16 @@ or machine change waits for its own `--allow`. [SETUP.md](SETUP.md) lists the in
 what each status means, and the `ingesting-recordings` and `transcribing-recordings` skills carry the
 procedures behind the three slash commands of the flow.
 
+## 0.6.4 — a Metal run survives a raw control character in whisper-cli's JSON (cr-modules-027)
+
+Nothing to do but update. whisper.cpp (1.9.5 measured) can decode a token to a control character, a newline most
+often, and write it into its `-oj` JSON unescaped; the Metal pass parsed that JSON strictly, so `Invalid control
+character` threw away a run that had finished, however long, and only a CPU re-run (about 4-5x slower) got the
+transcript. The JSON is now read leniently; in each word a tab or newline becomes a space and other control characters
+are dropped. If whisper's JSON still cannot be read, the run stops
+naming a copy of the raw output kept in the transcription cache (`$TRANSCRIPTION_HOME/asr/whisper-cli-unparsed-*.json`)
+rather than losing it; nothing reads that copy back yet.
+
 ## 0.5.4 — a transcription run keeps what was written to the record while it ran
 
 Nothing to do but update. `transcribe_meeting.py run` read the recording record before decoding and wrote that copy

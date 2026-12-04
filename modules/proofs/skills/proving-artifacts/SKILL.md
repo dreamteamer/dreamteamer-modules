@@ -1,6 +1,6 @@
 ---
 name: proving-artifacts
-description: Use when an artifact's behaviour has to be SHOWN to work rather than claimed — before saying a skill, command, command-binding or module script works; when writing, running, resuming or reading a proof (`modules/<module>/proofs/<id>.proof.yaml`, `dt prove`); when `dt prove` answers an exit code (1 fail, 3 unavailable, 4 no-fixture, 5 pending, 6 vacuous) or prints PERFORM; when compile refuses or warns about a proof, or nudges "no proof yet"; when asked what has no proof or what failed on this machine (`dt prove --list`). From @dreamteamer/proofs.
+description: Show a skill, command, command-binding or module script works, with a proof (`dt prove`). Use before claiming it works; writing or running a proof; `dt prove` exiting 1, 3, 4, 5, 6 or printing PERFORM; compile flagging a proof; `dt prove --list`.
 ---
 
 # proving artifacts — what a skill, a command or a script CLAIMS, and whether it still holds

@@ -11,6 +11,12 @@ npx dreamteamer check
 
 ---
 
+## 0.2.3 — one capped line for engine 0.56.0
+
+The `managing-sessions` skill carries the rule that a session saves a recap before its first result and when a task completes; a workspace rules file that repeats it can drop the line after the update.
+
+---
+
 ## 0.2.1 — no git_modules layers
 
 A session record is written to the workspace the session runs in, found by its `package-lock.json` alone — the

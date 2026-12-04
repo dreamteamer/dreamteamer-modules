@@ -1,6 +1,6 @@
 ---
 name: working-with-knowledge
-description: Capture a raw thought for later digestion, prepare a general reader-facing brief, or synthesize patterns across a period of mixed workspace records. Uses blurbs, briefs and meta-analyses. For preparation or transcript-grounded critique of specific meetings, use the meeting skills instead.
+description: Capture a raw thought for later, write a reader-facing brief, or synthesise patterns across a period of mixed records (blurbs, briefs, meta-analyses). Use when a thought arrives unsorted or a period needs review. Not for one meeting.
 ---
 
 # Working with knowledge

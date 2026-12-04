@@ -1,6 +1,6 @@
 ---
 name: preparing-for-meetings
-description: Use when a meeting is coming up and you need to walk in knowing where things stand — "prep me for the Harbor Mutual weekly", "what do I need for tomorrow's call", "brief me before I talk to X". Produces a meeting-preps record — status, recap, goals, suggestions. The mechanics behind /prepare-for-meeting, and the prep half of /create-meeting. Not for writing up a call that already happened (summarize-meeting) or judging one (analyzing-meetings).
+description: Write a meeting-preps record (status, recap, goals, suggestions) before a meeting. Use on "prep me for the Harbor Mutual weekly", "what do I need for tomorrow's call", "brief me before I talk to X", /prepare-for-meeting, /create-meeting.
 ---
 
 # preparing for meetings

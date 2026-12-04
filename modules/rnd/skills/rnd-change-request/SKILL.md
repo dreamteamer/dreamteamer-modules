@@ -1,12 +1,16 @@
 ---
 name: rnd-change-request
 description: >-
-  use when an ask arrives that changes what a product does — from a client, a user, a review, a meeting, your own session — "they want X changed", "file a change request", a source gap that changes the contract. The change-request stage of the R&D lifecycle: one rnd/change-requests record saying what changes, against which design, with the evidence that would accept it.
+  File an rnd/change-requests record: what changes, against which design, and the evidence that would accept it. Use when an ask changes what a product does (from a client, user, review or meeting): "they want X changed", "file a change request".
 ---
 
 # rnd-change-request
 
 ## What you are doing
+
+A product change is run by the `rnd-agent`, stage by stage, and every review of it is dispatched to
+the `qa-manager`: the builder never reviews its own work.
+
 
 You turn an ask into one `rnd/change-requests` record that says what changes, against which design, with the evidence to accept it. You leave it `suggested`, queued for review.
 

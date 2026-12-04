@@ -1,6 +1,6 @@
 {
   "name": "@dreamteamer/work",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Goals, strategies, the Work views a team runs every day, and a goals interview that turns clients into a goal tree.",
   "license": "Apache-2.0",
   "type": "module",
@@ -26,7 +26,7 @@
   ],
   "dreamteamer": {
     "title": "Work",
-    "description": "Goals and reusable strategies, with typed task, session and decision links and a ready Work setup: Goals 3D, Gantt and Graph, Tasks by status, goal, parent and project, Sessions by status, open decisions, and /work:goals-interview, which turns clients into a goal tree. No data or execution authority.",
+    "description": "Goals and reusable strategies, linked to tasks, sessions and decisions, with the Work views and /work:goals-interview.",
     "engine": ">=0.53.0",
     "nav": "nav.yaml",
     "peer_collections": [

@@ -32,7 +32,7 @@
 	],
 	"dreamteamer": {
 		"title": "macOS connector",
-		"description": "Reaches Apple Voice Memos for `recordings` on a Mac: `/fetch-voice-memos` copies new memos of the `VOICE_MEMOS_FOLDER` folder (`Meetings` by default) into the inbox, and `/process-new-meetings` runs it first. One helper ships built and pinned; `npx dt-voice-memos setup` places it for a person to grant. Automatic intake stays off until a person runs `npx dt-voice-memos auto on`.",
+		"description": "Copies new Voice Memos into the recordings inbox (`/fetch-voice-memos`); automatic intake is off until a person says.",
 		"engine": ">=0.50.0",
 		"ignore": [
 			"helper"

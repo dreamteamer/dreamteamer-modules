@@ -1,6 +1,6 @@
 ---
 name: analyzing-meetings
-description: Use when a call needs to be judged rather than recorded — "review my call with X", "was that pitch any good", "scrutinise what I said", "validate my claims on that call", a post-mortem on a lost deal, or a critique of your own performance across an arc of meetings. Produces a meeting-analyses record. The mechanics behind /analyze-meetings. Not for writing a neutral record of what happened (summarize-meeting) or pulling tasks out of a call (extract-tasks-from-meetings).
+description: Judge a call rather than record it, in a meeting-analyses record. Use on "review my call with X", "was that pitch any good", "scrutinise what I said", "validate my claims", a lost-deal post-mortem, a critique across meetings, /analyze-meetings.
 ---
 
 # analyzing meetings

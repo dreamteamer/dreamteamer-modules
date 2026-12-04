@@ -1,7 +1,7 @@
 ---
 name: rnd-test
 description: >-
-  use when a change has to be proved rather than claimed — "run the acceptance", "is this covered", "did the tests pass", before a deploy. The test stage of the R&D lifecycle: every rnd/tests record covering the change request or the plan runs, its status is set from the run, and a review of kind test says whether the proof is enough.
+  Prove a change by running every rnd/tests record that covers it and setting each status from the run. Use when asked to "run the acceptance", "is this covered" or "did the tests pass", or before a deploy: the test stage of the R&D lifecycle.
 ---
 
 # rnd-test

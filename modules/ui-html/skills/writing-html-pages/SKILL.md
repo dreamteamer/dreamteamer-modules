@@ -1,6 +1,6 @@
 ---
 name: writing-html-pages
-description: "Use when a record should carry a page of HTML, or one already does: declaring an html field (the `html-page` mixin, or the same lines by hand), writing or changing a page with `dt set`, reading one as text with `dt html text`, choosing between a page, the markdown body and an `artifacts` record, or reading the page warning lines `dt check` and `dt html check` print (a script, an address that will not load, a form, a field with no `maxLength`)."
+description: "Use when a record should carry a static HTML page, or does: declaring an html field (the `html-page` mixin), writing one with `dt set`, reading it with `dt html text`, choosing it over markdown or `artifacts`, or reading `dt check` page warnings."
 ---
 
 # writing html pages

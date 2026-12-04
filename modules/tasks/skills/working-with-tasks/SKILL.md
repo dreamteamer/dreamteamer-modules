@@ -5,6 +5,10 @@ description: Use when creating, assigning, triaging or closing a task — captur
 
 # working with tasks
 
+Every ask an agent accepts becomes a task before the work starts, in the asker's words; and the
+tasks move with the work: on each commit, `doing` only while someone works on it, `blocked` naming
+who must act, `done` with the evidence.
+
 Tasks are md records in `data/tasks/` (`<id>.task.md`). A task is created through the CLI, never as
 a hand-written file, and it is owed by exactly one person in this workspace: its `assignee`, a
 `users` record. An empty `assignee` means the workspace's own person, so a workspace with one person
