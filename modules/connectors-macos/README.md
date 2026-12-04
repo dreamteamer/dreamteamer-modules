@@ -14,6 +14,20 @@ Every step below that changes something on your Mac is yours, run in a terminal 
 `auto off`, `uninstall`, their typed words, and the grant in System Settings. An agent session runs
 `/fetch-voice-memos` and reads `dt doctor`; it never runs those.
 
+## Install
+
+```
+dt install @dreamteamer/connectors-macos
+```
+
+or, without the engine's installer:
+
+```
+npm install @dreamteamer/connectors-macos @dreamteamer/recordings @dreamteamer/meetings @dreamteamer/contacts @dreamteamer/assets @dreamteamer/companies @dreamteamer/users
+```
+
+Then follow "From install to the first copy" below.
+
 ## What the grant exposes
 
 Read this before the grant step.

@@ -3,7 +3,7 @@
 // copy until this filing removes it.
 //
 // For each item: write `<inbox>/meeting-recordings/<name>.m4a.part` (a `.qta` is converted there with
-// `ffmpeg -map 0:a:0 -c copy`, decision 7); when the sidecar says the copy's length was not checked at copy time,
+// `ffmpeg -map 0:a:0 -c copy`); when the sidecar says the copy's length was not checked at copy time,
 // check it now with `ffprobe` against the store's duration; rename into place (a file already there with the same
 // sha256: nothing written; with other bytes: ` (2)` and so on, as Release 1); then remove the spool item. A copy
 // whose length disagrees is removed together with its line in the copied-ids list (`removeCopies`, the engine's),
@@ -159,7 +159,7 @@ export function ffprobeDuration(file: string): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-/** A `.qta`'s first audio track into an `.m4a`, stream copied (decision 7); false when ffmpeg could not. */
+/** A `.qta`'s first audio track into an `.m4a`, stream copied; false when ffmpeg could not. */
 function convertQta(from: string, to: string): boolean {
   const r = spawnSync(
     "ffmpeg",

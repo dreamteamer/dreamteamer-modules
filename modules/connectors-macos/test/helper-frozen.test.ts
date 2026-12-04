@@ -172,13 +172,12 @@ describe("line 11: the shipped binary, as a file", { skip: macOnly }, () => {
     }
   })
 
-  test("line 11: npm pack ships the assembled helper and what rebuilds it, not the slices", () => {
+  test("line 11: npm pack ships the assembled helper, its source, lock and history, not the slices or the TypeScript assembler", () => {
     const files = packedFiles("connectors-macos")
     for (const f of [
       "helper/dt-voice-memos-helper",
       "helper/main.swift",
       "helper/build.sh",
-      "helper/assemble.ts",
       "helper/helper.lock.json",
       "helper/history.json",
     ])
@@ -188,6 +187,9 @@ describe("line 11: the shipped binary, as a file", { skip: macOnly }, () => {
       [],
       "the tarball ships the slices beside the assembled helper"
     )
+    // npm ships a build, never TypeScript (tests/manifests.test.ts): the assembler runs from the source tree, at
+    // prepack and in CI, and a rebuild to compare is done in a clone at the release tag (the README says so)
+    assert.ok(!files.includes("helper/assemble.ts"), "the tarball ships the TypeScript assembler")
   })
 
   test("line 11: lipo -archs is x86_64 arm64, and the mode is executable", () => {

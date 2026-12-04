@@ -1,7 +1,7 @@
 {
 	"name": "@dreamteamer/connectors-macos",
-	"version": "0.2.0",
-	"description": "Apple Voice Memos into the recordings inbox on a Mac: /fetch-voice-memos copies one folder's new memos through one prebuilt helper granted Full Disk Access, and an optional agent copies them as they are recorded, on one Mac per workspace.",
+	"version": "0.3.0",
+	"description": "Apple Voice Memos into the recordings inbox on a Mac, through one prebuilt helper granted Full Disk Access; optional automatic intake on one Mac.",
 	"license": "Apache-2.0",
 	"type": "module",
 	"repository": {
@@ -26,12 +26,13 @@
 		"dist",
 		"helper",
 		"!helper/slices",
+		"!helper/assemble.ts",
 		"commands",
 		"skills"
 	],
 	"dreamteamer": {
 		"title": "macOS connector",
-		"description": "Reaches Apple Voice Memos for `recordings` on a Mac: `/fetch-voice-memos` copies the new memos of the folder `VOICE_MEMOS_FOLDER` chooses (`Meetings` by default, `*` for every folder) into the first `INBOX_FOLDERS` root's `meeting-recordings/`, and `/process-new-meetings` runs it first. One small helper ships built, signed with the hardened runtime and pinned by sha256; `npx dt-voice-memos setup` places it and a person grants it Full Disk Access. Automatic intake, a background agent on one Mac per workspace, stays off until a person runs `npx dt-voice-memos auto on`. `dt doctor` reports the helper, the grant's last read, the agent, the intake Mac and the spool.",
+		"description": "Reaches Apple Voice Memos for `recordings` on a Mac: `/fetch-voice-memos` copies new memos of the `VOICE_MEMOS_FOLDER` folder (`Meetings` by default) into the inbox, and `/process-new-meetings` runs it first. One helper ships built and pinned; `npx dt-voice-memos setup` places it for a person to grant. Automatic intake stays off until a person runs `npx dt-voice-memos auto on`.",
 		"engine": ">=0.50.0",
 		"ignore": [
 			"helper"

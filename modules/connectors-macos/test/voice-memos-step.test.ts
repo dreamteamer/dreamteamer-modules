@@ -637,7 +637,16 @@ describe("the package ships the step, built", () => {
     assert.deepEqual(pkg.bin, { "dt-voice-memos": "dist/bin/dt-voice-memos.js" })
     assert.deepEqual(pkg.dreamteamer.scripts, { "voice-memos-step": "dist/bin/voice-memos-step.js" })
     // Release 2 (cr-modules-020 Task 1) ships the frozen helper's folder too, but not the slices it is assembled from
-    assert.deepEqual(pkg.files, ["README.md", "SETUP.md", "dist", "helper", "!helper/slices", "commands", "skills"])
+    assert.deepEqual(pkg.files, [
+      "README.md",
+      "SETUP.md",
+      "dist",
+      "helper",
+      "!helper/slices",
+      "!helper/assemble.ts",
+      "commands",
+      "skills",
+    ])
     assert.deepEqual(Object.keys(pkg.scripts), ["prepack"])
     for (const hook of ["preinstall", "install", "postinstall", "prepare"]) assert.ok(!(hook in pkg.scripts), hook)
     const files = packedFiles("connectors-macos")
