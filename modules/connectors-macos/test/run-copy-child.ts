@@ -4,12 +4,15 @@
 //   node run-copy-child.ts '<json>'
 //     { mode: "run", home, workspace, role, program, env, waitMs?, killAt?, since?, previousUntil?, now? }
 //       → prints the run's note as JSON; with killAt, SIGKILLs itself at that point of the run
+//       with launchd: { prefix, program }: the shipped launcher, a test's label prefix, `program` its helper
 //     { mode: "hold", home, key, role, holdMs, lockOptions?, startDelayMs? }
 //       → after startDelayMs (a child slow to start, as on a loaded Mac), acquires the lock (waitMs 0), prints
 //         {"held": true|false, "pid": …}, holds it holdMs, releases, prints {"released": <bool>}
 import { runCopy } from "../lib/voiceMemos/engine.ts"
 import { acquire } from "../lib/voiceMemos/lock.ts"
 import { directLauncher } from "./launchers.ts"
+import { launchdLauncher } from "../lib/voiceMemos/launcher.ts"
+import { workspaceKey } from "../lib/voiceMemos/paths.ts"
 
 const o = JSON.parse(process.argv[2])
 const say = (x: unknown) => process.stdout.write(JSON.stringify(x) + "\n")
@@ -23,7 +26,14 @@ if (o.mode === "hold") {
     say({ released: lock.release() })
   }
 } else {
-  const launcher = directLauncher({ program: o.program, home: o.home, env: o.env })
+  const launcher = o.launchd
+    ? launchdLauncher({
+        home: o.home,
+        key: workspaceKey(o.workspace),
+        program: o.launchd.program,
+        labelPrefix: o.launchd.prefix,
+      })
+    : directLauncher({ program: o.program, home: o.home, env: o.env })
   const offset = o.nowOffsetMs ?? 0
   const note = await runCopy({
     workspace: o.workspace,

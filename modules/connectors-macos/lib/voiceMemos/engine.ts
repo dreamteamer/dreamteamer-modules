@@ -546,6 +546,7 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
       agentFolder: agent.on === true && typeof agent.folder === "string" ? agent.folder : null,
     })
     if (holder) return writeNote(note("folder-held", { holder }))
+    launcher.recover?.() // a dead run's one-shot helper jobs, booted out and their plists removed
     if (o.dryRun) for (const d of [l.run, l.export, l.tmp]) emptyFolder(d)
     else recover(files, l)
     if (!o.dryRun && o.legacyList && !fs.existsSync(files.baseline))

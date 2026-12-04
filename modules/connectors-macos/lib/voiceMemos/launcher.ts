@@ -10,7 +10,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import { spawnSync } from "node:child_process"
-import { C, workspaceFiles } from "./paths.ts"
+import { C, layout, workspaceFiles } from "./paths.ts"
 
 export type HelperVerb = "probe" | "list" | "export"
 export interface LaunchResult {
@@ -20,8 +20,13 @@ export interface LaunchResult {
   exit?: number | null
   detail?: string
 }
-/** Start the helper once with `<verb> --job <job> <args…>` and bring back its answer. */
-export type Launcher = (verb: HelperVerb, job: string, args: string[]) => Promise<LaunchResult>
+/**
+ * Start the helper once with `<verb> --job <job> <args…>` and bring back its answer. `recover`, when the launcher
+ * has one, removes what a dead run's starts left (the engine calls it under the Mac's lock, 9.3 step 1).
+ */
+export type Launcher = ((verb: HelperVerb, job: string, args: string[]) => Promise<LaunchResult>) & {
+  recover?: () => void
+}
 
 export const HELPER_LABEL_PREFIX = "dev.dreamteamer.voice-memos-helper."
 /** The one other prefix a launcher takes: a test's, which may be loaded into a person's real launchd domain. */
@@ -99,7 +104,7 @@ export function launchdLauncher(o: LaunchdOptions): Launcher {
   const ctl = (args: string[]) =>
     spawnSync(launchctl, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30_000 })
 
-  return async (verb, job, args) => {
+  const launcher: Launcher = async (verb, job, args) => {
     if (!JOB.test(job)) throw new Error(`not a job id: ${JSON.stringify(job)}`)
     const label = `${prefix}${job}`
     const dir = workspaceFiles(o.key, o.home).dir
@@ -143,4 +148,35 @@ export function launchdLauncher(o: LaunchdOptions): Launcher {
       fs.rmSync(resultFile, { force: true })
     }
   }
+  /**
+   * Under the Mac's lock no other run starts a helper, so a one-shot plist of this prefix under any workspace's
+   * C/state/<key>/ is a dead run's (a step killed while its job was loaded): its job is booted out and the plist
+   * removed (test-stage finding: both were left, the label loaded).
+   */
+  launcher.recover = () => {
+    const state = layout(o.home).state
+    let keys: string[] = []
+    try {
+      keys = fs.readdirSync(state).filter(n => /^[0-9a-f]{12}$/.test(n))
+    } catch {
+      return
+    }
+    const mine = new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([a-z0-9-]{1,64})\\.plist$`)
+    for (const k of keys) {
+      const dir = path.join(state, k)
+      let names: string[] = []
+      try {
+        names = fs.readdirSync(dir)
+      } catch {
+        continue
+      }
+      for (const n of names) {
+        const m = mine.exec(n)
+        if (!m) continue
+        ctl(["bootout", `${domain}/${prefix}${m[1]}`])
+        fs.rmSync(path.join(dir, n), { force: true })
+      }
+    }
+  }
+  return launcher
 }
