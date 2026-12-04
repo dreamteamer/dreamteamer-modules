@@ -32,7 +32,7 @@ import {
   EVERY_FOLDER,
   STAR_FOLDER_LINE,
 } from "./folder.ts"
-import { findLegacy, forget, retire } from "./legacy.ts"
+import { findLegacy, forget, named, retire } from "./legacy.ts"
 import { markerMismatch, markerOrNull } from "./personal.ts"
 
 type Env = Record<string, string | undefined>
@@ -225,10 +225,14 @@ export async function setup(o: SetupOptions): Promise<number> {
 
   // 4. what 0.1.x and 0.2.0 left
   const legacy = findLegacy({ env, root, home: h })
+  for (const f of legacy.links)
+    say(
+      `${f.path} is a link${f.real ? ` (to ${f.real})` : ""}, found at ${f.from}: it is not an earlier helper's file and is left as it is (RETIRE never follows or deletes a link); remove it yourself if you made it.`
+    )
   if (legacy.helpers.length > 0) {
     for (const f of legacy.helpers)
       say(
-        `an earlier helper (0.1.x or 0.2.0) is at ${f.path}, found at ${f.from}: it is no longer used (it takes paths and reads every folder). Remove its Full Disk Access entry, ${LEGACY_ENTRY}, in System Settings.`
+        `an earlier helper (0.1.x or 0.2.0) is at ${named(f)}, found at ${f.from}: it is no longer used (it takes paths and reads every folder). Remove its Full Disk Access entry, ${LEGACY_ENTRY}, in System Settings.`
       )
     if (setting === null)
       say(
@@ -258,7 +262,7 @@ export async function setup(o: SetupOptions): Promise<number> {
   if (oldFiles.length > 0) {
     for (const f of legacy.lists)
       say(
-        `0.2.0's list of copied memos is at ${f.path}, found at ${f.from}: each workspace takes its ids at its first run here, so nothing 0.2.0 copied is copied again.`
+        `0.2.0's list of copied memos is at ${named(f)}, found at ${f.from}: each workspace takes its ids at its first run here, so nothing 0.2.0 copied is copied again.`
       )
     if (legacy.note) say(`Release 1's last-run note is at ${legacy.note.path}.`)
     if (!fs.existsSync(files.baseline))

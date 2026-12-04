@@ -84,6 +84,14 @@ function bareMac(memos: SyntheticMemo[] = SETTLED): Mac {
   return { ...m, pinned: PIN as string }
 }
 
+const isLink = (f: string) => {
+  try {
+    return fs.lstatSync(f).isSymbolicLink()
+  } catch {
+    return false
+  }
+}
+
 const identity = (file: string) => {
   const st = fs.statSync(file)
   return { sha256: sha256(file), ino: st.ino, mtimeMs: st.mtimeMs, mode: st.mode }
@@ -322,6 +330,98 @@ describe("line 13: from 0.2.0", { skip: macOnly }, () => {
     const said = copy.out + copy.err
     assert.match(said, /^voice memos: 1 line of 0\.2\.0's list could not be read and was not carried over/m, said)
     assert.doesNotMatch(said, /M-ONLY-ID|one\.m4a|with a tab/, "a line of the old list was shown")
+  })
+
+  test("line 13: settings that lead through a link: each is named with where it leads; a list reached through a link is offered for FORGET and deleted with its link; a helper path that is itself a link is named and left alone", async () => {
+    const m = bareMac()
+    const h = m.sb.home
+    const d = m.sb.dir
+    const marker = path.join(d, "old-helper-started")
+    // VOICE_MEMOS_HELPER_DIR through a link, in the process and in .env
+    const oldP = path.join(d, "old-proc")
+    const oldE = path.join(d, "old-env")
+    markerProgram(path.join(oldP, "voice-memos-helper"), marker)
+    markerProgram(path.join(oldE, "voice-memos-helper"), marker)
+    const linkP = path.join(d, "link-proc")
+    const linkE = path.join(d, "link-env")
+    fs.symlinkSync(oldP, linkP)
+    fs.symlinkSync(oldE, linkE)
+    // a decoy: the default helper path is a link to a file that is not the helper
+    const decoy = path.join(d, "decoy")
+    fs.writeFileSync(decoy, "not the helper\n")
+    fs.mkdirSync(path.dirname(LEGACY.helper(h)), { recursive: true })
+    fs.symlinkSync(decoy, LEGACY.helper(h))
+    // VOICE_MEMOS_STATE as a link to the list (process), and as a link to another list (.env)
+    const realP = path.join(d, "real-proc", "copied.tsv")
+    const realE = path.join(d, "real-env", "copied.tsv")
+    for (const [f, line] of [
+      [realP, "L-ONE\t2026-11-17\tone.m4a\n"],
+      [realE, "L-TWO\t2026-11-18\ttwo.m4a\n"],
+    ]) {
+      fs.mkdirSync(path.dirname(f), { recursive: true })
+      fs.writeFileSync(f, line)
+    }
+    const listP = path.join(d, "state-proc.tsv")
+    const listE = path.join(d, "state-env.tsv")
+    fs.symlinkSync(realP, listP)
+    fs.symlinkSync(realE, listE)
+    fs.writeFileSync(path.join(m.ws, ".env"), `VOICE_MEMOS_HELPER_DIR=${linkE}\nVOICE_MEMOS_STATE=${listE}\n`)
+    const env = { ...m.env, VOICE_MEMOS_HELPER_DIR: linkP, VOICE_MEMOS_STATE: listP }
+    const real = (f: string) => fs.realpathSync(f)
+
+    const first = await cli(m, ["setup"], { env, terminal: false, pinned: PIN })
+    assert.equal(first.code, 0, first.out + first.err)
+    for (const [at, to, from] of [
+      [
+        path.join(linkP, "voice-memos-helper"),
+        real(path.join(oldP, "voice-memos-helper")),
+        "VOICE_MEMOS_HELPER_DIR (this process)",
+      ],
+      [
+        path.join(linkE, "voice-memos-helper"),
+        real(path.join(oldE, "voice-memos-helper")),
+        "VOICE_MEMOS_HELPER_DIR (the workspace's .env)",
+      ],
+    ])
+      assert.ok(
+        first.out.includes(
+          `an earlier helper (0.1.x or 0.2.0) is at ${at} (through a link, at ${to}), found at ${from}`
+        ),
+        `${from}\n${first.out}`
+      )
+    for (const [at, to, from] of [
+      [listP, real(realP), "VOICE_MEMOS_STATE (this process)"],
+      [listE, real(realE), "VOICE_MEMOS_STATE (the workspace's .env)"],
+    ])
+      assert.ok(
+        first.out.includes(`0.2.0's list of copied memos is at ${at} (through a link, at ${to}), found at ${from}`),
+        `${from}\n${first.out}`
+      )
+    assert.ok(
+      first.out.includes(
+        `${LEGACY.helper(h)} is a link (to ${real(decoy)}), found at the default path: it is not an earlier helper's file and is left as it is`
+      ),
+      first.out
+    )
+
+    // the first run takes both lists' ids in; then RETIRE and FORGET
+    await cli(m, ["--dry-run"], { env, pinned: PIN })
+    const copy = await cli(m, ["copy"], { env, pinned: PIN })
+    assert.equal(copy.code, 0, copy.out + copy.err)
+    const copied = fs.readFileSync(workspaceFiles(m.key, h).copied, "utf8")
+    for (const id of ["L-ONE", "L-TWO"]) assert.match(copied, new RegExp(`^${id}\\t`, "m"), `${id} not seeded`)
+    const right = await cli(m, ["setup"], { env, words: ["RETIRE", "FORGET"], pinned: PIN })
+    assert.equal(right.code, 0, right.out + right.err)
+    assert.ok(
+      right.asked.some(a => /FORGET/.test(a.prompt)),
+      `FORGET was not asked\n${right.out}`
+    )
+    for (const f of [path.join(oldP, "voice-memos-helper"), path.join(oldE, "voice-memos-helper")])
+      assert.ok(!fs.existsSync(f), `${f} was not retired`)
+    for (const f of [realP, realE, listP, listE]) assert.ok(!fs.existsSync(f) && !isLink(f), `${f} was not forgotten`)
+    assert.ok(isLink(LEGACY.helper(h)), "the decoy link was removed")
+    assert.equal(fs.readFileSync(decoy, "utf8"), "not the helper\n", "the decoy file was touched")
+    assert.ok(!fs.existsSync(marker), "an old helper was started")
   })
 
   test("line 13: setup --retire-now asks RETIRE before a read; with VOICE_MEMOS_FOLDER set, the 0.2.0 folder sentence is not said", async () => {

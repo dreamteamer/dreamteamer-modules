@@ -23,7 +23,7 @@ import { pinnedSha256, placedHelper, type RunNote } from "./voiceMemos/engine.ts
 import { agentLabel, readAuto } from "./voiceMemos/auto.ts"
 import { INTAKE_FILE, readIntake, whoHolds } from "./voiceMemos/intake.ts"
 import { machineState, readHardwareId, type HardwareReader } from "./voiceMemos/machine.ts"
-import { findLegacy } from "./voiceMemos/legacy.ts"
+import { findLegacy, named } from "./voiceMemos/legacy.ts"
 import { printDisabled } from "./voiceMemos/parse.ts"
 import { markerMismatch, markerOrNull } from "./voiceMemos/personal.ts"
 import {
@@ -210,7 +210,7 @@ export function inspect(ctx: SetupContext, options: Options = {}): { checks: Che
       id: "macos.old-helper",
       status: "blocked",
       title: "earlier helper",
-      detail: `${legacy.helpers.map(f => `an earlier helper at ${f.path} (found at ${f.from})`).join("; ")}: it takes paths and reads every folder${oldFiles.length ? `; 0.2.0's list or note remains at ${oldFiles.map(f => f.path).join(", ")}` : ""}`,
+      detail: `${legacy.helpers.map(f => `an earlier helper at ${named(f)} (found at ${f.from})`).join("; ")}: it takes paths and reads every folder${oldFiles.length ? `; 0.2.0's list or note remains at ${oldFiles.map(f => f.path).join(", ")}` : ""}`,
       fix: `once the new helper has read the store (${STEP_DRY_RUN} exits 0): remove the Full Disk Access entry voice-memos-helper in System Settings, upgrade every workspace on this Mac to 0.3.0, then ${SETUP} and type RETIRE`,
     })
   else if (oldFiles.length > 0)

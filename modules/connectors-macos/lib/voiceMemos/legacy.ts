@@ -16,11 +16,15 @@ export interface Found {
   path: string
   /** what pointed there: `the default path`, or the setting and where it was read */
   from: string
+  /** where the path leads, when the setting's own folder or the file itself is a symbolic link */
+  real?: string
 }
 
 export interface Legacy {
   helpers: Found[]
   lists: Found[]
+  /** a path where an earlier helper would be that is itself a symbolic link: named, never followed or deleted */
+  links: Found[]
   /** Release 1's last-run note (it held file names, which held titles) */
   note: Found | null
 }
@@ -55,27 +59,61 @@ const isFile = (p: string) => {
     return false
   }
 }
+const isLink = (p: string) => {
+  try {
+    return fs.lstatSync(p).isSymbolicLink()
+  } catch {
+    return false
+  }
+}
+const realOf = (p: string) => {
+  try {
+    return fs.realpathSync(p)
+  } catch {
+    return null
+  }
+}
 
-/** The earlier helper, list and note on this Mac, each once, with what pointed at it. */
+/** A found file as setup and the doctor name it: its path, and where it leads when a link is on the way. */
+export const named = (f: Found) => `${f.path}${f.real ? ` (through a link, at ${f.real})` : ""}`
+
+/**
+ * The earlier helper, list and note on this Mac, each once, with what pointed at it. A setting may lead through a
+ * symbolic link (test-stage finding: such a list was never found, so FORGET was never asked, and a helper folder
+ * reached through a link was named without where it led): a list is followed to its file, and a found file is named
+ * with where it leads. A helper path that is itself a link is never followed: it is named in `links` and left alone.
+ */
 export function findLegacy({ env, root, home }: { env: Env; root: string | null; home: string }): Legacy {
   const helpers: Found[] = []
   const lists: Found[] = []
-  const add = (into: Found[], p: string | null | undefined, from: string) => {
+  const links: Found[] = []
+  const add = (into: Found[], p: string | null | undefined, from: string, follow: boolean) => {
     if (!p) return
     const abs = path.resolve(expand(p, home))
-    if (!isFile(abs) || into.some(f => f.path === abs)) return
-    into.push({ path: abs, from })
+    const fileLink = isLink(abs)
+    if (fileLink && !follow) {
+      const to = realOf(abs)
+      if (!links.some(f => f.path === abs)) links.push({ path: abs, from, ...(to ? { real: to } : {}) })
+      return
+    }
+    const real = realOf(abs)
+    if (real === null || !isFile(real)) return
+    if (into.some(f => f.path === abs || (f.real ?? f.path) === real)) return
+    const viaLink = fileLink || isLink(path.dirname(abs))
+    into.push({ path: abs, from, ...(viaLink && real !== abs ? { real } : {}) })
   }
-  add(helpers, LEGACY.helper(home), "the default path")
+  add(helpers, LEGACY.helper(home), "the default path", false)
   const dirProcess = env.VOICE_MEMOS_HELPER_DIR?.trim()
-  if (dirProcess) add(helpers, path.join(dirProcess, "voice-memos-helper"), "VOICE_MEMOS_HELPER_DIR (this process)")
+  if (dirProcess)
+    add(helpers, path.join(dirProcess, "voice-memos-helper"), "VOICE_MEMOS_HELPER_DIR (this process)", false)
   const dirFile = envLine(root, "VOICE_MEMOS_HELPER_DIR")
-  if (dirFile) add(helpers, path.join(dirFile, "voice-memos-helper"), "VOICE_MEMOS_HELPER_DIR (the workspace's .env)")
-  add(lists, LEGACY.list(home), "the default path")
-  add(lists, env.VOICE_MEMOS_STATE?.trim(), "VOICE_MEMOS_STATE (this process)")
-  add(lists, envLine(root, "VOICE_MEMOS_STATE"), "VOICE_MEMOS_STATE (the workspace's .env)")
+  if (dirFile)
+    add(helpers, path.join(dirFile, "voice-memos-helper"), "VOICE_MEMOS_HELPER_DIR (the workspace's .env)", false)
+  add(lists, LEGACY.list(home), "the default path", true)
+  add(lists, env.VOICE_MEMOS_STATE?.trim(), "VOICE_MEMOS_STATE (this process)", true)
+  add(lists, envLine(root, "VOICE_MEMOS_STATE"), "VOICE_MEMOS_STATE (the workspace's .env)", true)
   const note = isFile(LEGACY.note(home)) ? { path: LEGACY.note(home), from: "the default path" } : null
-  return { helpers, lists, note }
+  return { helpers, lists, links, note }
 }
 
 /** Delete one earlier helper, and its folder when that is left empty. Nothing else in the folder is touched. */
@@ -88,7 +126,10 @@ export function retire(helper: string) {
   }
 }
 
-/** Delete the earlier lists and Release 1's note (they hold titles in their file names). */
+/** Delete the earlier lists and Release 1's note (they hold titles in their file names); a list's link goes too. */
 export function forget(legacy: Legacy) {
-  for (const f of [...legacy.lists, ...(legacy.note ? [legacy.note] : [])]) fs.rmSync(f.path, { force: true })
+  for (const f of [...legacy.lists, ...(legacy.note ? [legacy.note] : [])]) {
+    if (f.real) fs.rmSync(f.real, { force: true })
+    fs.rmSync(f.path, { force: true })
+  }
 }
