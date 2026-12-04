@@ -113,6 +113,7 @@ export const LISTS: Record<string, Step[]> = {
     S("the grant step, to the new helper", /Full Disk Access to the new helper/, /dt-voice-memos-helper/),
     S("the folder: every folder is a line of .env", /VOICE_MEMOS_FOLDER="\*"/),
     S("the first read", /The first read/, /--dry-run/, /exits 0/),
+    S("the first copy in every workspace", /`\/fetch-voice-memos`/, /not `--dry-run`/, /every workspace/),
     S("the old entry removed", /`voice-memos-helper`/, /Full Disk/, /−/),
     S("setup run again to retire", /npx dt-voice-memos setup` again/, /`RETIRE`/, /`FORGET`/),
     S("the doctor's earlier-helper row", /`earlier helper` row/, /`ready`/),
@@ -128,7 +129,12 @@ export const LISTS: Record<string, Step[]> = {
       /\*\*−\*\*/,
       /grant lasts until you remove it/
     ),
-    S("dt uninstall", /dt uninstall @dreamteamer\/connectors-macos/),
+    S(
+      "the package removed from the workspace",
+      /npm uninstall @dreamteamer\/connectors-macos/,
+      /`dt compile`/,
+      /no verb that removes a module/
+    ),
   ],
 }
 
@@ -180,6 +186,9 @@ for (const [doc, text] of Object.entries(DOCS))
       assert.ok(at(/new helper/) < at(/The first read/), "the grant comes before the first read")
       assert.ok(at(/The first read/) < at(/`RETIRE`/), "the first read comes before RETIRE")
       assert.ok(at(/0\.3\.0 first/) < at(/`RETIRE`/), "every workspace is upgraded before RETIRE")
+      // test-stage finding: FORGET waits for a real run in every workspace, and the list had none
+      assert.ok(at(/not `--dry-run`/) > at(/The first read/), "the first copy comes after the first read")
+      assert.ok(at(/not `--dry-run`/) < at(/`FORGET`/), "the first copy comes before FORGET")
     })
   })
 

@@ -11,7 +11,8 @@
 // - With --this-mac: every workspace's parts and the Mac's at once; refuses while any workspace's spool holds copies,
 //   naming each.
 //
-// It ends with the last step, `dt uninstall @dreamteamer/connectors-macos`. Nothing here prints a title.
+// It ends with the last step, `npm uninstall @dreamteamer/connectors-macos` then `dt compile`: no engine has a verb
+// that removes a module (`dt help` of 0.50.0 and 0.56.0; test-stage finding). Nothing here prints a title.
 import fs from "node:fs"
 import readline from "node:readline"
 import { spawnSync } from "node:child_process"
@@ -197,6 +198,8 @@ export async function uninstall(o: UninstallOptions): Promise<number> {
     )
   }
   // 5. the last step
-  say("the last step, in the workspace: dt uninstall @dreamteamer/connectors-macos")
+  say(
+    "the last step, in the workspace: npm uninstall @dreamteamer/connectors-macos, then dt compile (the engine has no verb that removes a module)"
+  )
   return 0
 }

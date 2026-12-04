@@ -468,7 +468,12 @@ describe("line 15: uninstall", { skip: macOnly }, () => {
     assert.ok(!fs.existsSync(C(m.sb.home)), "the last workspace's uninstall left C")
     assert.match(done.out, /Remove the Full Disk Access entry dt-voice-memos-helper/)
     assert.match(done.out, /the grant lasts until you remove it/)
-    assert.match(done.out, /dt uninstall @dreamteamer\/connectors-macos/)
+    // test-stage finding: no engine has `dt uninstall`; the last line names what the engine does offer
+    assert.doesNotMatch(done.out, /dt uninstall/)
+    assert.match(
+      done.out,
+      /the last step, in the workspace: npm uninstall @dreamteamer\/connectors-macos, then dt compile \(the engine has no verb that removes a module\)/
+    )
   })
 
   test("line 15: the census of the home after setup, a read, auto on, a tick, the step, auto off and uninstall equals the one before setup; no agent is left in launchd", async () => {

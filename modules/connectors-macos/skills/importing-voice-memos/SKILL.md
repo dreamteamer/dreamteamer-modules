@@ -182,14 +182,15 @@ retires it, after its own helper works.
    4.
 5. The folder: 0.2.0 read every folder when `VOICE_MEMOS_FOLDER` was unset; 0.3.0 reads `Meetings`. To keep every
    folder, add `VOICE_MEMOS_FOLDER="*"` to the workspace's `.env`.
-6. The first read: `/fetch-voice-memos --dry-run`, until it exits 0. Nothing 0.2.0 copied is copied again: the
-   first run takes 0.2.0's list in.
-7. Remove the earlier helper's entry, `voice-memos-helper`, in System Settings → Privacy & Security → Full Disk
+6. The first read: `/fetch-voice-memos --dry-run`, until it exits 0.
+7. The first copy: `/fetch-voice-memos`, not `--dry-run`, once in every workspace on this Mac that has the
+   connector. It takes 0.2.0's list in, so nothing 0.2.0 copied is copied again; a dry run takes nothing in, and
+   step 9 waits for this run.
+8. Remove the earlier helper's entry, `voice-memos-helper`, in System Settings → Privacy & Security → Full Disk
    Access (select it, press **−**).
-8. Run `npx dt-voice-memos setup` again, in a terminal of your own, and type `RETIRE` to delete the earlier
-   helper. Once every workspace on this Mac has run once, type `FORGET` to delete 0.2.0's list and note, which
-   hold memo titles.
-9. `dt doctor`'s `earlier helper` row reads `ready`.
+9. Run `npx dt-voice-memos setup` again, in a terminal of your own, and type `RETIRE` to delete the earlier
+   helper, then `FORGET` to delete 0.2.0's list and note, which hold memo titles.
+10. `dt doctor`'s `earlier helper` row reads `ready`.
 
 Retire in that order: a person who removes the old entry first and then cannot grant the new helper has no
 working copy until they do. `setup` asks `RETIRE` only after the new helper has read the store on this Mac
@@ -208,7 +209,8 @@ working copy until they do. `setup` asks `RETIRE` only after the new helper has 
 4. Take the grant back: System Settings → Privacy & Security → Full Disk Access, select `dt-voice-memos-helper`
    (and `voice-memos-helper`, if it is listed), press **−**. The grant lasts until you remove it; `uninstall`
    cannot remove the entry for you.
-5. The last step, in the workspace: `dt uninstall @dreamteamer/connectors-macos`.
+5. The last step, in the workspace: `npm uninstall @dreamteamer/connectors-macos`, then `dt compile`. The engine
+   has no verb that removes a module (`dt install` brings one in; `dt help` lists no uninstall).
 
 ## Don't
 
