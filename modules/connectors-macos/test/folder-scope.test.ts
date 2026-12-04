@@ -323,6 +323,40 @@ describe("line 24: claim: claims released and swapped between two workspaces", {
   })
 })
 
+describe("line 24: claim: a workspace's claim follows its setting", { skip: macOnly }, () => {
+  test("line 24: claim: a workspace that changes VOICE_MEMOS_FOLDER frees the folder it read before at its next run; the workspace that reads that folder next is not refused", async () => {
+    const m = mac(FIVE)
+    const w1 = workspaceWith(m, "w-one", "Meetings")
+    const w2 = workspaceWith(m, "w-two", "Meetings")
+    assert.equal((await stepIn(m, w2.root)).code, 0) // w2 reads Meetings and claims it
+    w2.setFolder("Personal")
+    const moved = await stepIn(m, w2.root)
+    assert.equal(moved.code, 0, moved.out + moved.err)
+    const a = await stepIn(m, w1.root)
+    assert.equal(a.code, 0, a.out + a.err)
+    const b = await stepIn(m, w1.root)
+    assert.equal(b.code, 0, b.out + b.err)
+    // and w1's auto on, which reads the last run's note, is not refused for a folder w2 no longer reads
+    const o = await on(m, { root: w1.root, env: (({ VOICE_MEMOS_INBOX: _, ...e }) => e)(m.env) })
+    assert.equal(o.code, 0, o.out + o.err)
+  })
+
+  test("line 24: claim: a workspace whose agent still reads the old folder (auto on not run again) keeps that claim", async () => {
+    const m = mac(FIVE)
+    const w1 = workspaceWith(m, "w-one", "Meetings")
+    const w2 = workspaceWith(m, "w-two", "Meetings")
+    const env = (({ VOICE_MEMOS_INBOX: _, ...e }) => e)(m.env)
+    assert.equal((await stepIn(m, w2.root, ["--dry-run"])).code, 0)
+    assert.equal((await on(m, { root: w2.root, env })).code, 0) // w2's agent reads Meetings
+    w2.setFolder("Personal")
+    assert.equal((await stepIn(m, w2.root)).code, 0) // the step reads Personal; the agent still reads Meetings
+    const a = await stepIn(m, w1.root)
+    assert.equal(a.code, 6, a.out + a.err)
+    assert.match(a.err, /held by the workspace w-two\b/)
+    assert.equal(a.calls.length, 0)
+  })
+})
+
 // ── line 24 (edit after on) and line 26 ────────────────────────────────────────────────────────────
 
 const MISMATCH = "automatic intake reads Meetings; .env says every folder: npx dt-voice-memos auto on, to change it"

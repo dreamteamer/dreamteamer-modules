@@ -359,21 +359,36 @@ export function folderHolder(claims: Claims, folder: string, key: string): { key
   return null
 }
 
-/** null when this workspace may read the folder (and, unless only checking, claims it); else the workspace that holds it. */
+/**
+ * null when this workspace may read the folder (and, unless only checking, claims it); else the workspace that holds
+ * it. With `follow` (a step's or a person's run, which reads the workspace's setting), this workspace's claims on any
+ * other folder are freed, but the one its agent still reads (auto.json's, until `auto on` runs again): a workspace's
+ * claim follows its setting (test-stage finding: a changed setting kept the old folder held).
+ */
 function claimFolder(
   file: string,
   folder: string,
   key: string,
   name: string | null,
-  { check = false } = {}
+  { check = false, follow = false, agentFolder = null as string | null } = {}
 ): { key: string; name: string | null } | null {
   const claims = readJSON<Claims>(file, {})
   const f = folder.normalize("NFC")
   const other = folderHolder(claims, f, key)
   if (other) return other
-  const held = claims[f]
-  if (!held && !check) {
+  if (check) return null
+  let changed = false
+  if (follow)
+    for (const [held, by] of Object.entries(claims))
+      if (by?.key === key && !sameFolder(held, f) && !(agentFolder !== null && sameFolder(held, agentFolder))) {
+        delete claims[held]
+        changed = true
+      }
+  if (!claims[f]) {
     claims[f] = { key, name }
+    changed = true
+  }
+  if (changed) {
     ensureDir(path.dirname(file))
     writeWhole(file, JSON.stringify(claims, null, 2) + "\n")
   }
@@ -504,7 +519,12 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
   if (!lock) return writeNote(note("busy"))
   try {
     ensureDir(files.dir)
-    const holder = claimFolder(l.folders, folder, key, name, { check: !!o.dryRun })
+    const agent = readJSON<{ on?: unknown; folder?: unknown }>(files.auto, {})
+    const holder = claimFolder(l.folders, folder, key, name, {
+      check: !!o.dryRun,
+      follow: root !== null,
+      agentFolder: agent.on === true && typeof agent.folder === "string" ? agent.folder : null,
+    })
     if (holder) return writeNote(note("folder-held", { holder }))
     if (o.dryRun) for (const d of [l.run, l.export, l.tmp]) emptyFolder(d)
     else recover(files, l)
