@@ -212,7 +212,7 @@ describe("the intake file", () => {
 
 test("the step's exit codes: 0, 3 refused or failed, 4 helper unusable, 5 no such folder, 6 held by another workspace", () => {
   assert.deepEqual(
-    ["ok", "busy", "refused", "failed", "helper-differs", "no-folder", "out-of-scope", "folder-held"].map(o =>
+    ["ok", "busy", "refused", "failed", "helper-differs", "no-folder", "bad-folder", "folder-held"].map(o =>
       exitFor(o as Parameters<typeof exitFor>[0])
     ),
     [0, 0, 3, 3, 4, 5, 5, 6]
@@ -399,21 +399,25 @@ describe("the step files the spool into the inbox", { skip: macOnly }, () => {
     assert.equal(landed(m.sb).filter(n => /harbor/.test(n)).length, 0)
   })
 
-  test("line 9: the step: VOICE_MEMOS_FOLDER=Personal is refused before any helper starts", async () => {
+  test("line 9: the step: a folder name the helper refuses stops before any helper starts; Personal and every folder run", async () => {
     const m = mac()
-    for (const folder of ["Personal", "Meetings x", "MeetingsNorthwind", "Meetings \u200b"]) {
+    for (const folder of ["Meet\u0007ings", "x".repeat(256)]) {
       const r = await step(m, [], { env: { VOICE_MEMOS_FOLDER: folder } })
       assert.equal(r.code, 5, `${JSON.stringify(folder)}: ${r.out}${r.err}`)
       assert.equal(r.calls.length, 0, "a helper was started")
-      assert.match(r.err, /VOICE_MEMOS_FOLDER/)
-      assert.match(r.err, /Meetings/)
+      assert.match(r.err, /VOICE_MEMOS_FOLDER is not a folder name the helper takes/)
       assert.deepEqual(spool(m), [])
       assert.deepEqual(landed(m.sb), [])
     }
-    // with the prefix it runs
-    const ok = await step(m, [], { env: { VOICE_MEMOS_FOLDER: "Meetings Northwind" } })
-    assert.equal(ok.code, 0, ok.out + ok.err)
-    assert.ok(ok.calls.length > 0)
+    // no prefix rule any more (amendment A): a folder of any name runs, and * reads every folder
+    for (const [folder, args] of [
+      ["Personal", ["--folder", "Personal"]],
+      ["*", ["--all-folders"]],
+    ] as const) {
+      const ok = await step(m, ["--dry-run"], { env: { VOICE_MEMOS_FOLDER: folder } })
+      assert.equal(ok.code, 0, ok.out + ok.err)
+      assert.deepEqual(ok.calls[0]?.args, args)
+    }
   })
 
   test("line 21: the step: a machine-id written under another hardware id copies nothing and files nothing", async () => {

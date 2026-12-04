@@ -505,7 +505,8 @@ export function toneFiles(): { m4a: string; qta: string } {
 /** One memo row of the synthetic store. `file` null: the row names no file; `missing`: it names one that is not there. */
 export interface SyntheticMemo {
   id: string
-  folder: number
+  /** the folder's Z_PK; null: a memo in no folder */
+  folder: number | null
   title: string
   ext?: "m4a" | "qta"
   /** seconds before now the audio file last changed (default 600: settled) */
@@ -526,7 +527,10 @@ export const FOLDERS: Record<number, string> = {
   3: "Personal",
   4: "Meetings\u00a0x",
 }
-/** The default memos: two settled Meetings memos, a .qta, personal-titled ones, and one of each kind that must not leave. */
+/**
+ * The default memos: two settled Meetings memos, a .qta, personal-titled ones, one of each kind that must not leave
+ * the default folder, and (amendment A) a memo in no folder, which only `*` (every folder) reads.
+ */
 export const MEMOS: SyntheticMemo[] = [
   { id: "M-ONE", folder: 1, title: "2026 11 17 0930 northwind weekly dana sam" },
   { id: "M-TWO", folder: 1, title: "New Recording 3" },
@@ -540,6 +544,7 @@ export const MEMOS: SyntheticMemo[] = [
   { id: "N-ONE", folder: 2, title: "northwind board" },
   { id: "P-ONE", folder: 3, title: "dentist" },
   { id: "X-ONE", folder: 4, title: "lookalike folder memo" },
+  { id: "Z-NOFOLDER", folder: null, title: "unfiled thought" },
 ]
 
 /**
@@ -558,7 +563,7 @@ export function syntheticStore(home: string, memos: SyntheticMemo[] = MEMOS, fol
     const ext = m.ext ?? "m4a"
     const zpath = m.file === "none" ? "NULL" : q(m.zpath ?? `${m.id}.${ext}`)
     const started = nowApple - (m.started ?? 3600 + i * 60)
-    return `INSERT INTO ZCLOUDRECORDING VALUES(${q(m.id)},${started},${m.duration ?? 3},${q(m.title)},${zpath},${m.folder},${m.deleted ? nowApple : "NULL"})`
+    return `INSERT INTO ZCLOUDRECORDING VALUES(${q(m.id)},${started},${m.duration ?? 3},${q(m.title)},${zpath},${m.folder ?? "NULL"},${m.deleted ? nowApple : "NULL"})`
   })
   const sql = [
     "CREATE TABLE ZFOLDER(Z_PK INTEGER PRIMARY KEY, ZENCRYPTEDNAME TEXT)",
@@ -619,7 +624,7 @@ export function addMemo(home: string, m: SyntheticMemo) {
   const q = (s: string) => `'${s.replace(/'/g, "''")}'`
   const ext = m.ext ?? "m4a"
   const zpath = m.file === "none" ? "NULL" : q(m.zpath ?? `${m.id}.${ext}`)
-  const sql = `INSERT INTO ZCLOUDRECORDING VALUES(${q(m.id)},${nowApple - (m.started ?? 600)},${m.duration ?? 3},${q(m.title)},${zpath},${m.folder},${m.deleted ? nowApple : "NULL"})`
+  const sql = `INSERT INTO ZCLOUDRECORDING VALUES(${q(m.id)},${nowApple - (m.started ?? 600)},${m.duration ?? 3},${q(m.title)},${zpath},${m.folder ?? "NULL"},${m.deleted ? nowApple : "NULL"})`
   const r = spawnSync("sqlite3", [path.join(store, "CloudRecordings.db"), sql], { encoding: "utf8" })
   assert.equal(r.status, 0, r.stderr)
   if (m.file === "none" || m.file === "missing" || m.zpath) return

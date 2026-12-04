@@ -157,7 +157,7 @@ describe("where the step runs", () => {
           "no-helper",
           "helper-differs",
           "no-folder",
-          "out-of-scope",
+          "bad-folder",
           "folder-held",
         ] as const
       ).map(exitFor),
@@ -339,7 +339,7 @@ describe("the script on a Mac", { skip: macOnly }, () => {
     assert.equal(r.code, 0, r.out + r.err)
     assert.match(
       r.out,
-      /^voice memos: 3 filed into the inbox, 3 still being recorded or not synced, 2 personal left out, 0 held · automatic intake: off here$/m
+      /^voice memos: 3 filed into the inbox, 3 still being recorded or not synced, 2 personal left out, 0 held · folder: Meetings · automatic intake: off here$/m
     )
     assert.equal(landed(sb).length, 3)
     const note = JSON.parse(fs.readFileSync(files.lastRun, "utf8"))
@@ -362,7 +362,7 @@ describe("the script on a Mac", { skip: macOnly }, () => {
     )
   })
 
-  test("VOICE_MEMOS_FOLDER: Meetings by default; the process's variable, then the workspace's .env; a name without the prefix is refused", async () => {
+  test("VOICE_MEMOS_FOLDER: Meetings by default; the process's variable, then the workspace's .env; a name the helper refuses is refused", async () => {
     const sb = sandbox()
     syntheticStore(sb.home)
     const ws = workspaceIn(sb)
@@ -382,7 +382,8 @@ describe("the script on a Mac", { skip: macOnly }, () => {
     const fromFile = await stepIn(sb, ["--dry-run"], { cwd: other })
     assert.equal(fromFile.code, 0, fromFile.err)
     assert.match(fromFile.out, /1 in Meetings Northwind from before intake/)
-    const refused = await stepIn(sb, ["--dry-run"], { cwd: ws, env: { VOICE_MEMOS_FOLDER: "Personal" } })
+    // amendment A: no prefix rule; a name with a control character is what the helper refuses
+    const refused = await stepIn(sb, ["--dry-run"], { cwd: ws, env: { VOICE_MEMOS_FOLDER: "Meet\u0007ings" } })
     assert.equal(refused.code, 5)
     assert.equal(refused.calls.length, 0)
   })

@@ -31,7 +31,7 @@ import {
   type SyntheticMemo,
 } from "./helpers.ts"
 import { directLauncher } from "./launchers.ts"
-import { runCopy, removeCopies, seedFromLegacy, inScope, type RunNote } from "../lib/voiceMemos/engine.ts"
+import { runCopy, removeCopies, seedFromLegacy, type RunNote } from "../lib/voiceMemos/engine.ts"
 import { acquire, HEARTBEAT_MS, STALE_MS } from "../lib/voiceMemos/lock.ts"
 import { isPersonal } from "../lib/voiceMemos/personal.ts"
 import { workspaceKey, workspaceFiles, layout, home, homeMismatch } from "../lib/voiceMemos/paths.ts"
@@ -171,8 +171,8 @@ describe("the copy engine: one run", { skip: macOnly }, () => {
     // the settled ids of the folder, personal ones included; the personal ones are counted personal, not before intake
     assert.deepEqual(
       lines(b.files.baseline).sort(),
-      ["M-ONE", "M-PERSONAL", "M-PERSONAL-LOWER", "M-QTA", "M-TWO"],
-      "the baseline is the settled ids"
+      ['#scopes ["Meetings"]', "M-ONE", "M-PERSONAL", "M-PERSONAL-LOWER", "M-QTA", "M-TWO"],
+      "the baseline is the settled ids, under the scope it was taken in (amendment A, 23.4)"
     )
     assert.equal(first.note.counts.before_intake, 3)
     assert.equal(first.note.counts.personal, 2)
@@ -201,16 +201,37 @@ describe("the copy engine: one run", { skip: macOnly }, () => {
     assert.ok(fs.existsSync(b.files.lastRun))
   })
 
-  test("line 9: a folder name without the prefix is refused before the lock and before any helper starts", async () => {
+  test("line 9: a folder name the helper would refuse (a control character, or over 255 characters) stops before the lock and before any helper starts", async () => {
     const b = bench()
-    for (const folder of ["Personal", "Meetings x", "MeetingsX", "Meetings "]) {
+    for (const folder of ["Meetings\u0007", "Meet\nings", "x".repeat(256)]) {
       const { note, launcher } = await run(b, { folder })
-      assert.equal(note.outcome, "out-of-scope", folder)
+      assert.equal(note.outcome, "bad-folder", JSON.stringify(folder))
       assert.deepEqual(launcher.calls, [])
     }
     assert.equal(fs.existsSync(layout(b.sb.home).lock), false)
-    assert.ok(inScope("Meetings") && inScope("Meetings Northwind") && inScope("Meetings Northwind".normalize("NFD")))
-    assert.ok(!inScope("Meetings ​") && !inScope("meetings") && !inScope(""))
+  })
+
+  test("line 9: no prefix rule: Personal, Meetings Northwind and every folder (*) are each read, each with its own helper arguments", async () => {
+    const want: [string, string[], string[]][] = [
+      ["Personal", ["--folder", "Personal"], ["P-ONE"]],
+      ["Meetings Northwind", ["--folder", "Meetings Northwind"], ["N-ONE"]],
+      ["*", ["--all-folders"], ["M-ONE", "M-QTA", "M-TWO", "N-ONE", "P-ONE", "X-ONE", "Z-NOFOLDER"]],
+    ]
+    for (const [folder, args, ids] of want) {
+      const b = bench()
+      const { note, launcher } = await run(b, { folder })
+      assert.equal(note.outcome, "ok", folder)
+      // the list, then the export: each with the folder's arguments first
+      assert.deepEqual(
+        launcher.calls.map(c => [c.verb, c.args.slice(0, args.length)]),
+        [
+          ["list", args],
+          ["export", args],
+        ]
+      )
+      assert.deepEqual(spooledIds(b), ids, folder)
+      assert.equal(note.folder, folder)
+    }
   })
 
   test("a folder that does not exist is no-folder, and an empty marker is refused", async () => {

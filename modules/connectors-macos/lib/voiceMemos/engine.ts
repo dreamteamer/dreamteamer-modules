@@ -15,12 +15,12 @@ import { acquire, type AcquireOptions, type Lock } from "./lock.ts"
 import { launchdLauncher, type Launcher } from "./launcher.ts"
 import { isPersonal, personalMarker } from "./personal.ts"
 import { afinfoDuration } from "./parse.ts"
-import { folderSetting } from "./folder.ts"
+import { chosenFolder, helperFolderArgs, isEveryFolder, sameFolder, validFolderName } from "./folder.ts"
 
 type Env = Record<string, string | undefined>
 type Files = ReturnType<typeof workspaceFiles>
 
-export const DEFAULT_FOLDER = "Meetings"
+export { DEFAULT_FOLDER } from "./folder.ts"
 export const AFINFO = "/usr/bin/afinfo"
 /** At most this many ids per export (the helper's own limit). */
 export const BATCH = 50
@@ -31,7 +31,7 @@ export const SETTLE_MS = 120_000
 
 export type Role = "tick" | "step" | "manual"
 export type Outcome =
-  "ok" | "busy" | "refused" | "failed" | "no-folder" | "out-of-scope" | "folder-held" | "no-helper" | "helper-differs"
+  "ok" | "busy" | "refused" | "failed" | "no-folder" | "bad-folder" | "folder-held" | "no-helper" | "helper-differs"
 
 export interface Counts {
   copied: number
@@ -56,6 +56,12 @@ export interface RunNote {
   holder?: { key: string; name: string | null }
   /** the earliest instant a memo counted unsettled may be settled (12.3) */
   settle_at?: string | null
+  /** how many live memos the list answered for the folder (the doctor's folder row), when it listed */
+  folder_memos?: number
+  /** whether the store holds a folder named exactly `*` (spec 23.1), when it listed */
+  star_folder?: boolean
+  /** the scope widened (spec 23.4, 9.4): how many memos the new scope held before the change, left for --since */
+  widened?: { from: string[]; left: number }
 }
 
 export interface RunOptions {
@@ -69,7 +75,7 @@ export interface RunOptions {
   launcher?: Launcher
   home?: string
   env?: Env
-  /** VOICE_MEMOS_FOLDER, else the workspace's .env, else Meetings */
+  /** VOICE_MEMOS_FOLDER, else the workspace's .env, else Meetings; `*` is every folder */
   folder?: string
   /** VOICE_MEMOS_PERSONAL_MARKER, else Personal */
   marker?: string
@@ -97,16 +103,6 @@ interface Memo {
   size: number
   file_state: string
   shared_instant: number
-}
-
-// ── the folder rule, as the helper holds it (7.2) ──────────────────────────────────────────────────
-
-/** `Meetings`, or `Meetings`, one space and a rest with at least one character that is neither White_Space nor Cf (NFC). */
-export function inScope(name: string): boolean {
-  const n = String(name ?? "").normalize("NFC")
-  if (n === DEFAULT_FOLDER) return true
-  if (!n.startsWith(`${DEFAULT_FOLDER} `)) return false
-  return /[^\p{White_Space}\p{Cf}]/u.test(n.slice(DEFAULT_FOLDER.length + 1))
 }
 
 // ── small file tools ───────────────────────────────────────────────────────────────────────────────
@@ -314,7 +310,23 @@ function recover(files: Files, l: ReturnType<typeof layout>) {
 
 const inSpool = (files: Files) => [...spoolItems(files.spool).values()].filter(i => i.sidecar && i.audio).length
 
-// ── the folder claim (9.6) ─────────────────────────────────────────────────────────────────────────
+// ── the folder claim (9.6, and amendment A's `*`, 23.4) ───────────────────────────────────────────
+
+export type Claims = Record<string, { key: string; name: string | null }>
+
+/**
+ * The workspace on this Mac (not `key`) that holds a claim overlapping `folder`, or null. `*` overlaps every folder:
+ * a workspace claiming `*` is refused while another holds any folder, and one claiming a name while another holds `*`.
+ */
+export function folderHolder(claims: Claims, folder: string, key: string): { key: string; name: string | null } | null {
+  const f = folder.normalize("NFC")
+  for (const [held, by] of Object.entries(claims)) {
+    if (!by || by.key === key) continue
+    if (isEveryFolder(f) || isEveryFolder(held) || held.normalize("NFC") === f)
+      return { key: by.key, name: by.name ?? null }
+  }
+  return null
+}
 
 /** null when this workspace may read the folder (and, unless only checking, claims it); else the workspace that holds it. */
 function claimFolder(
@@ -324,10 +336,11 @@ function claimFolder(
   name: string | null,
   { check = false } = {}
 ): { key: string; name: string | null } | null {
-  const claims = readJSON<Record<string, { key: string; name: string | null }>>(file, {})
+  const claims = readJSON<Claims>(file, {})
   const f = folder.normalize("NFC")
+  const other = folderHolder(claims, f, key)
+  if (other) return other
   const held = claims[f]
-  if (held && held.key !== key) return { key: held.key, name: held.name ?? null }
   if (!held && !check) {
     claims[f] = { key, name }
     ensureDir(path.dirname(file))
@@ -403,7 +416,7 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
   const name = typeof o.workspace === "string" ? workspaceName(root) : (o.workspace.name ?? null)
   const files = workspaceFiles(key, h)
   const l = layout(h)
-  const folder = o.folder ?? folderSetting({ env, root }) ?? DEFAULT_FOLDER
+  const folder = o.folder ?? chosenFolder({ env, root })
   const marker = o.marker ?? personalMarker(env)
   isPersonal("", marker) // an empty marker stops here, before anything is read
   const counts = zero()
@@ -439,8 +452,8 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
     )
   }
 
-  // the folder rule, before the lock and before any helper starts
-  if (!inScope(folder)) return note("out-of-scope")
+  // a name the helper would refuse, before the lock and before any helper starts
+  if (!validFolderName(folder)) return note("bad-folder")
 
   let launcher = o.launcher
   if (!launcher) {
@@ -466,7 +479,7 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
 
     // list
     const job = jobId(o.role)
-    const listed = await launcher("list", `${job}-l`, ["--folder", folder])
+    const listed = await launcher("list", `${job}-l`, helperFolderArgs(folder))
     at("listed")
     const listInstant = now()
     if (listed.outcome !== "answered" || listed.result?.outcome !== "ok") {
@@ -480,14 +493,44 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
       return writeNote(note("no-folder"))
     }
     const memos: Memo[] = Array.isArray(listed.result.memos) ? listed.result.memos : []
+    const seen = {
+      folder_memos: memos.length,
+      ...(typeof listed.result.star_folder === "boolean" ? { star_folder: listed.result.star_folder } : {}),
+    }
 
-    // baseline (9.4): the settled ids when intake starts here
+    // baseline (9.4): the settled ids when intake starts here, and the scopes it covers (23.4)
     let baseline: Set<string>
-    if (!fs.existsSync(files.baseline) || o.rebaseline) {
-      baseline = new Set(memos.filter(m => m.file_state === "settled").map(m => m.id))
-      if (!o.dryRun) writeWhole(files.baseline, [...baseline].map(id => `${id}\n`).join(""))
+    let widened: RunNote["widened"]
+    const settledIds = () => memos.filter(m => m.file_state === "settled").map(m => m.id)
+    const prior = readBaseline(files.baseline)
+    if (!prior || o.rebaseline) {
+      baseline = new Set(settledIds())
+      if (!o.dryRun) writeBaseline(files.baseline, baseline, [folder])
+    } else if (prior.scopes === null) {
+      // a baseline written before it recorded its scope covers the folder read now (nothing was published so)
+      baseline = prior.ids
+      if (!o.dryRun) writeBaseline(files.baseline, baseline, [folder])
+    } else if (covers(prior.scopes, folder)) {
+      baseline = prior.ids
     } else {
-      baseline = new Set(fs.readFileSync(files.baseline, "utf8").split("\n").filter(Boolean))
+      // the scope widened: every settled memo the new scope holds now that no covered scope held joins the baseline,
+      // so a memo older than the change is copied only with --since (one more list per covered folder, no copy)
+      const before = new Set<string>()
+      for (const [i, s] of prior.scopes.entries()) {
+        const old = await launcher("list", `${job}-w${i}`, helperFolderArgs(s))
+        if (old.outcome !== "answered" || old.result?.outcome !== "ok") {
+          const helperSaid = old.result?.outcome
+          const outcome: Outcome = helperSaid === "refused" ? "refused" : "failed"
+          stampTick(outcome, listInstant)
+          return writeNote(note(outcome, { reason: String(helperSaid ?? old.outcome), ...seen }))
+        }
+        for (const m of Array.isArray(old.result.memos) ? old.result.memos : []) before.add(m.id)
+      }
+      const have = copiedOf(files).ids()
+      const added = settledIds().filter(id => !before.has(id) && !prior.ids.has(id))
+      baseline = new Set([...prior.ids, ...added])
+      widened = { from: prior.scopes, left: added.filter(id => !have.has(id)).length }
+      if (!o.dryRun) writeBaseline(files.baseline, baseline, [...prior.scopes, folder])
     }
 
     // choose
@@ -539,7 +582,9 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
       counts.copied = candidates.length
       counts.in_spool = inSpool(files)
       stampTick("ok", listInstant, settle.at)
-      return writeNote(note("ok", { settle_at: settle.at === null ? null : iso(settle.at) }))
+      return writeNote(
+        note("ok", { settle_at: settle.at === null ? null : iso(settle.at), ...seen, ...(widened ? { widened } : {}) })
+      )
     }
 
     // export, check, spool, list
@@ -548,7 +593,10 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
       const batch = candidates.slice(i, i + BATCH)
       const byId = new Map(batch.map(m => [m.id, m]))
       const ej = `${job}-e${i / BATCH}`
-      const exported = await launcher("export", ej, ["--folder", folder, ...batch.flatMap(m => ["--id", m.id])])
+      const exported = await launcher("export", ej, [
+        ...helperFolderArgs(folder),
+        ...batch.flatMap(m => ["--id", m.id]),
+      ])
       at("exported")
       const exportDir = path.join(l.export, ej)
       if (exported.outcome !== "answered" || exported.result?.outcome !== "ok") {
@@ -599,7 +647,7 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
     if (JSON.stringify(retry) !== retryBefore) writeWhole(files.retry, JSON.stringify(retry, null, 2) + "\n")
     counts.in_spool = inSpool(files)
     stampTick("ok", listInstant, settle.at)
-    const settled = { settle_at: settle.at === null ? null : iso(settle.at) }
+    const settled = { settle_at: settle.at === null ? null : iso(settle.at), ...seen, ...(widened ? { widened } : {}) }
     return writeNote(failed ? note("failed", { reason: `export ${failed}`, ...settled }) : note("ok", settled))
   } finally {
     lock.release()
@@ -638,6 +686,42 @@ function spoolOne(
   at("appended")
   fs.rmSync(exportFile, { force: true })
 }
+
+// ── the baseline file: its scopes, then its ids ───────────────────────────────────────────────────
+
+/** The baseline's first line, `#scopes <JSON array>`: the settings it was taken under (`*` covers every folder). */
+const SCOPES_LINE = "#scopes "
+
+/** The ids and the scopes of a baseline; scopes null when the file records none; null when there is no file. */
+export function readBaseline(file: string): { ids: Set<string>; scopes: string[] | null } | null {
+  let text: string
+  try {
+    text = fs.readFileSync(file, "utf8")
+  } catch {
+    return null
+  }
+  let scopes: string[] | null = null
+  const ids = new Set<string>()
+  for (const line of text.split("\n")) {
+    if (line.startsWith(SCOPES_LINE)) {
+      try {
+        const v = JSON.parse(line.slice(SCOPES_LINE.length))
+        if (Array.isArray(v) && v.every(x => typeof x === "string")) scopes = v
+      } catch {
+        // an unreadable scope line is no scope: the folder read now is taken
+      }
+    } else if (line && !line.startsWith("#")) ids.add(line)
+  }
+  return { ids, scopes }
+}
+
+function writeBaseline(file: string, ids: Set<string>, scopes: string[]) {
+  const unique = scopes.filter((s, i) => scopes.findIndex(t => sameFolder(s, t)) === i)
+  writeWhole(file, `${SCOPES_LINE}${JSON.stringify(unique)}\n` + [...ids].map(id => `${id}\n`).join(""))
+}
+
+/** Whether a baseline taken under `scopes` already covers `folder`: `*` covers all; a name covers itself. */
+const covers = (scopes: string[], folder: string) => scopes.some(s => isEveryFolder(s) || sameFolder(s, folder))
 
 // ── the two together-removals' shared half, and the seed ──────────────────────────────────────────
 

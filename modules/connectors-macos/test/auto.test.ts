@@ -32,6 +32,22 @@ import {
   type SyntheticMemo,
 } from "./helpers.ts"
 import { directLauncher } from "./launchers.ts"
+import {
+  HW_A,
+  HW_B,
+  SETTLED,
+  mac,
+  sink,
+  launcherOf,
+  firstRead,
+  on,
+  off,
+  tickOf,
+  spool,
+  agentCalls,
+  plutil,
+  type Mac,
+} from "./fakeMac.ts"
 import { main as step } from "../bin/voice-memos-step.ts"
 import {
   autoOn,
@@ -50,225 +66,10 @@ import { layout, storeFolder, workspaceFiles, workspaceKey } from "../lib/voiceM
 
 after(cleanupSandboxes)
 
-const HW_A = "AAAAAAAA-0000-4000-8000-00000000000A"
-const HW_B = "BBBBBBBB-0000-4000-8000-00000000000B"
 const MIN = 60_000
 const AUTO = path.join(MODULE, "lib", "voiceMemos", "auto.ts")
 const GATE_CHILD = path.join(MODULE, "test", "auto-gate-child.ts")
-const SETTLED: SyntheticMemo[] = [
-  { id: "M-ONE", folder: 1, title: "2026 11 17 0930 northwind weekly dana sam" },
-  { id: "M-TWO", folder: 1, title: "New Recording 3" },
-  { id: "N-ONE", folder: 2, title: "northwind board" },
-  { id: "P-ONE", folder: 3, title: "dentist" },
-]
 const TITLES = /northwind|New Recording|dentist|soon meeting|new meeting/i
-
-// ── the stand-in launchctl ─────────────────────────────────────────────────────────────────────────
-
-interface Ctl {
-  dir: string
-  calls(): string[][]
-}
-
-/** A launchctl on PATH that records each call and never reaches the real one. */
-function standinLaunchctl(sb: Sandbox): Ctl {
-  const dir = path.join(sb.dir, "standin-bin")
-  fs.mkdirSync(dir, { recursive: true })
-  const log = path.join(sb.dir, "launchctl.log")
-  const loaded = path.join(sb.dir, "launchctl.loaded")
-  fs.writeFileSync(log, "")
-  fs.writeFileSync(loaded, "")
-  const script = `#!${process.execPath}
-// a stand-in launchctl (test/auto.test.ts): records, never calls the real one
-const fs = require("node:fs")
-const { spawnSync } = require("node:child_process")
-const args = process.argv.slice(2)
-fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + "\\n")
-const loaded = () => fs.readFileSync(${JSON.stringify(loaded)}, "utf8").split("\\n").filter(Boolean)
-const label = t => String(t).split("/").pop()
-if (args[0] === "bootstrap") {
-  const p = JSON.parse(spawnSync("/usr/bin/plutil", ["-convert", "json", "-o", "-", args[2]], { encoding: "utf8" }).stdout)
-  if (p.Label.startsWith("dev.dreamteamer.voice-memos-auto.")) {
-    fs.writeFileSync(${JSON.stringify(loaded)}, [...loaded().filter(l => l !== p.Label), p.Label].join("\\n") + "\\n")
-    process.exit(0)
-  }
-  if (p.Label.startsWith("dev.dreamteamer.voice-memos-helper.")) {
-    const r = spawnSync(${JSON.stringify(buildLogicVariant())}, [...p.ProgramArguments.slice(1), "--test-home", ${JSON.stringify(sb.home)}], { stdio: "ignore", env: { HOME: ${JSON.stringify(sb.home)} } })
-    process.exit(0)
-  }
-  process.stderr.write("stand-in launchctl: refused label " + p.Label + "\\n")
-  process.exit(5)
-}
-if (args[0] === "bootout") {
-  const l = label(args[1])
-  const was = loaded()
-  fs.writeFileSync(${JSON.stringify(loaded)}, was.filter(x => x !== l).join("\\n") + "\\n")
-  process.exit(was.includes(l) ? 0 : 3)
-}
-if (args[0] === "print") {
-  if (loaded().includes(label(args[1] ?? ""))) { process.stdout.write("state = running\\n"); process.exit(0) }
-  process.stderr.write("Could not find service\\n")
-  process.exit(113)
-}
-process.exit(0)
-`
-  fs.writeFileSync(path.join(dir, "launchctl"), script, { mode: 0o755 })
-  return {
-    dir,
-    calls: () =>
-      fs
-        .readFileSync(log, "utf8")
-        .split("\n")
-        .filter(Boolean)
-        .map(l => JSON.parse(l)),
-  }
-}
-
-// ── a fake Mac ─────────────────────────────────────────────────────────────────────────────────────
-
-interface Mac {
-  sb: Sandbox
-  ws: string
-  key: string
-  files: ReturnType<typeof workspaceFiles>
-  pinned: string
-  hw: string
-  ctl: Ctl
-  env: Record<string, string>
-}
-
-/** A stand-in file where the placed helper goes, pinned to its own sha256: checked, never started. */
-function placeStandIn(home: string): string {
-  const file = layout(home).helper
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(file, "a stand-in for the placed helper\n", { mode: 0o755 })
-  return sha256(file)
-}
-
-/** A copy of the assembled shipped helper, placed: what a child process checks against the package's pin. */
-function placeShipped(home: string): string {
-  assert.ok(fs.existsSync(FROZEN.binary), `no assembled helper at ${FROZEN.binary}: npm run build first`)
-  const file = layout(home).helper
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.copyFileSync(FROZEN.binary, file)
-  fs.chmodSync(file, 0o755)
-  return sha256(file)
-}
-
-function mac(
-  memos: SyntheticMemo[] = SETTLED,
-  { hw = HW_A, storeOfMac = null as Mac | null, shipped = false } = {}
-): Mac {
-  const sb = sandbox()
-  if (storeOfMac) {
-    fs.mkdirSync(path.dirname(storeOf(sb.home)), { recursive: true })
-    fs.symlinkSync(storeOf(storeOfMac.sb.home), storeOf(sb.home))
-    fs.mkdirSync(path.join(sb.home, "Library", "Application Support"), { recursive: true })
-  } else syntheticStore(sb.home, memos)
-  const ws = workspaceIn(sb)
-  const key = workspaceKey(ws)
-  const files = workspaceFiles(key, sb.home)
-  ensureMachineId(sb.home, () => hw)
-  const pinned = shipped ? placeShipped(sb.home) : placeStandIn(sb.home)
-  const ctl = standinLaunchctl(sb)
-  const env = sandboxed({ ...sb.env, PATH: `${ctl.dir}:${sb.env.PATH}` })
-  const which = spawnSync("/bin/sh", ["-c", "command -v launchctl"], { env, encoding: "utf8" }).stdout.trim()
-  assert.equal(which, path.join(ctl.dir, "launchctl"), "the stand-in launchctl is not first on PATH")
-  return { sb, ws, key, files, pinned, hw, ctl, env }
-}
-
-const sink = () => {
-  let text = ""
-  return { write: (chunk: unknown) => ((text += String(chunk)), true), text: () => text }
-}
-const launcherOf = (m: Mac) => directLauncher({ program: buildLogicVariant(), home: m.sb.home, env: m.env })
-
-/** The first read, as a person runs it: the step's dry run (the access row's `ready`). */
-async function firstRead(m: Mac) {
-  const out = sink()
-  const err = sink()
-  const code = await step({
-    argv: ["--dry-run"],
-    platform: "darwin",
-    env: m.env,
-    home: m.sb.home,
-    cwd: m.ws,
-    out,
-    err,
-    launcher: launcherOf(m),
-    pinned: m.pinned,
-    hardware: () => m.hw,
-  })
-  assert.equal(code, 0, out.text() + err.text())
-}
-
-/** `auto on` in this process, the gate passed with a terminal and the typed word. */
-async function on(m: Mac, over: Partial<AutoOptions> & { word?: string } = {}) {
-  const out = sink()
-  const err = sink()
-  let asked = 0
-  const launcher = over.launcher ?? launcherOf(m)
-  const code = await autoOn({
-    root: m.ws,
-    home: m.sb.home,
-    env: m.env,
-    platform: "darwin",
-    tty: { in: true, out: true },
-    ask: async () => {
-      asked++
-      return over.word ?? (over.takeOver ? "TAKE OVER" : "ON")
-    },
-    out,
-    err,
-    launcher,
-    pinned: m.pinned,
-    hardware: () => m.hw,
-    model: () => "Mac15,3",
-    userHome: () => m.sb.home,
-    ...over,
-  })
-  return { code, out: out.text(), err: err.text(), asked, launcher }
-}
-
-async function off(m: Mac) {
-  const out = sink()
-  const code = await autoOff({
-    root: m.ws,
-    home: m.sb.home,
-    env: m.env,
-    platform: "darwin",
-    out,
-    err: out,
-    hardware: () => m.hw,
-  })
-  return { code, out: out.text() }
-}
-
-/** One tick of the agent, in this process; the launcher's calls are the helper starts. */
-async function tickOf(
-  m: Mac,
-  o: {
-    now?: () => number
-    sleep?: (ms: number) => Promise<void>
-    storeMtime?: () => number | null
-    launcher?: any
-  } = {}
-) {
-  const launcher = o.launcher ?? launcherOf(m)
-  const r = await tick({ key: m.key, home: m.sb.home, env: m.env, hardware: () => m.hw, ...o, launcher })
-  return { ...r, starts: launcher.calls.length, launcher }
-}
-
-const spool = (m: Mac) =>
-  fs.existsSync(m.files.spool)
-    ? fs
-        .readdirSync(m.files.spool)
-        .filter(f => f !== "held")
-        .sort()
-    : []
-const agentCalls = (m: Mac) => m.ctl.calls().filter(c => c.some(a => a.includes("voice-memos-auto")))
-const plutil = (file: string) =>
-  JSON.parse(spawnSync("/usr/bin/plutil", ["-convert", "json", "-o", "-", file], { encoding: "utf8" }).stdout)
 
 // ── line 1 ─────────────────────────────────────────────────────────────────────────────────────────
 
@@ -588,16 +389,17 @@ describe("line 2: refusals", { skip: macOnly }, () => {
     refused(m, await on(m), 3, /was not ok \(refused\).*voice-memos-step --dry-run/)
   })
 
-  test("line 2: refusals: VOICE_MEMOS_FOLDER fails the prefix rule, or the last read found no such folder", async () => {
+  test("line 2: refusals: VOICE_MEMOS_FOLDER is a name the helper refuses, or the last read found no such folder", async () => {
     const m = mac()
     await firstRead(m)
-    refused(
-      m,
-      await on(m, { env: { ...m.env, VOICE_MEMOS_FOLDER: "Personal" } }),
-      5,
-      /VOICE_MEMOS_FOLDER must be Meetings/
-    )
-    fs.writeFileSync(m.files.lastRun, JSON.stringify({ outcome: "no-folder" }))
+    for (const folder of ["Meet\u0007ings", "x".repeat(256)])
+      refused(
+        m,
+        await on(m, { env: { ...m.env, VOICE_MEMOS_FOLDER: folder } }),
+        5,
+        /VOICE_MEMOS_FOLDER is not a folder name the helper takes/
+      )
+    fs.writeFileSync(m.files.lastRun, JSON.stringify({ outcome: "no-folder", folder: "Meetings" }))
     refused(m, await on(m), 5, /found no Voice Memos folder/)
   })
 

@@ -27,6 +27,13 @@ import {
 } from "./helpers.ts"
 import { directLauncher } from "./launchers.ts"
 import { folderLine, folderSetting } from "../lib/folderSetting.ts"
+import {
+  chosenFolder,
+  describeFolder,
+  folderMismatch,
+  helperFolderArgs,
+  validFolderName,
+} from "../lib/voiceMemos/folder.ts"
 import { inspect } from "../lib/voiceMemosSetup.ts"
 import { main } from "../bin/voice-memos-step.ts"
 import { layout, workspaceFiles, workspaceKey } from "../lib/voiceMemos/paths.ts"
@@ -54,6 +61,50 @@ describe("one reader for the setting", () => {
     const rows = inspect({ root: sb.dir, env: sandboxed({ ...sb.env }) }, { platform: "darwin" }).checks
     const folder = rows.find(r => r.id === "macos.voice-memos-folder")
     assert.equal(folder?.detail, 'only "Meetings"')
+  })
+})
+
+describe("line 9: the setting's three values (amendment A, spec 23.1)", () => {
+  test("line 9: unset, empty or spaces is Meetings; * (quoted or not, spaces trimmed) is every folder; any other text is that name, trimmed", () => {
+    const of = (line: string | null) => {
+      const sb = sandbox()
+      if (line !== null) fs.writeFileSync(path.join(sb.dir, ".env"), `${line}\n`)
+      return chosenFolder({ env: {}, root: sb.dir })
+    }
+    assert.equal(of(null), "Meetings")
+    assert.equal(of("VOICE_MEMOS_FOLDER="), "Meetings")
+    assert.equal(of("VOICE_MEMOS_FOLDER=   "), "Meetings")
+    assert.equal(of('VOICE_MEMOS_FOLDER=""'), "Meetings")
+    assert.equal(of("VOICE_MEMOS_FOLDER=Personal"), "Personal")
+    assert.equal(of('VOICE_MEMOS_FOLDER="*"'), "*")
+    assert.equal(of("VOICE_MEMOS_FOLDER='*'"), "*")
+    assert.equal(of("VOICE_MEMOS_FOLDER=* "), "*")
+    assert.equal(of('VOICE_MEMOS_FOLDER=" Meetings "'), "Meetings")
+    assert.equal(of('VOICE_MEMOS_FOLDER="Team calls"'), "Team calls")
+    // the process's own variable first
+    assert.equal(chosenFolder({ env: { VOICE_MEMOS_FOLDER: " * " }, root: null }), "*")
+  })
+
+  test("line 9: * goes to the helper as --all-folders, never as a name; a name as --folder <name>", () => {
+    assert.deepEqual(helperFolderArgs("*"), ["--all-folders"])
+    assert.deepEqual(helperFolderArgs("Meetings"), ["--folder", "Meetings"])
+    assert.deepEqual(helperFolderArgs("Personal"), ["--folder", "Personal"])
+    assert.equal(describeFolder("*"), "every folder")
+    assert.equal(describeFolder("Personal"), "Personal")
+  })
+
+  test("line 9: a name the helper takes is 1 to 255 characters with no control character", () => {
+    assert.ok(validFolderName("Meetings") && validFolderName("*") && validFolderName("é".repeat(255)))
+    for (const bad of ["", "x".repeat(256), "Meet\u0007ings", "a\nb", "\u0085x"]) assert.ok(!validFolderName(bad), bad)
+  })
+
+  test("line 26: the mismatch line names both folders and auto on, and is null when they agree", () => {
+    assert.equal(
+      folderMismatch("Meetings", "*"),
+      "automatic intake reads Meetings; .env says every folder: npx dt-voice-memos auto on, to change it"
+    )
+    assert.equal(folderMismatch("Café".normalize("NFD"), "Café".normalize("NFC")), null)
+    assert.equal(folderMismatch(null, "*"), null)
   })
 })
 

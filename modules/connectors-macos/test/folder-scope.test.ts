@@ -1,0 +1,292 @@
+// CONNECTORS-MACOS 0.3.0, amendment A (spec 23): the folder is a setting, every folder included. Acceptance lines 9
+// (node's half: the step on the five-folder store, and the exact name), 24 (one .env per spelling: the step, the
+// tick from auto.json, and `auto status` name the same folder; the claim's `*` overlap; an edit after `auto on`) and
+// 26 (widening the scope copies nothing older than the change). `setup`'s half of line 24 is Task 5's, the doctor's
+// Task 6's, the documents' Task 7's.
+//
+// Every run is on a temporary home with a synthetic store, the step and the tick in this process with the logic
+// variant behind the stand-in launcher, `launchctl` a recording stand-in (test/fakeMac.ts). Nothing reaches the real
+// home, the real helper or the real store.
+import { test, describe, after } from "node:test"
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import path from "node:path"
+import { macOnly, cleanupSandboxes, addMemo, landed, workspaceIn, type SyntheticMemo } from "./helpers.ts"
+import { mac, sink, launcherOf, firstRead, on, tickOf, spool, type Mac } from "./fakeMac.ts"
+import { main as step } from "../bin/voice-memos-step.ts"
+import { autoStatus, readAuto } from "../lib/voiceMemos/auto.ts"
+import { workspaceFiles, workspaceKey } from "../lib/voiceMemos/paths.ts"
+
+after(cleanupSandboxes)
+
+/** The store of spec 23.5 row 9: Meetings, Meetings Northwind, Personal, a memo in no folder, one in Recently Deleted. */
+const FIVE: SyntheticMemo[] = [
+  { id: "M-ONE", folder: 1, title: "2026 11 17 0930 northwind weekly dana sam" },
+  { id: "M-TWO", folder: 1, title: "New Recording 3" },
+  { id: "N-ONE", folder: 2, title: "northwind board" },
+  { id: "P-ONE", folder: 3, title: "dentist" },
+  { id: "U-ONE", folder: null, title: "unfiled thought" },
+  { id: "D-ONE", folder: 1, title: "deleted meeting", deleted: true },
+]
+
+/** The workspace's .env (the inbox is the sandbox's VOICE_MEMOS_INBOX, which wins over INBOX_FOLDERS). */
+const setEnv = (m: Mac, line: string | null) => fs.writeFileSync(path.join(m.ws, ".env"), `${line ?? ""}\n`)
+
+/** Intake started here with nothing in the baseline, so a run copies what it reads (as the engine's tests do). */
+function emptyBaseline(m: Mac) {
+  fs.mkdirSync(m.files.dir, { recursive: true })
+  fs.writeFileSync(m.files.baseline, "")
+}
+
+async function stepOf(m: Mac, argv: string[] = [], cwd = m.ws) {
+  const out = sink()
+  const err = sink()
+  const launcher = launcherOf(m)
+  const code = await step({
+    argv,
+    platform: "darwin",
+    env: m.env,
+    home: m.sb.home,
+    cwd,
+    out,
+    err,
+    launcher,
+    pinned: m.pinned,
+    hardware: () => m.hw,
+  })
+  return { code, out: out.text(), err: err.text(), calls: launcher.calls }
+}
+
+function status(m: Mac) {
+  const out = sink()
+  const code = autoStatus({ root: m.ws, home: m.sb.home, env: m.env, out })
+  return { code, out: out.text() }
+}
+
+/** The ids filed into the inbox, read from the names filing gives (a memo's title is its file name). */
+const filed = (m: Mac, memos: SyntheticMemo[]) =>
+  memos
+    .filter(x => landed(m.sb).some(n => n.endsWith(`${x.title}.m4a`)))
+    .map(x => x.id)
+    .sort()
+
+// ── line 9: the step on the five-folder store, each value ───────────────────────────────────────────
+
+describe("line 9: the step reads the folder the setting chooses", { skip: macOnly }, () => {
+  const cases: [string | null, string[], number][] = [
+    [null, ["M-ONE", "M-TWO"], 0],
+    ["VOICE_MEMOS_FOLDER=Personal", ["P-ONE"], 0],
+    ['VOICE_MEMOS_FOLDER="*"', ["M-ONE", "M-TWO", "N-ONE", "P-ONE", "U-ONE"], 0],
+    ["VOICE_MEMOS_FOLDER=Nowhere", [], 5],
+  ]
+  for (const [line, ids, code] of cases)
+    test(`line 9: ${line ?? "unset"}: copies ${ids.length ? ids.join(", ") : "nothing"} and never the evicted memo, exit ${code}`, async () => {
+      const m = mac(FIVE)
+      emptyBaseline(m)
+      setEnv(m, line === null ? null : `${line}\nINBOX_FOLDERS=${m.sb.inbox}`)
+      const r = await stepOf(m)
+      assert.equal(r.code, code, r.out + r.err)
+      assert.deepEqual(filed(m, FIVE), ids)
+      assert.ok(!landed(m.sb).some(n => /deleted meeting/.test(n)), "the memo in Recently Deleted left the store")
+      if (code === 5) {
+        assert.deepEqual(landed(m.sb), [])
+        assert.match(r.err, /no Voice Memos folder has the name/)
+      }
+    })
+
+  test("line 9: exact name: =meetings copies nothing (exit 5); =Meetings never Meetings Northwind nor 'Meetings '; =Café written decomposed reads the NFC folder", async () => {
+    const memos: SyntheticMemo[] = [
+      { id: "M-ONE", folder: 1, title: "one meeting" },
+      { id: "N-ONE", folder: 2, title: "two northwind" },
+      { id: "C-ONE", folder: 3, title: "three cafe" },
+      { id: "S-ONE", folder: 4, title: "four spaced" },
+    ]
+    const folders = { 1: "Meetings", 2: "Meetings Northwind", 3: "Café".normalize("NFC"), 4: "Meetings " }
+    const run = async (line: string) => {
+      const m = mac(memos, { folders })
+      emptyBaseline(m)
+      setEnv(m, `${line}\nINBOX_FOLDERS=${m.sb.inbox}`)
+      const r = await stepOf(m)
+      return { r, ids: filed(m, memos) }
+    }
+    const lower = await run("VOICE_MEMOS_FOLDER=meetings")
+    assert.equal(lower.r.code, 5, lower.r.out + lower.r.err)
+    assert.deepEqual(lower.ids, [])
+    const exact = await run("VOICE_MEMOS_FOLDER=Meetings")
+    assert.equal(exact.r.code, 0, exact.r.out + exact.r.err)
+    assert.deepEqual(exact.ids, ["M-ONE"])
+    const nfd = await run(`VOICE_MEMOS_FOLDER=${"Café".normalize("NFD")}`)
+    assert.equal(nfd.r.code, 0, nfd.r.out + nfd.r.err)
+    assert.deepEqual(nfd.ids, ["C-ONE"])
+  })
+})
+
+// ── line 24: one .env per spelling; the step, the tick and auto status agree ───────────────────────
+
+describe(
+  "line 24: one .env per value: the step, the tick (from auto.json) and auto status name the same folder",
+  { skip: macOnly },
+  () => {
+    const spellings: [string | null, string][] = [
+      [null, "Meetings"],
+      ["VOICE_MEMOS_FOLDER=", "Meetings"],
+      ["VOICE_MEMOS_FOLDER=   ", "Meetings"],
+      ["VOICE_MEMOS_FOLDER=Meetings", "Meetings"],
+      ["VOICE_MEMOS_FOLDER=Personal", "Personal"],
+      ['VOICE_MEMOS_FOLDER="*"', "every folder"],
+      ["VOICE_MEMOS_FOLDER='*'", "every folder"],
+      ["VOICE_MEMOS_FOLDER=* ", "every folder"],
+      ['VOICE_MEMOS_FOLDER=" Meetings "', "Meetings"],
+    ]
+    for (const [line, said] of spellings)
+      test(`line 24: ${JSON.stringify(line ?? "unset")} reads ${said}`, async () => {
+        const m = mac(FIVE)
+        setEnv(m, `${line ?? ""}\nINBOX_FOLDERS=${m.sb.inbox}`)
+        // the step's state line
+        const s = await stepOf(m, ["--dry-run"])
+        assert.equal(s.code, 0, s.out + s.err)
+        assert.match(s.out, new RegExp(` · folder: ${said} · automatic intake: off here$`, "m"))
+        const args = said === "every folder" ? ["--all-folders"] : ["--folder", said]
+        assert.deepEqual(s.calls[0]?.args, args, "the step's list")
+        // auto on records it; the tick reads auto.json
+        const o = await on(m)
+        assert.equal(o.code, 0, o.out + o.err)
+        assert.equal(readAuto(m.key, m.sb.home)?.folder, said === "every folder" ? "*" : said)
+        const t = await tickOf(m, { storeMtime: () => Math.random() })
+        assert.deepEqual(t.launcher.calls[0]?.args, args, "the tick's list")
+        // auto status
+        const st = status(m)
+        assert.equal(st.code, 0)
+        assert.match(st.out, new RegExp(`^folder: ${said}$`, "m"))
+        assert.doesNotMatch(st.out, /automatic intake reads/, "a mismatch where there is none")
+      })
+
+    test("line 24: a folder named * in the store is said as a count, never read alone by *", async () => {
+      const m = mac([{ id: "T-ONE", folder: 1, title: "t" }], { folders: { 1: "*" } })
+      setEnv(m, `VOICE_MEMOS_FOLDER="*"\nINBOX_FOLDERS=${m.sb.inbox}`)
+      const s = await stepOf(m, ["--dry-run"])
+      assert.equal(s.code, 0, s.out + s.err)
+      assert.deepEqual(s.calls[0]?.args, ["--all-folders"])
+      assert.match(status(m).out, /^a folder named \* exists; \* means every folder$/m)
+    })
+  }
+)
+
+describe("line 24: claim: * overlaps every folder on one Mac", { skip: macOnly }, () => {
+  for (const [first, second] of [
+    ['VOICE_MEMOS_FOLDER="*"', "VOICE_MEMOS_FOLDER=Meetings"],
+    ["VOICE_MEMOS_FOLDER=Meetings", 'VOICE_MEMOS_FOLDER="*"'],
+  ])
+    test(`line 24: claim: a workspace holding ${first.split("=")[1]} refuses a second's ${second.split("=")[1]}, exit 6, naming it`, async () => {
+      const m = mac(FIVE)
+      emptyBaseline(m)
+      setEnv(m, `${first}\nINBOX_FOLDERS=${m.sb.inbox}`)
+      const a = await stepOf(m)
+      assert.equal(a.code, 0, a.out + a.err)
+      const other = workspaceIn(m.sb, "client-ws")
+      fs.writeFileSync(path.join(other, ".env"), `${second}\nINBOX_FOLDERS=${m.sb.inbox}\n`)
+      const before = landed(m.sb).length
+      const b = await stepOf(m, [], other)
+      assert.equal(b.code, 6, b.out + b.err)
+      assert.match(b.err, /held by the workspace ws\b/)
+      assert.equal(b.calls.length, 0, "the second workspace started a helper")
+      assert.equal(landed(m.sb).length, before)
+      const files = workspaceFiles(workspaceKey(other), m.sb.home)
+      assert.ok(!fs.existsSync(files.spool) || fs.readdirSync(files.spool).length === 0)
+    })
+})
+
+// ── line 24 (edit after on) and line 26 ────────────────────────────────────────────────────────────
+
+const MISMATCH = "automatic intake reads Meetings; .env says every folder: npx dt-voice-memos auto on, to change it"
+
+describe(
+  "line 26: a wider setting copies nothing older than the change; the agent keeps its folder until auto on",
+  { skip: macOnly },
+  () => {
+    test("line 26: edit after on: the tick still lists Meetings; the step and auto status print the mismatch line and its fix; auto on again widens the tick", async () => {
+      const m = mac(FIVE)
+      setEnv(m, `INBOX_FOLDERS=${m.sb.inbox}`)
+      await firstRead(m)
+      assert.equal((await on(m)).code, 0)
+      setEnv(m, `VOICE_MEMOS_FOLDER="*"\nINBOX_FOLDERS=${m.sb.inbox}`)
+      const t = await tickOf(m, { storeMtime: () => Math.random() })
+      assert.deepEqual(t.launcher.calls[0]?.args, ["--folder", "Meetings"], "the tick took .env's edit on its own")
+      const s = await stepOf(m, ["--dry-run"])
+      assert.equal(s.code, 0, s.out + s.err)
+      assert.ok(s.out.split("\n").includes(`voice memos: ${MISMATCH}`), s.out)
+      assert.ok(status(m).out.split("\n").includes(MISMATCH), status(m).out)
+      const again = await on(m)
+      assert.equal(again.code, 0, again.out + again.err)
+      const t2 = await tickOf(m, { storeMtime: () => Math.random() })
+      assert.deepEqual(t2.launcher.calls[0]?.args, ["--all-folders"])
+      assert.doesNotMatch(status(m).out, /automatic intake reads/)
+      const s2 = await stepOf(m, ["--dry-run"])
+      assert.doesNotMatch(s2.out, /automatic intake reads/)
+    })
+
+    test("line 26: baseline under Meetings, then *: the step copies no memo older than the change and says how many it left; one added after is copied; --since copies the older", async () => {
+      const m = mac(FIVE)
+      setEnv(m, `INBOX_FOLDERS=${m.sb.inbox}`)
+      const first = await stepOf(m) // intake starts here: the baseline, under Meetings
+      assert.equal(first.code, 0, first.out + first.err)
+      assert.deepEqual(landed(m.sb), [])
+      setEnv(m, `VOICE_MEMOS_FOLDER="*"\nINBOX_FOLDERS=${m.sb.inbox}`)
+      const widened = await stepOf(m)
+      assert.equal(widened.code, 0, widened.out + widened.err)
+      assert.deepEqual(landed(m.sb), [], "a memo older than the change was copied")
+      assert.match(widened.out, /^voice memos: folder changed: 3 earlier memos left for --since/m)
+      // after the change: one in Personal, one in no folder
+      const after: SyntheticMemo[] = [
+        { id: "P-NEW", folder: 3, title: "new personal folder memo" },
+        { id: "U-NEW", folder: null, title: "new unfiled memo" },
+      ]
+      for (const x of after) addMemo(m.sb.home, x)
+      const next = await stepOf(m)
+      assert.equal(next.code, 0, next.out + next.err)
+      assert.deepEqual(filed(m, after), ["P-NEW", "U-NEW"])
+      assert.doesNotMatch(next.out, /folder changed/, "the scope widened twice")
+      assert.deepEqual(filed(m, FIVE), [])
+      // a person's --since copies the older ones
+      const day = new Date(Date.now() - 3 * 86400_000)
+      const since = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`
+      const older = await stepOf(m, ["--since", since])
+      assert.equal(older.code, 0, older.out + older.err)
+      assert.deepEqual(filed(m, FIVE), ["M-ONE", "M-TWO", "N-ONE", "P-ONE", "U-ONE"])
+    })
+
+    test("line 26: the tick: switched on under Meetings, then *: no memo older than the change, before or after auto on again; one added after is copied", async () => {
+      const m = mac(FIVE)
+      setEnv(m, `INBOX_FOLDERS=${m.sb.inbox}`)
+      await firstRead(m)
+      assert.equal((await on(m)).code, 0)
+      setEnv(m, `VOICE_MEMOS_FOLDER="*"\nINBOX_FOLDERS=${m.sb.inbox}`)
+      const t = await tickOf(m, { storeMtime: () => Math.random() })
+      assert.equal(t.outcome, "ok")
+      assert.deepEqual(spool(m), [])
+      assert.equal((await on(m)).code, 0) // a person widens the agent
+      const t2 = await tickOf(m, { storeMtime: () => Math.random() })
+      assert.equal(t2.outcome, "ok")
+      assert.deepEqual(spool(m), [], "the agent copied a memo older than the change")
+      addMemo(m.sb.home, { id: "N-NEW", folder: 2, title: "new northwind memo" })
+      const t3 = await tickOf(m, { storeMtime: () => Math.random() })
+      assert.equal(t3.outcome, "ok")
+      assert.deepEqual(spool(m), ["N-NEW.json", "N-NEW.m4a"])
+    })
+
+    test("line 26: a narrower setting adds nothing, and the step and the agent at different scopes never take a new memo into the baseline", async () => {
+      const m = mac(FIVE)
+      setEnv(m, `VOICE_MEMOS_FOLDER="*"\nINBOX_FOLDERS=${m.sb.inbox}`)
+      assert.equal((await stepOf(m)).code, 0) // baseline under *
+      setEnv(m, `INBOX_FOLDERS=${m.sb.inbox}`) // narrowed to Meetings
+      const narrowed = await stepOf(m)
+      assert.doesNotMatch(narrowed.out, /folder changed/)
+      addMemo(m.sb.home, { id: "P-NEW", folder: 3, title: "new personal folder memo" })
+      setEnv(m, `VOICE_MEMOS_FOLDER="*"\nINBOX_FOLDERS=${m.sb.inbox}`) // and back
+      const back = await stepOf(m)
+      assert.equal(back.code, 0, back.out + back.err)
+      assert.doesNotMatch(back.out, /folder changed/, "* was covered already")
+      assert.deepEqual(filed(m, [{ id: "P-NEW", folder: 3, title: "new personal folder memo" }]), ["P-NEW"])
+    })
+  }
+)

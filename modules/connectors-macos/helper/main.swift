@@ -2,14 +2,17 @@
 //
 // The one program a person grants Full Disk Access to read the Apple Voice Memos store. It takes no path:
 // the home comes from the system's user database, the store and its own folder (C) are compiled in, and the
-// one folder it reads is fixed by a compiled prefix. It reads the store, writes only inside C, and never
+// folder it reads is the caller's `--folder <name>` (exactly that name, after NFC) or `--all-folders` (every live
+// memo, in a folder or in none; amendment A of cr-modules-020). It reads the store, writes only inside C, and never
 // changes: a different file is a different program to macOS, so the grant holds only while the bytes do.
 // Foundation, the system's SQLite3 and CommonCrypto; no network, no child process, no third-party code.
 //
 //   dt-voice-memos-helper version
-//   dt-voice-memos-helper probe  --job <id> --folder <name>
-//   dt-voice-memos-helper list   --job <id> --folder <name>
-//   dt-voice-memos-helper export --job <id> --folder <name> --id <uuid> [--id <uuid> …]   (1 to 50 ids)
+//   dt-voice-memos-helper probe  --job <id> (--folder <name> | --all-folders)
+//   dt-voice-memos-helper list   --job <id> (--folder <name> | --all-folders)
+//   dt-voice-memos-helper export --job <id> (--folder <name> | --all-folders) --id <uuid> [--id <uuid> …]   (1 to 50)
+//
+// Exactly one of --folder and --all-folders; a name is 1 to 255 characters with no control character (Cc).
 //
 // Each answer is one JSON object, written whole to C/run/<job>.json.part and renamed to C/run/<job>.json
 // (`version`, which has no job, prints it). Exit 0 when the verb answered, whatever it answered; 2 for
@@ -25,11 +28,13 @@ import Foundation
 import SQLite3
 
 let HELPER_VERSION = 1
-/** The one folder prefix this helper reads (decision 14 of cr-modules-020): compiled in, here and only here. */
-let PREFIX = "Meetings"
 let STORE_SUFFIX = "/Library/Group Containers/group.com.apple.VoiceMemos.shared/Recordings"
 let C_SUFFIX = "/Library/Application Support/dreamteamer-connectors-macos"
 let MAX_IDS = 50
+/** The longest folder name `--folder` takes, in Unicode scalars. */
+let MAX_FOLDER = 255
+/** The one flag that takes no value. */
+let ALL_FOLDERS = "--all-folders"
 /** A memo whose audio changed less than this long ago may still be recording or syncing. */
 let SETTLE_SECONDS: Double = 120
 
@@ -95,7 +100,9 @@ func isMemoId(_ s: String) -> Bool {
 struct Request {
 	var verb: String
 	var job: String?
+	/** the folder's name; nil with --all-folders */
 	var folder: String?
+	var allFolders = false
 	var ids: [String] = []
 	var flags: [String: [String]] = [:]
 }
@@ -106,8 +113,8 @@ func parse(_ argv: [String]) -> (Request?, String, String?) {
 	let allowed: Set<String>
 	switch verb {
 	case "version": allowed = EXTRA_FLAGS
-	case "probe", "list": allowed = Set(["--job", "--folder"]).union(EXTRA_FLAGS)
-	case "export": allowed = Set(["--job", "--folder", "--id"]).union(EXTRA_FLAGS)
+	case "probe", "list": allowed = Set(["--job", "--folder", ALL_FOLDERS]).union(EXTRA_FLAGS)
+	case "export": allowed = Set(["--job", "--folder", ALL_FOLDERS, "--id"]).union(EXTRA_FLAGS)
 	default:
 		if EXTRA_VERBS.contains(verb) { allowed = [] } else { return (nil, "unknown verb", nil) }
 	}
@@ -117,6 +124,12 @@ func parse(_ argv: [String]) -> (Request?, String, String?) {
 	while i < argv.count {
 		let flag = argv[i]
 		guard allowed.contains(flag) else { reason = "unknown flag"; break }
+		if flag == ALL_FOLDERS {
+			if flags[flag] != nil { reason = "a repeated flag"; break }
+			flags[flag] = []
+			i += 1
+			continue
+		}
 		guard i + 1 < argv.count else { reason = "a value is missing"; break }
 		let value = argv[i + 1]
 		if flag != "--id", flags[flag] != nil { reason = "a repeated flag"; break }
@@ -133,8 +146,14 @@ func parse(_ argv: [String]) -> (Request?, String, String?) {
 		guard let jobValue = flags["--job"]?.first else { return (nil, "--job is missing", nil) }
 		guard isJob(jobValue) else { return (nil, "--job is not a job id", nil) }
 		request.job = jobValue
-		guard let folder = flags["--folder"]?.first else { return (nil, "--folder is missing", job) }
-		request.folder = folder
+		let named = flags["--folder"]?.first
+		let all = flags[ALL_FOLDERS] != nil
+		guard (named != nil) != all else { return (nil, "exactly one of --folder and --all-folders", job) }
+		if let folder = named {
+			guard isFolderName(folder) else { return (nil, "--folder is not a folder name", job) }
+			request.folder = folder
+		}
+		request.allFolders = all
 	}
 	if verb == "export" {
 		let ids = flags["--id"] ?? []
@@ -150,18 +169,14 @@ func parse(_ argv: [String]) -> (Request?, String, String?) {
 	return (request, "", job)
 }
 
-// ── the folder rule ─────────────────────────────────────────────────────────────────────────────────────
+// ── the folder ──────────────────────────────────────────────────────────────────────────────────────────
 
 func scalars(_ s: String) -> [UInt32] { s.precomposedStringWithCanonicalMapping.unicodeScalars.map { $0.value } }
 
-/** `Meetings`, or `Meetings`, one U+0020 and a rest holding one character that is neither White_Space nor Cf. */
-func inScope(_ name: String) -> Bool {
-	let n = Array(name.precomposedStringWithCanonicalMapping.unicodeScalars)
-	let p = Array(PREFIX.unicodeScalars)
-	guard n.count >= p.count, Array(n[0..<p.count]) == p else { return false }
-	if n.count == p.count { return true }
-	guard n[p.count] == " " else { return false }
-	return n[(p.count + 1)...].contains { !$0.properties.isWhitespace && $0.properties.generalCategory != .format }
+/** 1 to 255 scalars, none a control character (general category Cc). */
+func isFolderName(_ name: String) -> Bool {
+	let u = Array(name.unicodeScalars)
+	return (1...MAX_FOLDER).contains(u.count) && !u.contains { $0.properties.generalCategory == .control }
 }
 
 // ── files inside C ──────────────────────────────────────────────────────────────────────────────────────
@@ -340,9 +355,10 @@ func columns(_ db: OpaquePointer?, _ table: String) -> [String] {
 
 /**
  * The database copied into C/tmp/<job>/ (with its -wal and -shm), read into memory, closed, and that folder
- * removed — all before the first byte of audio is copied. Titles are kept only for memos of `wanted` folders.
+ * removed — all before the first byte of audio is copied. Titles are kept only for memos in `scope`: a memo of the
+ * named folder, or, with every folder, any memo (a folder's or none).
  */
-func readStore(_ layout: Layout, job: String, keepTitlesOf wanted: (String) -> Bool) throws -> Store {
+func readStore(_ layout: Layout, job: String, scope: Scope) throws -> Store {
 	let work = layout.tmp + "/" + job
 	removeEntry(work)
 	guard mkdir(work, 0o700) == 0 else { throw ReadError.refused("the job folder") }
@@ -372,7 +388,7 @@ func readStore(_ layout: Layout, job: String, keepTitlesOf wanted: (String) -> B
 		if let pk = integer(stmt, 0) { store.folders.append((pk, text(stmt, 1) ?? "")) }
 	}
 	sqlite3_finalize(stmt)
-	let wantedPKs = Set(store.folders.filter { wanted($0.name) }.map { $0.pk })
+	let wantedPKs = Set(store.folders.filter { scope.names($0.name) }.map { $0.pk })
 
 	let sql = "SELECT ZUNIQUEID, ZDATE, ZDURATION, ZENCRYPTEDTITLE, ZPATH, ZFOLDER, ZEVICTIONDATE FROM ZCLOUDRECORDING"
 	guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
@@ -381,7 +397,7 @@ func readStore(_ layout: Layout, job: String, keepTitlesOf wanted: (String) -> B
 	while sqlite3_step(stmt) == SQLITE_ROW {
 		guard let id = text(stmt, 0) else { continue }
 		let folder = integer(stmt, 5)
-		let keep = folder.map { wantedPKs.contains($0) } ?? false
+		let keep = scope.all || (folder.map { wantedPKs.contains($0) } ?? false)
 		store.memos.append(
 			Memo(
 				id: id, date: real(stmt, 1), duration: real(stmt, 2),
@@ -420,11 +436,19 @@ struct Entry {
 	var size: Int64
 }
 
-/** Each live memo of the folder with its file state: absent, outside-store, unsettled or settled (7.4). */
-func entries(_ store: Store, _ layout: Layout, folderPKs: Set<Int64>) -> [Entry] {
+/** The memos a request reads: those of one folder, by its exact name after NFC, or every live memo. */
+struct Scope {
+	let all: Bool
+	let name: [UInt32]
+	func names(_ folder: String) -> Bool { !all && scalars(folder) == name }
+}
+
+/** Each live memo in scope with its file state: absent, outside-store, unsettled or settled (7.4). */
+func entries(_ store: Store, _ layout: Layout, scope: Scope, folderPKs: Set<Int64>) -> [Entry] {
 	let storeReal = resolved(layout.store) ?? layout.store
 	var list: [Entry] = []
-	for memo in store.memos where memo.live && memo.folder.map({ folderPKs.contains($0) }) == true {
+	for memo in store.memos
+	where memo.live && (scope.all || memo.folder.map({ folderPKs.contains($0) }) == true) {
 		var entry = Entry(memo: memo, state: "absent", file: nil, ext: "", size: 0)
 		defer { list.append(entry) }
 		guard let raw = memo.path, !raw.isEmpty else { continue }
@@ -551,11 +575,10 @@ func base(_ request: Request, _ outcome: String) -> [String: Any] {
 
 func handle(_ request: Request, _ layout: Layout) -> [String: Any] {
 	let folder = request.folder ?? ""
-	guard inScope(folder) else { return base(request, "out-of-scope") }
-	let wanted = scalars(folder)
+	let scope = Scope(all: request.allFolders, name: scalars(folder))
 	let store: Store
 	do {
-		store = try readStore(layout, job: request.job ?? "", keepTitlesOf: { scalars($0) == wanted })
+		store = try readStore(layout, job: request.job ?? "", scope: scope)
 	} catch ReadError.refused(let reason) {
 		var r = base(request, "refused")
 		r["reason"] = reason
@@ -567,27 +590,31 @@ func handle(_ request: Request, _ layout: Layout) -> [String: Any] {
 	} catch {
 		return base(request, "refused")
 	}
-	let folderPKs = Set(store.folders.filter { scalars($0.name) == wanted }.map { $0.pk })
+	let folderPKs = Set(store.folders.filter { scope.names($0.name) }.map { $0.pk })
 	let live = store.memos.filter { $0.live }
+	/** what each answer says of the folder: its name and whether it exists, or every folder (which always does) */
+	let named: [String: Any] =
+		scope.all ? ["all": true, "exists": true] : ["name": folder, "exists": !folderPKs.isEmpty]
+	/** whether a folder named exactly `*` exists: `*` means every folder to the caller, so it is told, as a boolean */
+	let starFolder = store.folders.contains { scalars($0.name) == scalars("*") }
 
 	switch request.verb {
 	case "probe":
 		var counts: [Int64: Int] = [:]
 		for memo in live { if let f = memo.folder { counts[f, default: 0] += 1 } }
-		let prefixed = store.folders.filter { inScope($0.name) }.map { ["name": $0.name, "memos": counts[$0.pk] ?? 0] as [String: Any] }
 		var r = base(request, "ok")
 		r["store"] = "readable"
 		r["schema"] = "supported"
-		r["folder"] = [
-			"name": folder, "exists": !folderPKs.isEmpty, "memos": folderPKs.reduce(0) { $0 + (counts[$1] ?? 0) },
-		] as [String: Any]
-		r["prefixed"] = prefixed
+		r["folder"] = named.merging([
+			"memos": scope.all ? live.count : folderPKs.reduce(0) { $0 + (counts[$1] ?? 0) }
+		]) { a, _ in a }
 		r["folders"] = store.folders.count
+		r["star_folder"] = starFolder
 		return r
 	case "list":
 		var shared: [Int64: Int] = [:]
 		for memo in live { if let d = memo.date { shared[Int64(d.rounded(.down)), default: 0] += 1 } }
-		let listed = entries(store, layout, folderPKs: folderPKs).map { e -> [String: Any] in
+		let listed = entries(store, layout, scope: scope, folderPKs: folderPKs).map { e -> [String: Any] in
 			let second = e.memo.date.map { Int64($0.rounded(.down)) }
 			return [
 				"id": e.memo.id, "started": instant(e.memo.date), "duration": e.memo.duration ?? NSNull(),
@@ -596,11 +623,14 @@ func handle(_ request: Request, _ layout: Layout) -> [String: Any] {
 			]
 		}
 		var r = base(request, "ok")
-		r["folder"] = ["name": folder, "exists": !folderPKs.isEmpty] as [String: Any]
+		r["folder"] = named
 		r["memos"] = listed
+		r["folders"] = store.folders.count
+		r["star_folder"] = starFolder
 		return r
 	default:  // export
-		let set = Dictionary(entries(store, layout, folderPKs: folderPKs).map { ($0.memo.id, $0) }, uniquingKeysWith: { a, _ in a })
+		let set = Dictionary(
+			entries(store, layout, scope: scope, folderPKs: folderPKs).map { ($0.memo.id, $0) }, uniquingKeysWith: { a, _ in a })
 		var results: [[String: Any]] = []
 		var folderReady = false
 		let target = layout.export + "/" + (request.job ?? "")
@@ -620,7 +650,7 @@ func handle(_ request: Request, _ layout: Layout) -> [String: Any] {
 			results.append(folderReady ? exportOne(entry, to: target) : ["id": id, "state": "unsettled"])
 		}
 		var r = base(request, "ok")
-		r["folder"] = ["name": folder, "exists": !folderPKs.isEmpty] as [String: Any]
+		r["folder"] = named
 		r["results"] = results
 		return r
 	}

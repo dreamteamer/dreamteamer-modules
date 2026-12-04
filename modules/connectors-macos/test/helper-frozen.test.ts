@@ -284,7 +284,9 @@ test("line 11: main.swift takes no path from the environment, and holds #if DT_H
     assert.ok(!source.includes(banned), `main.swift uses ${banned}`)
   assert.equal(source.match(/#if DT_HELPER_TEST\b/g)?.length, 1)
   assert.match(source, /getpwuid_r\(getuid\(\)/)
-  assert.equal(source.match(/"Meetings"/g)?.length, 1, "the prefix is written more than once")
+  // amendment A: no folder is compiled in; the folder is the caller's --folder, or --all-folders
+  assert.ok(!source.includes('"Meetings"'), "a folder name is compiled into the helper")
+  assert.match(source, /"--all-folders"/)
 })
 
 // ── the logic variant, on a synthetic store ───────────────────────────────────────────────────────────
@@ -531,101 +533,151 @@ describe("line 11: the logic variant on a synthetic store", { skip: macOnly }, (
   })
 })
 
-// ── line 9: only the opted-in folder leaves the store ─────────────────────────────────────────────────
+// ── line 9: only the folder the setting chooses leaves the store (amendment A, spec 23.2) ─────────────
 
-describe("line 9: only the opted-in folder leaves the synthetic store", { skip: macOnly }, () => {
+describe("line 9: only the chosen folder, or every folder, leaves the synthetic store", { skip: macOnly }, () => {
   let sb: Sandbox
   before(() => {
     sb = sandbox()
     syntheticStore(sb.home)
   })
-  const others = MEMOS.filter(m => m.folder !== 1 || m.deleted)
+  const live = (pred: (m: (typeof MEMOS)[number]) => boolean) =>
+    MEMOS.filter(m => !m.deleted && pred(m))
+      .map(m => m.id)
+      .sort()
 
-  test("line 9: list answers the live memos of Meetings only: never another folder, Recently Deleted, or a lookalike", () => {
+  test("line 9: --folder Meetings lists the live memos of Meetings only: never another folder, Recently Deleted, or a lookalike", () => {
     const r = variantRun(sb, "list", ["--folder", "Meetings"])
     assert.equal(r.status, 0, r.stdout)
     assert.equal(r.result?.outcome, "ok")
-    const live = MEMOS.filter(m => m.folder === 1 && !m.deleted)
-      .map(m => m.id)
-      .sort()
-    assert.deepEqual(ids(r.result), live)
+    assert.deepEqual(
+      ids(r.result),
+      live(m => m.folder === 1)
+    )
     const text = fs.readFileSync(path.join(cOf(sb.home), "run", `${r.job}.json`), "utf8")
-    for (const m of others) {
+    for (const m of MEMOS.filter(m => m.folder !== 1 || m.deleted)) {
       assert.ok(!text.includes(m.id), `${m.id} (folder ${m.folder}) is in the list`)
       assert.ok(!text.includes(m.title), `a title of folder ${m.folder} is in the list`)
     }
-    // no other folder's name (a memo of Meetings may be titled "Personal call": that title is its own)
     for (const name of [FOLDERS[2], FOLDERS[4]])
       assert.ok(!text.includes(name), `the folder name ${JSON.stringify(name)} is in the list`)
   })
 
-  test("line 9: a name without the prefix is out-of-scope before the store is opened", () => {
+  test("line 9: --folder Personal lists only Personal's live memos (no prefix rule any more)", () => {
+    const r = variantRun(sb, "list", ["--folder", "Personal"])
+    assert.equal(r.result?.outcome, "ok", r.stdout)
+    assert.deepEqual(ids(r.result), ["P-ONE"])
+    assert.deepEqual(r.result?.folder, { name: "Personal", exists: true })
+  })
+
+  test("line 9: --all-folders lists every live memo, the one in no folder included, and never one in Recently Deleted", () => {
+    const r = variantRun(sb, "list", ["--all-folders"])
+    assert.equal(r.result?.outcome, "ok", r.stdout)
+    assert.deepEqual(
+      ids(r.result),
+      live(() => true)
+    )
+    assert.ok(ids(r.result).includes("Z-NOFOLDER"))
+    assert.ok(!ids(r.result).includes("M-DELETED"))
+    assert.deepEqual(r.result?.folder, { all: true, exists: true })
+  })
+
+  test("line 9: --folder and --all-folders together, or neither, answer bad-argument before anything is read", () => {
+    for (const args of [
+      ["list", "--job", "j", "--folder", "Meetings", "--all-folders"],
+      ["list", "--job", "j", "--all-folders", "--folder", "Meetings"],
+      ["probe", "--job", "j"],
+      ["list", "--job", "j"],
+      ["export", "--job", "j", "--id", "M-ONE"],
+      ["list", "--job", "j", "--all-folders", "--all-folders"],
+      ["list", "--job", "j", "--all-folders", "x"],
+    ]) {
+      const r = startHelper(buildLogicVariant(), [...args, "--test-home", sb.home], sandboxed({ ...sb.env }))
+      assert.equal(r.status, 2, `${args.join(" ")}: exit ${r.status} ${r.stdout}`)
+      assert.equal(JSON.parse(r.stdout).outcome, "bad-argument", args.join(" "))
+    }
+  })
+
+  test("line 9: a folder name with a control character, an empty one, or one over 255 characters answers bad-argument", () => {
     const db = path.join(storeOf(sb.home), "CloudRecordings.db")
     fs.chmodSync(db, 0o000) // had the store been opened, the answer would be `refused`
     try {
-      for (const folder of [
-        "Personal",
-        "Meetings\u00a0x",
-        "meetings",
-        "Meetings ",
-        "Meetings \u200b",
-        "Meetings \t",
-        "MeetingsX",
-        " Meetings",
-        "Meetings\u00a0Northwind",
-        "",
-      ]) {
-        for (const verb of ["probe", "list"]) {
-          const r = variantRun(sb, verb, ["--folder", folder])
-          assert.equal(r.status, 0, `${JSON.stringify(folder)}: ${r.stdout}`)
-          assert.equal(r.result?.outcome, "out-of-scope", JSON.stringify(folder))
-          assert.deepEqual(Object.keys(r.result ?? {}).sort(), ["helper", "job", "outcome", "verb"])
-        }
-        const e = variantRun(sb, "export", ["--folder", folder, "--id", "P-ONE"])
-        assert.equal(e.result?.outcome, "out-of-scope", JSON.stringify(folder))
-        assert.equal(e.result?.results, undefined)
+      for (const folder of ["Meetings\u0007", "Meet\nings", "Meetings\u007f", "\u0085Meetings", "", "x".repeat(256)]) {
+        const r = startHelper(
+          buildLogicVariant(),
+          ["list", "--job", "j", "--folder", folder, "--test-home", sb.home],
+          sandboxed({ ...sb.env })
+        )
+        assert.equal(r.status, 2, `${JSON.stringify(folder)}: exit ${r.status} ${r.stdout}`)
+        assert.equal(JSON.parse(r.stdout).outcome, "bad-argument", JSON.stringify(folder))
       }
-      assert.deepEqual(fs.readdirSync(path.join(cOf(sb.home), "tmp")), [])
+      // 255 characters is a name like any other: read, and not there
+      const long = variantRun(sb, "list", ["--folder", "é".repeat(255)])
+      assert.equal(long.status, 0, long.stdout)
+      assert.equal(long.result?.outcome, "refused", "the store was not opened for a 255-character name")
     } finally {
       fs.chmodSync(db, 0o644)
     }
   })
 
-  test("line 9: Meetings Northwind is in scope under its own name, and then only its memos leave", () => {
-    const r = variantRun(sb, "list", ["--folder", "Meetings Northwind"])
-    assert.equal(r.result?.outcome, "ok")
-    assert.deepEqual(ids(r.result), ["N-ONE"])
-    // the decomposed spelling of a name is the same name after NFC
-    const decomposed = variantRun(sb, "list", ["--folder", "Meetings Northwind".normalize("NFD")])
-    assert.deepEqual(ids(decomposed.result), ["N-ONE"])
-  })
-
-  test("line 9: export with a foreign id answers out-of-scope with no other field, and copies nothing of it", () => {
-    const foreign = ["P-ONE", "N-ONE", "X-ONE", "M-DELETED", "NO-SUCH-MEMO"]
-    const r = variantRun(sb, "export", ["--folder", "Meetings", ...foreign.flatMap(id => ["--id", id])])
-    assert.equal(r.result?.outcome, "ok")
+  test("line 9: export answers out-of-scope, with the id alone, for an evicted id under --all-folders and another folder's under --folder", () => {
+    const all = variantRun(sb, "export", ["--all-folders", "--id", "M-DELETED", "--id", "NO-SUCH-MEMO"])
+    assert.equal(all.result?.outcome, "ok", all.stdout)
+    assert.deepEqual(all.result?.results, [
+      { id: "M-DELETED", state: "out-of-scope" },
+      { id: "NO-SUCH-MEMO", state: "out-of-scope" },
+    ])
+    const foreign = ["P-ONE", "N-ONE", "X-ONE", "Z-NOFOLDER", "M-DELETED"]
+    const named = variantRun(sb, "export", ["--folder", "Meetings", ...foreign.flatMap(id => ["--id", id])])
     assert.deepEqual(
-      r.result?.results,
+      named.result?.results,
       foreign.map(id => ({ id, state: "out-of-scope" }))
     )
-    assert.ok(!fs.existsSync(path.join(cOf(sb.home), "export", r.job)))
+    assert.ok(!fs.existsSync(path.join(cOf(sb.home), "export", named.job)))
+    // every folder exports a memo in no folder
+    const unfiled = variantRun(sb, "export", ["--all-folders", "--id", "Z-NOFOLDER"])
+    assert.equal(unfiled.result?.results?.[0]?.state, "exported")
   })
 
-  test("line 9: probe names the folders that carry the prefix with their counts, and only counts the rest", () => {
+  test("line 9: exact name: Meetings is not meetings, Meetings Northwind or 'Meetings '; a decomposed Café reads the NFC folder; '*' is a name", () => {
+    const sb2 = sandbox()
+    syntheticStore(
+      sb2.home,
+      [
+        { id: "M-ONE", folder: 1, title: "one" },
+        { id: "N-ONE", folder: 2, title: "two" },
+        { id: "C-ONE", folder: 3, title: "three" },
+        { id: "S-ONE", folder: 4, title: "four" },
+        { id: "T-ONE", folder: 5, title: "five" },
+      ],
+      { 1: "Meetings", 2: "Meetings Northwind", 3: "Café".normalize("NFC"), 4: "Meetings ", 5: "*" }
+    )
+    const listOf = (folder: string) => variantRun(sb2, "list", ["--folder", folder]).result
+    assert.deepEqual(ids(listOf("Meetings")), ["M-ONE"])
+    assert.equal(listOf("meetings")?.folder?.exists, false)
+    assert.deepEqual(ids(listOf("meetings")), [])
+    assert.deepEqual(ids(listOf("Meetings Northwind")), ["N-ONE"])
+    assert.deepEqual(ids(listOf("Meetings ")), ["S-ONE"])
+    assert.deepEqual(ids(listOf("Café")), ["C-ONE"])
+    assert.deepEqual(ids(listOf("*")), ["T-ONE"], "a folder named * is read by its name, alone, only by --folder")
+  })
+
+  test("line 9: probe answers the named folder's count, or the whole store's with --all-folders, the count of folders, and whether a folder named * exists; never a folder's name", () => {
     const r = variantRun(sb, "probe", ["--folder", "Meetings"])
     assert.equal(r.result?.outcome, "ok")
     assert.equal(r.result?.store, "readable")
     assert.deepEqual(r.result?.folder, { name: "Meetings", exists: true, memos: 8 })
-    assert.deepEqual(
-      r.result?.prefixed.map((f: any) => [f.name, f.memos]),
-      [
-        ["Meetings", 8],
-        ["Meetings Northwind", 1],
-      ]
-    )
     assert.equal(r.result?.folders, 4)
+    assert.equal(r.result?.star_folder, false)
+    assert.equal(r.result?.prefixed, undefined, "probe lists folder names by a prefix that is gone")
     const text = JSON.stringify(r.result)
-    assert.ok(!text.includes("Personal") && !text.includes("Meetings\u00a0x"), "a folder without the prefix is named")
+    for (const name of [FOLDERS[2], FOLDERS[3], FOLDERS[4]]) assert.ok(!text.includes(name), `probe names ${name}`)
+    const all = variantRun(sb, "probe", ["--all-folders"])
+    assert.equal(all.result?.outcome, "ok")
+    assert.deepEqual(all.result?.folder, { all: true, exists: true, memos: live(() => true).length })
+    const sb2 = sandbox()
+    syntheticStore(sb2.home, [{ id: "T-ONE", folder: 1, title: "t" }], { 1: "*" })
+    assert.equal(variantRun(sb2, "probe", ["--all-folders"]).result?.star_folder, true)
   })
 })
 

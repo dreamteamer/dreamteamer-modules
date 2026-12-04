@@ -4,8 +4,12 @@
 // `TAKE OVER`). The gate stops a slip, not a program that means to pass it: under `script`, with the word piped in,
 // it passes (measured by the design review; a test pins it). It refuses, naming the fix, off a Mac, on a HOME that is
 // not the user database's home, with no helper placed or another one, when the last read here was not `ok`, when the
-// folder setting fails the prefix rule, when another workspace here holds the folder, when another Mac holds intake,
-// and when the `node` that runs it lives where the agent would meet a consent prompt (~/Documents and the like).
+// folder setting is a name the helper refuses (a control character, or not 1 to 255 characters) or the last read found
+// no such folder, when another workspace here holds an overlapping folder (`*` overlaps every folder), when another
+// Mac holds intake, and when the `node` that runs it lives where the agent would meet a consent prompt (~/Documents
+// and the like). The folder it reads is recorded in auto.json (the agent cannot read .env, spec 23.4): a later edit of
+// the setting reaches the agent only through `auto on` again, and until then the step, `auto status`, `setup` and the
+// doctor print the mismatch line.
 // Then: the agent's code into C/app/<version>/, auto.json, the intake file and intake-seen.json, the baseline (a run
 // of the engine), the plist under ~/Library/LaunchAgents, and `launchctl bootstrap`.
 //
@@ -32,8 +36,16 @@ import {
   workspaceFiles,
   workspaceKey,
 } from "./paths.ts"
-import { DEFAULT_FOLDER, inScope, pinnedSha256, placedHelper, runCopy, type RunNote } from "./engine.ts"
-import { folderSetting, FOLDER_SETTING } from "./folder.ts"
+import { folderHolder, pinnedSha256, placedHelper, runCopy, type Claims, type RunNote } from "./engine.ts"
+import {
+  chosenFolder,
+  describeFolder,
+  folderMismatch,
+  validFolderName,
+  FOLDER_SETTING,
+  MAX_FOLDER_NAME,
+  STAR_FOLDER_LINE,
+} from "./folder.ts"
 import { INTAKE_FILE, readIntake, readSeen, whoHolds, writeIntake, writeSeen } from "./intake.ts"
 import {
   ensureMachineId,
@@ -324,14 +336,14 @@ export async function autoOn(o: AutoOptions): Promise<number> {
   const root = o.root
   const key = workspaceKey(root)
   const files = workspaceFiles(key, h)
-  const folder = folderSetting({ env, root }) ?? DEFAULT_FOLDER
-  if (!inScope(folder))
+  const folder = chosenFolder({ env, root })
+  if (!validFolderName(folder))
     return refuse(
       5,
-      `${FOLDER_SETTING} must be ${DEFAULT_FOLDER}, or ${DEFAULT_FOLDER}, a space and more; ${JSON.stringify(folder)} is not`
+      `${FOLDER_SETTING} is not a folder name the helper takes (1 to ${MAX_FOLDER_NAME} characters, no control character)`
     )
-  const last = readJSON<{ outcome?: unknown; instant?: unknown } | null>(files.lastRun, null)
-  if (last?.outcome === "no-folder")
+  const last = readJSON<{ outcome?: unknown; instant?: unknown; folder?: unknown } | null>(files.lastRun, null)
+  if (last?.outcome === "no-folder" && last.folder === folder)
     return refuse(
       5,
       `the last read here found no Voice Memos folder named ${JSON.stringify(folder)}; set ${FOLDER_SETTING} to a folder's name, then: dt run @dreamteamer/connectors-macos voice-memos-step --dry-run`
@@ -341,12 +353,11 @@ export async function autoOn(o: AutoOptions): Promise<number> {
       3,
       `the last read of the Voice Memos store on this Mac was not ok (${last ? String(last.outcome) : "none yet"}); a person grants the helper Full Disk Access and runs the first read: dt run @dreamteamer/connectors-macos voice-memos-step --dry-run`
     )
-  const claims = readJSON<Record<string, { key: string; name: string | null }>>(layout(h).folders, {})
-  const held = claims[folder.normalize("NFC")]
-  if (held && held.key !== key)
+  const held = folderHolder(readJSON<Claims>(layout(h).folders, {}), folder, key)
+  if (held)
     return refuse(
       6,
-      `the Voice Memos folder ${JSON.stringify(folder)} is held by the workspace ${held.name ?? held.key} on this Mac; a person frees it, in that workspace: npx dt-voice-memos folder release`
+      `the Voice Memos folder ${describeFolder(folder)} overlaps one held by the workspace ${held.name ?? held.key} on this Mac; a person frees it, in that workspace: npx dt-voice-memos folder release`
     )
   const read = readIntake(root)
   if (read.state === "unreadable") return refuse(7, `${INTAKE_FILE} cannot be read (${read.reason})`)
@@ -392,7 +403,13 @@ export async function autoOn(o: AutoOptions): Promise<number> {
     err.write(
       `auto on: the read that takes the baseline did not succeed (${baseline.outcome}${baseline.reason ? `: ${baseline.reason}` : ""}); nothing was switched on\n`
     )
-    return baseline.outcome === "folder-held" ? 6 : baseline.outcome === "busy" ? 1 : 3
+    return baseline.outcome === "folder-held"
+      ? 6
+      : baseline.outcome === "busy"
+        ? 1
+        : baseline.outcome === "no-folder"
+          ? 5
+          : 3
   }
 
   // the agent's code, its state, the intake file, the plist, launchd
@@ -423,7 +440,8 @@ export async function autoOn(o: AutoOptions): Promise<number> {
   }
   out.write(
     [
-      `automatic Voice Memos intake is on here, for ${JSON.stringify(folder)} of this workspace: memos reach this Mac's spool on their own, and /process-new-meetings files them.`,
+      `automatic Voice Memos intake is on here, for ${describeFolder(folder)} of this workspace: memos reach this Mac's spool on their own, and /process-new-meetings files them.`,
+      `the agent reads ${describeFolder(folder)} until auto on runs again: a later change of ${FOLDER_SETTING} reaches it only that way.`,
       `this Mac holds intake as ${JSON.stringify(name)}${who.holds === "other" ? ` (taken over from ${who.holder?.name ?? "another Mac"})` : ""}; the agent runs ${path.join(dir, "tick.js")}.`,
       `macOS shows a notice that a background item was added: it must stay on in System Settings → General → Login Items.`,
       `commit and push the intake file so your other Macs see it: git add ${INTAKE_FILE} && git commit -m "Voice Memos intake on ${name}" && git push`,
@@ -512,6 +530,9 @@ export function autoStatus(o: AutoOptions): number {
   const a = readAuto(key, h)
   const uid = o.uid ?? process.getuid?.() ?? 0
   const loaded = launchctl(["print", `gui/${uid}/${agentLabel(key)}`], env).status === 0
+  const setting = chosenFolder({ env, root: o.root })
+  const mismatch = a?.on ? folderMismatch(a.folder, setting) : null
+  const last = readJSON<{ star_folder?: unknown }>(files.lastRun, {})
   const read = readIntake(o.root)
   const holder = read.state === "ok" ? read.intake.holder : null
   const tick = readJSON<Record<string, any>>(files.tick, {})
@@ -525,7 +546,12 @@ export function autoStatus(o: AutoOptions): number {
   })()
   out.write(
     [
-      `automatic intake: ${a?.on ? "on" : "off"} here; the agent is ${loaded ? "loaded" : "not loaded"}`,
+      a?.on
+        ? `automatic intake: on here; the agent is ${loaded ? "loaded" : "not loaded"}`
+        : `automatic intake: off on this Mac; the agent is ${loaded ? "loaded (auto off takes it away)" : "not loaded"}`,
+      `folder: ${describeFolder(a?.on ? a.folder : setting)}`,
+      ...(mismatch ? [mismatch] : []),
+      ...(last.star_folder === true ? [STAR_FOLDER_LINE] : []),
       `intake: ${read.state === "unreadable" ? `the intake file cannot be read (${read.reason})` : holder ? `held by ${holder.name} since ${holder.since}` : "held by no Mac"}`,
       `last tick: ${lastTick ? `${lastTick.instant} ${lastTick.outcome}` : "none"}${tick.counts ? ` (${counted(tick.counts)})` : ""}`,
       `spool: ${spool} waiting to be filed`,

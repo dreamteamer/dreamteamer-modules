@@ -11,8 +11,10 @@
 //    nothing, starts no helper, says so with the fixes, counts what this Mac's spool holds. Exit 0.
 // 4. Otherwise: one run of the copy engine (`runCopy`, role `step`), then, under the Mac's lock, the filing of this
 //    workspace's spool into the recordings inbox (lib/voiceMemos/filing.ts).
-// 5. Prints one line of counts and the state of the automatic intake, never a title; and, when the baseline holds
-//    memos nobody copied, how a person copies those.
+// 5. Prints one line of counts, the folder (`folder: Meetings`, `folder: <name>`, `folder: every folder`) and the
+//    state of the automatic intake, never a title; when the agent reads another folder than the setting says, the
+//    mismatch line of spec 23.4; when the scope widened, how many earlier memos were left for --since; and, when the
+//    baseline holds memos nobody copied, how a person copies those.
 //
 // Exit codes: 0 · 2 usage · 3 the helper's read was refused, or the run failed · 4 the helper is not usable ·
 // 5 the folder setting is refused, or no such folder · 6 the folder is held by another workspace on this Mac ·
@@ -22,7 +24,13 @@ import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { findWorkspace } from "../lib/findWorkspace.ts"
-import { FOLDER_SETTING } from "../lib/folderSetting.ts"
+import {
+  FOLDER_SETTING,
+  MAX_FOLDER_NAME,
+  chosenFolder,
+  describeFolder,
+  folderMismatch,
+} from "../lib/voiceMemos/folder.ts"
 import { home as homeOf, layout, workspaceFiles, workspaceKey } from "../lib/voiceMemos/paths.ts"
 import {
   DEFAULT_FOLDER,
@@ -78,7 +86,7 @@ export function exitFor(outcome: Outcome): number {
     case "helper-differs":
       return 4
     case "no-folder":
-    case "out-of-scope":
+    case "bad-folder":
       return 5
     case "folder-held":
       return 6
@@ -214,8 +222,14 @@ export async function main(o: MainOptions = {}): Promise<number> {
   }
   const machine = machineState(home, o.hardware ?? readHardwareId)
   const who = whoHolds(read, machine)
-  const autoOn = readJSON<{ on?: unknown }>(files.auto, {}).on === true
-  const autoLine = `automatic intake: ${autoOn ? "on" : "off"} here`
+  const agent = readJSON<{ on?: unknown; folder?: unknown }>(files.auto, {})
+  const autoOn = agent.on === true
+  const setting = chosenFolder({ env, root })
+  const autoLine = `folder: ${describeFolder(setting)} · automatic intake: ${autoOn ? "on" : "off"} here`
+  const mismatch = autoOn && typeof agent.folder === "string" ? folderMismatch(agent.folder, setting) : null
+  const agentFolder = () => {
+    if (mismatch) out.write(`voice memos: ${mismatch}\n`)
+  }
   const waiting = spoolCount(key, home)
 
   if (who.foreign) {
@@ -275,6 +289,7 @@ export async function main(o: MainOptions = {}): Promise<number> {
     out.write(
       `voice memos (dry run): ${c.copied} to copy, ${waiting} to file, ${notYet} still being recorded or not synced, ${c.personal} personal left out · ${autoLine}\n`
     )
+    agentFolder()
     beforeIntake(out, note)
     return code
   }
@@ -290,7 +305,7 @@ export async function main(o: MainOptions = {}): Promise<number> {
       }
     }
   }
-  if (note.outcome !== "out-of-scope" && note.outcome !== "no-helper") writeStepNote(files.lastRun, note, filing, code)
+  if (note.outcome !== "bad-folder" && note.outcome !== "no-helper") writeStepNote(files.lastRun, note, filing, code)
   if (filing) {
     const again = c.disagreed + filing.disagreed
     out.write(
@@ -298,21 +313,28 @@ export async function main(o: MainOptions = {}): Promise<number> {
         (again > 0 ? `, ${again} to copy again` : "") +
         ` · ${autoLine}\n`
     )
+    agentFolder()
     beforeIntake(out, note)
   }
   if (note.outcome !== "ok") return explain(err, note, home, code, autoLine)
-  if (!filing)
+  if (!filing) {
     out.write(
       `voice memos: ${c.copied} copied; the spool is filed by the next step (the lock was held) · ${autoLine}\n`
     )
+    agentFolder()
+  }
   return code
 }
 
 function beforeIntake(out: Sink, note: RunNote) {
+  if (note.widened)
+    out.write(
+      `voice memos: folder changed: ${note.widened.left} earlier memos left for --since (npx dt-voice-memos --since <YYYY-MM-DD> copies those started on or after that day)\n`
+    )
   const n = note.counts.before_intake
   if (n > 0)
     out.write(
-      `voice memos: ${n} in ${note.folder} from before intake started here: npx dt-voice-memos --since <YYYY-MM-DD> copies those started on or after that day\n`
+      `voice memos: ${n} in ${describeFolder(note.folder)} from before intake started here: npx dt-voice-memos --since <YYYY-MM-DD> copies those started on or after that day\n`
     )
 }
 
@@ -335,17 +357,17 @@ function explain(err: Sink, note: RunNote, home: string, code: number, autoLine:
       break
     case "no-folder":
       err.write(
-        `voice memos: no Voice Memos folder has the name ${FOLDER_SETTING} gives (default ${DEFAULT_FOLDER}), so nothing was copied; set it to a folder's name as the Voice Memos app shows it. ${goesOn}\n`
+        `voice memos: no Voice Memos folder has the name ${FOLDER_SETTING} gives (${JSON.stringify(note.folder)}; default ${DEFAULT_FOLDER}, and * for every folder), so nothing was copied; set it to a folder's name exactly as the Voice Memos app shows it. ${goesOn}\n`
       )
       break
-    case "out-of-scope":
+    case "bad-folder":
       err.write(
-        `voice memos: ${FOLDER_SETTING} must be ${DEFAULT_FOLDER}, or ${DEFAULT_FOLDER}, a space and more (${DEFAULT_FOLDER} Northwind); ${JSON.stringify(note.folder)} is not, so nothing was read and no helper was started. ${goesOn}\n`
+        `voice memos: ${FOLDER_SETTING} is not a folder name the helper takes (1 to ${MAX_FOLDER_NAME} characters, no control character), so nothing was read and no helper was started. ${goesOn}\n`
       )
       break
     case "folder-held":
       err.write(
-        `voice memos: the Voice Memos folder ${JSON.stringify(note.folder)} is held by the workspace ${note.holder?.name ?? note.holder?.key ?? "another"} on this Mac (one workspace reads a folder here), so this workspace copies nothing; a person frees it, in that workspace: npx dt-voice-memos folder release. ${goesOn}\n`
+        `voice memos: the Voice Memos folder ${describeFolder(note.folder)} overlaps one held by the workspace ${note.holder?.name ?? note.holder?.key ?? "another"} on this Mac (one workspace reads a folder here), so this workspace copies nothing; a person frees it, in that workspace: npx dt-voice-memos folder release. ${goesOn}\n`
       )
       break
     case "no-helper":
