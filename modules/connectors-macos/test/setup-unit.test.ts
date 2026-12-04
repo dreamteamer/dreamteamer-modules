@@ -571,6 +571,21 @@ describe("the doctor's halves", { skip: macOnly }, () => {
     autoOn(m, { folder: "*" })
     assert.equal(row(rowsOf(m, { loaded: true }), "macos.voice-memos-auto").status, "ready")
   })
+
+  test("line 8: the agent leaves out Personal, .env says Private: the auto row is blocked with auto on as the fix; agreeing again, it is ready", () => {
+    const m = mac()
+    autoOn(m, { marker: "Personal" })
+    setEnv(m, "VOICE_MEMOS_PERSONAL_MARKER=Private\n")
+    const auto = row(rowsOf(m, { loaded: true }), "macos.voice-memos-auto")
+    assert.equal(auto.status, "blocked")
+    assert.equal(auto.detail, 'the agent leaves out titles starting with "Personal", .env says "Private"')
+    assert.match(auto.fix ?? "", /npx dt-voice-memos auto on, to change it/)
+    // the process's own variable wins over .env, as it does for the step
+    const own = rowsOf(m, { loaded: true }, { VOICE_MEMOS_PERSONAL_MARKER: "Personal" })
+    assert.equal(row(own, "macos.voice-memos-auto").status, "ready")
+    autoOn(m, { marker: "Private" })
+    assert.equal(row(rowsOf(m, { loaded: true }), "macos.voice-memos-auto").status, "ready")
+  })
 })
 
 // ── through the engine, on a packed install ─────────────────────────────────────────────────────────

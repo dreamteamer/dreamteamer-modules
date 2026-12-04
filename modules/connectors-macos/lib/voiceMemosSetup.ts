@@ -25,6 +25,7 @@ import { INTAKE_FILE, readIntake, whoHolds } from "./voiceMemos/intake.ts"
 import { machineState, readHardwareId, type HardwareReader } from "./voiceMemos/machine.ts"
 import { findLegacy } from "./voiceMemos/legacy.ts"
 import { printDisabled } from "./voiceMemos/parse.ts"
+import { markerMismatch, markerOrNull } from "./voiceMemos/personal.ts"
 import {
   chosenFolder,
   describeFolder,
@@ -356,6 +357,7 @@ export function inspect(ctx: SetupContext, options: Options = {}): { checks: Che
     const disabled =
       disabledList.status === 0 && printDisabled(disabledList.stdout).some(d => d.label === label && d.disabled)
     const tick = readJSON<{ last_tick?: { instant?: unknown; outcome?: unknown } }>(files.tick, {})
+    const marker = markerOrNull(env, root)
     if (machine?.foreign)
       agent({
         status: "blocked",
@@ -390,6 +392,12 @@ export function inspect(ctx: SetupContext, options: Options = {}): { checks: Che
       agent({
         status: "blocked",
         detail: `the agent reads ${describeFolder(auto.folder)}, .env says ${describeFolder(folder)}`,
+        fix: "a person, in a terminal of their own: npx dt-voice-memos auto on, to change it",
+      })
+    else if (markerMismatch(auto.marker, marker))
+      agent({
+        status: "blocked",
+        detail: `the agent leaves out titles starting with ${JSON.stringify(auto.marker)}, .env says ${JSON.stringify(marker)}`,
         fix: "a person, in a terminal of their own: npx dt-voice-memos auto on, to change it",
       })
     else {

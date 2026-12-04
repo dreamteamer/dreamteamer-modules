@@ -206,7 +206,9 @@ clone of the repository at the release tag, with the Swift toolchain the lock na
 - A memo whose title starts with the personal marker (`Personal` unless `VOICE_MEMOS_PERSONAL_MARKER` sets
   another; any letter case, after leading spaces) is never copied; it is counted. The marker is read as
   `VOICE_MEMOS_FOLDER` is, the process's variable first, then the workspace's `.env`; an empty one is refused.
-  `auto on` records it for the agent, and the step and `auto status` say when `.env` has changed since.
+  `auto on` records it for the agent, and the step, `auto status` and `dt doctor` say when `.env` has changed
+  since. Until then the step judges each spool item's title against its own marker before filing: one the agent
+  copied under the older marker is removed from the spool, never filed, and counted.
 - A file is named `YYYY-MM-DD HHMM <title>.m4a`; a `.qta` memo becomes an `.m4a` holding its stereo track (ffmpeg
   stream copy, no re-encode, at filing).
 - Every output, note, log and state file holds counts, never a memo's title. The one exception is a spool item's
