@@ -11,6 +11,12 @@ npx dreamteamer check
 
 ---
 
+## 0.1.2 — one capped line for engine 0.56.0
+
+Its description is one line of at most 120 characters, as engine 0.56.0's `dt check` asks of every module, and every skill description it ships fits 250. Nothing to do but the update above.
+
+---
+
 ## 0.1.0 — out of core, a package of its own
 
 `artifacts` shipped inside `@dreamteamer/core` through 0.11; from core 0.12.0 core is a preset of the small

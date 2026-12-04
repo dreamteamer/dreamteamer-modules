@@ -10,6 +10,12 @@ npx dreamteamer check
 
 ---
 
+## 0.2.2 — one capped line for engine 0.56.0
+
+`blurbs.raw_input` says it holds the person's own words, verbatim or empty, never reconstructed. A workspace rules file (DREAMTEAMER.md) that repeats this can drop the line after the update.
+
+---
+
 ## 0.2.0 — knowledge depends on companies and meetings, not core (CR-dt-008) — engine 0.49.0
 
 knowledge's `dependencies` are `@dreamteamer/companies` and `@dreamteamer/meetings`, the two modules

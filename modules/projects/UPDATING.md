@@ -11,6 +11,12 @@ npx dreamteamer check
 
 ---
 
+## 0.5.2 — one capped line for engine 0.56.0
+
+The `decisions` collection's `decision` field says it is the decision log: an answer given and each call made on someone's behalf is one record, searched before deciding. A workspace rules file that repeats this can drop the line after the update.
+
+---
+
 ## 0.5.0 — the code ships as its build
 
 Nothing to do but `npx dreamteamer update @dreamteamer/projects`. The package's code is TypeScript now and ships as its build, `dist/`; no collection, field, record or command changes.

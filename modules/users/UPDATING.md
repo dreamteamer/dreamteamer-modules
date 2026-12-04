@@ -11,6 +11,12 @@ npx dreamteamer check
 
 ---
 
+## 0.4.2 — one capped line for engine 0.56.0
+
+Its description is one line of at most 120 characters, as engine 0.56.0's `dt check` asks of every module, and every skill description it ships fits 250. Nothing to do but the update above.
+
+---
+
 ## 0.4.0 — the code ships as its build
 
 Nothing to do but `npx dreamteamer update @dreamteamer/users`. The package's code is TypeScript now and ships as its build, `dist/`; no collection, field, record or command changes.

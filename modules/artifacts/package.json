@@ -1,6 +1,6 @@
 {
 	"name": "@dreamteamer/artifacts",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"description": "Built pages a person opens — a pitch, a prototype, a report — kept as a folder whose index.html runs straight from disk.",
 	"license": "Apache-2.0",
 	"repository": {

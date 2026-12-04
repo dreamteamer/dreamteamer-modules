@@ -1,6 +1,6 @@
 {
 	"name": "@dreamteamer/ui-html",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "A page on a record: the html-page mixin, a field of static HTML the dreamteamer desktop app draws in a sandboxed frame.",
 	"license": "Apache-2.0",
 	"type": "module",
