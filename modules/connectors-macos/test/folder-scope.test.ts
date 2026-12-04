@@ -14,6 +14,7 @@ import path from "node:path"
 import { macOnly, cleanupSandboxes, addMemo, landed, workspaceIn, type SyntheticMemo } from "./helpers.ts"
 import { mac, sink, launcherOf, firstRead, on, tickOf, spool, type Mac } from "./fakeMac.ts"
 import { main as step } from "../bin/voice-memos-step.ts"
+import { run as cli } from "../bin/dt-voice-memos.ts"
 import { autoStatus, readAuto } from "../lib/voiceMemos/auto.ts"
 import { setup } from "../lib/voiceMemos/setup.ts"
 import { workspaceFiles, workspaceKey } from "../lib/voiceMemos/paths.ts"
@@ -223,6 +224,103 @@ describe("line 24: claim: * overlaps every folder on one Mac", { skip: macOnly }
       const files = workspaceFiles(workspaceKey(other), m.sb.home)
       assert.ok(!fs.existsSync(files.spool) || fs.readdirSync(files.spool).length === 0)
     })
+})
+
+// ── line 24 (claim), test-stage fix pass: claims released and swapped between two workspaces ──────────
+
+/** A step in `root` with its own inbox (no VOICE_MEMOS_INBOX: each workspace's .env names its INBOX_FOLDERS). */
+async function stepIn(m: Mac, root: string, argv: string[] = []) {
+  const out = sink()
+  const err = sink()
+  const launcher = launcherOf(m)
+  const { VOICE_MEMOS_INBOX: _, ...env } = m.env
+  const code = await step({
+    argv,
+    platform: "darwin",
+    env,
+    home: m.sb.home,
+    cwd: root,
+    out,
+    err,
+    launcher,
+    pinned: m.pinned,
+    hardware: () => m.hw,
+  })
+  return { code, out: out.text(), err: err.text(), calls: launcher.calls }
+}
+
+/** `npx dt-voice-memos folder release` in `root`, a person with a terminal. */
+async function release(m: Mac, root: string) {
+  const out = sink()
+  const code = await cli(["folder", "release"], {
+    env: m.env,
+    platform: "darwin",
+    home: m.sb.home,
+    cwd: root,
+    out,
+    err: out,
+    tty: { in: true, out: true },
+  })
+  assert.equal(code, 0, out.text())
+}
+
+/** A second workspace on the fake Mac with its own inbox and folder setting. */
+function workspaceWith(m: Mac, name: string, folder: string) {
+  const root = workspaceIn(m.sb, name)
+  const inbox = path.join(m.sb.dir, `inbox-${name}`)
+  fs.mkdirSync(inbox, { recursive: true })
+  const write = (f: string) =>
+    fs.writeFileSync(path.join(root, ".env"), `VOICE_MEMOS_FOLDER=${f}\nINBOX_FOLDERS=${inbox}\n`)
+  write(folder)
+  const inboxIds = (memos: SyntheticMemo[]) => {
+    const dir = path.join(inbox, "meeting-recordings")
+    const names = fs.existsSync(dir) ? fs.readdirSync(dir) : []
+    return memos.filter(x => names.some(n => n.endsWith(`${x.title}.m4a`))).map(x => x.id)
+  }
+  return { root, setFolder: write, inboxIds }
+}
+
+describe("line 24: claim: claims released and swapped between two workspaces", { skip: macOnly }, () => {
+  test("line 24: claim: a memo one workspace filed is not copied again by the other after the claims are released and swapped (every folder against one)", async () => {
+    const m = mac(FIVE)
+    const x1: SyntheticMemo = { id: "X-ONE", folder: 1, title: "swap one" }
+    const x2: SyntheticMemo = { id: "X-TWO", folder: 1, title: "swap two" }
+    const w1 = workspaceWith(m, "w-one", '"*"')
+    const w2 = workspaceWith(m, "w-two", "Meetings")
+    // w1 reads every folder: its first run takes the baseline, then it files a memo added after it
+    assert.equal((await stepIn(m, w1.root)).code, 0)
+    addMemo(m.sb.home, x1)
+    assert.equal((await stepIn(m, w1.root)).code, 0)
+    assert.deepEqual(w1.inboxIds([x1, x2]), ["X-ONE"])
+    // w2 on Meetings is refused while w1 holds *
+    const refused = await stepIn(m, w2.root)
+    assert.equal(refused.code, 6, refused.out + refused.err)
+    assert.equal(refused.calls.length, 0)
+    // w1 frees it; w2 takes its baseline, then files a memo added after it
+    await release(m, w1.root)
+    assert.equal((await stepIn(m, w2.root)).code, 0)
+    addMemo(m.sb.home, x2)
+    const filed2 = await stepIn(m, w2.root)
+    assert.equal(filed2.code, 0, filed2.out + filed2.err)
+    assert.deepEqual(w2.inboxIds([x1, x2]), ["X-TWO"])
+    // w1 on * is refused while w2 holds Meetings; w2 frees it; w1, now on Meetings, runs
+    assert.equal((await stepIn(m, w1.root)).code, 6)
+    await release(m, w2.root)
+    w1.setFolder("Meetings")
+    const back = await stepIn(m, w1.root)
+    assert.equal(back.code, 0, back.out + back.err)
+    assert.deepEqual(
+      w1.inboxIds([x1, x2]),
+      ["X-ONE"],
+      "the memo w2 filed was filed again by w1: one memo in two inboxes"
+    )
+    // and w2, back on every folder after w1 freed nothing: refused, naming w1
+    w2.setFolder('"*"')
+    const last = await stepIn(m, w2.root)
+    assert.equal(last.code, 6, last.out + last.err)
+    assert.match(last.err, /held by the workspace w-one\b/)
+    assert.deepEqual(w2.inboxIds([x1, x2]), ["X-TWO"])
+  })
 })
 
 // ── line 24 (edit after on) and line 26 ────────────────────────────────────────────────────────────

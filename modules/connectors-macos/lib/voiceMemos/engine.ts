@@ -241,6 +241,34 @@ class CopiedList {
 
 const copiedOf = (files: Files) => new CopiedList(files.copied)
 
+/**
+ * The ids every OTHER workspace on this Mac has copied (their copied.tsv, read only): one memo goes into one
+ * workspace on this Mac, so a run never copies an id another workspace's list holds, whatever claims were released
+ * and taken meanwhile (9.6; test-stage finding: claims swapped between two workspaces filed one memo into both).
+ */
+function copiedElsewhere(h: string, key: string): Set<string> {
+  const ids = new Set<string>()
+  let keys: string[] = []
+  try {
+    keys = fs.readdirSync(layout(h).state).filter(n => /^[0-9a-f]{12}$/.test(n) && n !== key)
+  } catch {
+    return ids
+  }
+  for (const k of keys) {
+    let text = ""
+    try {
+      text = fs.readFileSync(workspaceFiles(k, h).copied, "utf8")
+    } catch {
+      continue
+    }
+    for (const line of text.split("\n")) {
+      const id = line.split("\t")[0]
+      if (id && line.includes("\t")) ids.add(id)
+    }
+  }
+  return ids
+}
+
 // ── the spool ──────────────────────────────────────────────────────────────────────────────────────
 
 interface Sidecar {
@@ -542,6 +570,7 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
     // choose
     const copied = copiedOf(files)
     const have = copied.ids()
+    const elsewhere = copiedElsewhere(h, key)
     const retry = readJSON<Record<string, string>>(files.retry, {})
     const retryBefore = JSON.stringify(retry)
     const sinceMs = o.since ? localDayStart(o.since) : null
@@ -554,7 +583,7 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
     const candidates: Memo[] = []
     for (const m of memos) {
       const started = m.started ? Date.parse(m.started) : NaN
-      if (have.has(m.id)) {
+      if (have.has(m.id) || elsewhere.has(m.id)) {
         counts.already++
         continue
       }
