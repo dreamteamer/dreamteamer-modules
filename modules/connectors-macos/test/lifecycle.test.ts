@@ -305,6 +305,25 @@ describe("line 13: from 0.2.0", { skip: macOnly }, () => {
     assert.ok(!fs.existsSync(marker), "an old helper was started")
   })
 
+  test("line 13: a line of 0.2.0's list that cannot be read is counted in the first run's output, never shown", async () => {
+    const m = bareMac()
+    const h = m.sb.home
+    fs.mkdirSync(path.dirname(LEGACY.list(h)), { recursive: true })
+    fs.writeFileSync(
+      LEGACY.list(h),
+      "M-ONE\t2026-11-17\tone.m4a\nM-TWO\t2026-11-18\ttwo\twith a tab.m4a\nM-THREE\t2026-11-19\tthree.m4a\nM-ONLY-ID\n\n"
+    )
+    await cli(m, ["setup"], { terminal: false, pinned: PIN })
+    const copy = await cli(m, ["copy"], { pinned: PIN })
+    assert.equal(copy.code, 0, copy.out + copy.err)
+    const copied = fs.readFileSync(workspaceFiles(m.key, h).copied, "utf8")
+    for (const id of ["M-ONE", "M-TWO", "M-THREE"]) assert.match(copied, new RegExp(`^${id}\\t`, "m"))
+    assert.doesNotMatch(copied, /M-ONLY-ID/)
+    const said = copy.out + copy.err
+    assert.match(said, /^voice memos: 1 line of 0\.2\.0's list could not be read and was not carried over/m, said)
+    assert.doesNotMatch(said, /M-ONLY-ID|one\.m4a|with a tab/, "a line of the old list was shown")
+  })
+
   test("line 13: setup --retire-now asks RETIRE before a read; with VOICE_MEMOS_FOLDER set, the 0.2.0 folder sentence is not said", async () => {
     const m = bareMac()
     markerProgram(LEGACY.helper(m.sb.home), path.join(m.sb.dir, "old-helper-started"))

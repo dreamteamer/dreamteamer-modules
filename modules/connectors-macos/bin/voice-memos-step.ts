@@ -357,6 +357,11 @@ export async function main(o: MainOptions = {}): Promise<number> {
 }
 
 function beforeIntake(out: Sink, note: RunNote) {
+  const skipped = note.legacy_skipped ?? 0
+  if (skipped > 0)
+    out.write(
+      `voice memos: ${skipped} ${skipped === 1 ? "line" : "lines"} of 0.2.0's list could not be read and ${skipped === 1 ? "was" : "were"} not carried over; a memo such a line named that is still in the folder went into the baseline, so it is not copied again\n`
+    )
   if (note.widened)
     out.write(
       `voice memos: folder changed: ${note.widened.left} earlier memos left for --since (npx dt-voice-memos --since <YYYY-MM-DD> copies those started on or after that day)\n`

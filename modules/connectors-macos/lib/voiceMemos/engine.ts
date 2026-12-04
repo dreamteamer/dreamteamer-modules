@@ -72,6 +72,8 @@ export interface RunNote {
   star_folder?: boolean
   /** the scope widened (spec 23.4, 9.4): how many memos the new scope held before the change, left for --since */
   widened?: { from: string[]; left: number }
+  /** how many lines of 0.2.0's lists could not be read when this run seeded copied.tsv from them (13 step 3) */
+  legacy_skipped?: number
   /** the Mac's lock folder, when it cannot be read (lock-unreadable) */
   lock?: string
   /** the sha256 of the helper this run would start (the pin): the doctor's access row vouches only for that helper */
@@ -479,6 +481,7 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
   isPersonal("", marker) // an empty marker stops here, before anything is read
   const counts = zero()
   const helperSha = o.pinned === undefined ? pinnedSha256() : o.pinned
+  let legacySkipped = 0
   const note = (outcome: Outcome, extra: Partial<RunNote> = {}): RunNote => ({
     instant: iso(now()),
     role: o.role,
@@ -487,6 +490,7 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
     counts,
     helper_sha256: helperSha ?? null,
     ...(o.dryRun ? { dry_run: true } : {}),
+    ...(legacySkipped > 0 ? { legacy_skipped: legacySkipped } : {}),
     ...extra,
   })
   const writeNote = (n: RunNote) => {
@@ -550,7 +554,7 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
     if (o.dryRun) for (const d of [l.run, l.export, l.tmp]) emptyFolder(d)
     else recover(files, l)
     if (!o.dryRun && o.legacyList && !fs.existsSync(files.baseline))
-      for (const list of ([] as string[]).concat(o.legacyList)) seedFromLegacy(key, list, h)
+      for (const list of ([] as string[]).concat(o.legacyList)) legacySkipped += seedFromLegacy(key, list, h).skipped
 
     // list
     const job = jobId(o.role)
@@ -843,18 +847,24 @@ export function removeCopies(key: string, ids: string[], lock: Lock, at: (point:
   return removed
 }
 
-/** 13 step 3: 0.2.0's list (`<uuid>\t<day>\t<file name>`) into copied.tsv as ids and days, never its file names. */
-export function seedFromLegacy(key: string, file: string, h: string = homeOf()): number {
+/**
+ * 13 step 3: 0.2.0's list (`<uuid>\t<day>\t<file name>`) into copied.tsv as ids and days, never its file names.
+ * `skipped` counts the lines that are not blank and cannot be read that way (test-stage finding: they went uncounted);
+ * the step prints the count, never a line.
+ */
+export function seedFromLegacy(key: string, file: string, h: string = homeOf()): { seeded: number; skipped: number } {
   let text: string
   try {
     text = fs.readFileSync(file, "utf8")
   } catch {
-    return 0
+    return { seeded: 0, skipped: 0 }
   }
   const entries: [string, string][] = []
+  let skipped = 0
   for (const line of text.split("\n")) {
     const m = /^([A-Za-z0-9-]{1,64})\t(\d{4}-\d{2}-\d{2})(?:\t|$)/.exec(line)
     if (m) entries.push([m[1], m[2]])
+    else if (line.trim() !== "") skipped++
   }
-  return copiedOf(workspaceFiles(key, h)).seed(entries)
+  return { seeded: copiedOf(workspaceFiles(key, h)).seed(entries), skipped }
 }
