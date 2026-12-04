@@ -58,7 +58,8 @@ describe("one reader for the setting", () => {
     // the engine's environment does not carry the spaced line; the doctor still reads it from the file
     const rows = inspect({ root: sb.dir, env: sandboxed({ ...sb.env }) }, { platform: "darwin" }).checks
     const folder = rows.find(r => r.id === "macos.voice-memos-folder")
-    assert.equal(folder?.detail, 'only "Meetings"')
+    // 0.3.0's row names the folder as the setting chose it (spec 23.4): "(default)" only when the line is unset
+    assert.equal(folder?.detail, "Meetings (not read yet)")
   })
 })
 

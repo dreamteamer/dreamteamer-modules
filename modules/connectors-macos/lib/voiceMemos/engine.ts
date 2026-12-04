@@ -62,6 +62,8 @@ export interface RunNote {
   star_folder?: boolean
   /** the scope widened (spec 23.4, 9.4): how many memos the new scope held before the change, left for --since */
   widened?: { from: string[]; left: number }
+  /** the sha256 of the helper this run would start (the pin): the doctor's access row vouches only for that helper */
+  helper_sha256?: string | null
 }
 
 export interface RunOptions {
@@ -421,12 +423,14 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
   const marker = o.marker ?? personalMarker(env)
   isPersonal("", marker) // an empty marker stops here, before anything is read
   const counts = zero()
+  const helperSha = o.pinned === undefined ? pinnedSha256() : o.pinned
   const note = (outcome: Outcome, extra: Partial<RunNote> = {}): RunNote => ({
     instant: iso(now()),
     role: o.role,
     outcome,
     folder,
     counts,
+    helper_sha256: helperSha ?? null,
     ...(o.dryRun ? { dry_run: true } : {}),
     ...extra,
   })
