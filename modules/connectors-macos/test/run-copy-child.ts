@@ -4,9 +4,9 @@
 //   node run-copy-child.ts '<json>'
 //     { mode: "run", home, workspace, role, program, env, waitMs?, killAt?, since?, previousUntil?, now? }
 //       → prints the run's note as JSON; with killAt, SIGKILLs itself at that point of the run
-//     { mode: "hold", home, key, role, holdMs, lockOptions? }
-//       → acquires the lock (waitMs 0), prints {"held": true|false, "pid": …}, holds it holdMs, releases, prints
-//         {"released": <bool>}
+//     { mode: "hold", home, key, role, holdMs, lockOptions?, startDelayMs? }
+//       → after startDelayMs (a child slow to start, as on a loaded Mac), acquires the lock (waitMs 0), prints
+//         {"held": true|false, "pid": …}, holds it holdMs, releases, prints {"released": <bool>}
 import { runCopy } from "../lib/voiceMemos/engine.ts"
 import { acquire } from "../lib/voiceMemos/lock.ts"
 import { directLauncher } from "./launchers.ts"
@@ -15,6 +15,7 @@ const o = JSON.parse(process.argv[2])
 const say = (x: unknown) => process.stdout.write(JSON.stringify(x) + "\n")
 
 if (o.mode === "hold") {
+  if (o.startDelayMs) await new Promise(resolve => setTimeout(resolve, o.startDelayMs))
   const lock = await acquire(o.role ?? "step", o.key, { waitMs: 0, home: o.home, ...(o.lockOptions ?? {}) })
   say({ held: lock !== null, pid: process.pid })
   if (lock) {

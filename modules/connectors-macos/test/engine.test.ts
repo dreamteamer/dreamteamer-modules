@@ -377,26 +377,43 @@ describe(
   "line 6: (c) the lock: proved live by its holder, taken over when stale, never released for another",
   { skip: macOnly },
   () => {
-    const hold = (home: string, key: string, holdMs: number, lockOptions: Record<string, unknown> = {}) =>
-      new Promise<{ held: boolean; released?: boolean; pid: number }>(resolve => {
+    // A child that holds the lock: `ready` resolves on its "held" line, so a test's clock starts when the child has
+    // the lock, not when it was spawned (a child slow to start on a loaded Mac does not fail the test); `done` on exit.
+    const hold = (
+      home: string,
+      key: string,
+      holdMs: number,
+      lockOptions: Record<string, unknown> = {},
+      startDelayMs = 0
+    ) => {
+      let ready!: (said: { held: boolean; pid: number }) => void
+      const readyP = new Promise<{ held: boolean; pid: number }>(r => (ready = r))
+      const done = new Promise<{ held: boolean; released?: boolean; pid: number }>(resolve => {
         const p = spawn(
           process.execPath,
-          [CHILD, JSON.stringify({ mode: "hold", home, key, role: "step", holdMs, lockOptions })],
+          [CHILD, JSON.stringify({ mode: "hold", home, key, role: "step", holdMs, lockOptions, startDelayMs })],
           {
             stdio: ["ignore", "pipe", "inherit"],
           }
         )
         let out = ""
-        p.stdout.on("data", d => (out += d))
+        p.stdout.on("data", d => {
+          out += d
+          const first = out.split("\n")[0]
+          if (out.includes("\n")) ready(JSON.parse(first))
+        })
         p.on("exit", () => {
           const said = out
             .trim()
             .split("\n")
             .filter(Boolean)
             .map(l => JSON.parse(l))
+          ready({ held: false, pid: p.pid ?? 0, ...said[0] })
           resolve(Object.assign({}, ...said))
         })
       })
+      return { ready: readyP, done }
+    }
     const until = (ms: number) => new Promise(r => setTimeout(r, ms))
 
     test("line 6: (c) the constants are a 30-second heartbeat and a 3-minute staleness", () => {
@@ -406,22 +423,24 @@ describe(
 
     test("line 6: (c) a live holder keeps the lock past the stale age by its heartbeat, whatever its command line", async () => {
       const sb = sandbox()
-      // scaled: a heartbeat every 100 ms, stale after 600 ms; the holder lives four times that
+      // scaled: a heartbeat every 100 ms, stale after 600 ms. Each child starts 1 s late (as on a loaded Mac), and
+      // every clock below starts at its "held" line, so the result does not depend on how fast a child starts.
       const scaled = { heartbeatMs: 100, staleMs: 600 }
-      const holder = hold(sb.home, "k1", 2400, scaled)
-      await until(400)
+      const holder = hold(sb.home, "k1", 4000, scaled, 1000)
+      assert.equal((await holder.ready).held, true)
       for (let i = 0; i < 6; i++) {
+        await until(300) // 1.8 s in all: three times the stale age
         assert.equal(await acquire("tick", "k2", { waitMs: 0, home: sb.home, ...scaled }), null, `taken at ${i}`)
-        await until(300)
       }
-      const h = await holder
+      const h = await holder.done
       assert.deepEqual([h.held, h.released], [true, true])
       // the control: the same holder without its heartbeat loses the lock once it is older than the stale age
-      const silent = hold(sb.home, "k1", 2400, { heartbeatMs: 0, staleMs: 600 })
-      await until(1200)
+      const silent = hold(sb.home, "k1", 4000, { heartbeatMs: 0, staleMs: 600 }, 1000)
+      assert.equal((await silent.ready).held, true)
+      await until(900)
       const taker = await acquire("tick", "k2", { waitMs: 0, home: sb.home, ...scaled })
       assert.ok(taker, "a lock with no heartbeat for longer than the stale age was not taken over")
-      const s = await silent
+      const s = await silent.done
       assert.equal(s.released, false, "the holder whose lock was taken over removed its successor's")
       assert.ok(fs.existsSync(layout(sb.home).lock), "the successor's lock is gone")
       assert.equal(taker.release(), true)
