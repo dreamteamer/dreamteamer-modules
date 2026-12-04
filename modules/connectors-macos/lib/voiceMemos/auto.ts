@@ -413,14 +413,24 @@ export async function autoOn(o: AutoOptions): Promise<number> {
   const version = o.version ?? packageVersion()
 
   // the baseline (9.4), before the agent can tick: every settled id the folder holds now, written only when this Mac
-  // newly takes intake (the first auto on, after auto off, --take-over, or another Mac held it). Run again on the
+  // newly takes intake (the first auto on after another Mac held intake or with no baseline here, after auto off,
+  // --take-over, or another Mac held it). Run again on the
   // holder (an updated package, a changed folder) it keeps the baseline, widened through 23.4 for a wider folder, so
   // a memo the agent had not copied yet is still copied (line 27).
   const holdsAlready = readAuto(key, h)?.on === true && who.holds === "this" && !who.foreign && !o.takeOver
+  // A Mac whose own step has copied this workspace by hand (it has a baseline) while no Mac ever held intake (no
+  // holder, no previous one) keeps its baseline too: no other Mac's filing is to be left out, and a new baseline would
+  // hold a settled memo its step had not copied yet, which no Mac would then file (test-stage finding).
+  const neverHeld =
+    who.holds === "none" &&
+    !who.foreign &&
+    !o.takeOver &&
+    !(read.state === "ok" && read.intake.previous) &&
+    fs.existsSync(files.baseline)
   const baseline: RunNote = await runCopy({
     workspace: root,
     role: "manual",
-    rebaseline: !holdsAlready,
+    rebaseline: !holdsAlready && !neverHeld,
     home: h,
     env,
     now,

@@ -849,6 +849,55 @@ describe("line 27: auto on run again on the Mac that holds intake", { skip: macO
   })
 })
 
+describe("line 27: a Mac whose own step copied with no intake holder, newly taking intake", { skip: macOnly }, () => {
+  const stepHere = async (m: Mac) => {
+    const out = sink()
+    const code = await step({
+      argv: [],
+      platform: "darwin",
+      env: m.env,
+      home: m.sb.home,
+      cwd: m.ws,
+      out,
+      err: out,
+      launcher: launcherOf(m),
+      pinned: m.pinned,
+      hardware: () => m.hw,
+    })
+    assert.equal(code, 0, out.text())
+  }
+
+  test("line 27: a settled memo this Mac's step had not copied yet, with no Mac ever holding intake, is copied by the agent after the first auto on", async () => {
+    const m = mac([])
+    await stepHere(m) // the step copies by hand (no intake file): its first run takes the baseline of an empty folder
+    addMemo(m.sb.home, { id: "M-SETTLED", folder: 1, title: "new meeting" })
+    addMemo(m.sb.home, { id: "M-RECORDING", folder: 1, title: "soon meeting", duration: 0 })
+    const r = await on(m)
+    assert.equal(r.code, 0, r.out + r.err)
+    assert.ok(
+      !fs.readFileSync(m.files.baseline, "utf8").includes("M-SETTLED"),
+      "auto on put a memo no Mac had copied into the baseline: no Mac files it"
+    )
+    const t = await tickOf(m, { storeMtime: () => Math.random() })
+    assert.equal(t.outcome, "ok")
+    assert.deepEqual(spool(m), ["M-SETTLED.json", "M-SETTLED.m4a"])
+  })
+
+  test("line 27: a Mac taking intake after another Mac held it still writes a new baseline (that Mac may have filed what is there)", async () => {
+    const m = mac([])
+    await stepHere(m)
+    writeIntake(m.ws, { mac: "the-other-mac", name: "Mac14,2 beef" }, "taken over")
+    writeIntake(m.ws, null, "switched off")
+    addMemo(m.sb.home, { id: "M-OTHER", folder: 1, title: "new meeting" })
+    const r = await on(m)
+    assert.equal(r.code, 0, r.out + r.err)
+    assert.ok(fs.readFileSync(m.files.baseline, "utf8").includes("M-OTHER"))
+    const t = await tickOf(m, { storeMtime: () => Math.random() })
+    assert.equal(t.outcome, "ok")
+    assert.deepEqual(spool(m), [])
+  })
+})
+
 // ── no title in what the agent leaves ──────────────────────────────────────────────────────────────
 
 describe("the agent leaves no title", { skip: macOnly }, () => {
