@@ -934,3 +934,55 @@ describe("line 6: a spool on a full volume", { skip: macOnly }, () => {
     assert.deepEqual(fakeSpool(m), [])
   })
 })
+
+// ── line 7, test-stage fix pass: a .qta waits in the spool while ffmpeg cannot be started ────────────────
+
+describe("line 7: filing without ffmpeg", { skip: macOnly }, () => {
+  test("line 7: without ffmpeg and ffprobe on PATH a .qta stays in the spool and its line in the list, a line names ffmpeg, and the next run with ffmpeg files it", async () => {
+    const m = mac()
+    const stepWith = async (PATH: string) => {
+      const out = fakeSink()
+      const err = fakeSink()
+      const was = process.env.PATH
+      process.env.PATH = PATH // what a spawn without its own environment would see
+      try {
+        const code = await step({
+          argv: [],
+          platform: "darwin",
+          env: { ...m.env, PATH },
+          home: m.sb.home,
+          cwd: m.ws,
+          out,
+          err,
+          launcher: launcherOf(m),
+          pinned: m.pinned,
+          hardware: () => m.hw,
+        })
+        return { code, out: out.text(), err: err.text() }
+      } finally {
+        process.env.PATH = was
+      }
+    }
+    const full = m.env.PATH
+    assert.equal((await stepWith(full)).code, 0) // the baseline
+    addMemo(m.sb.home, { id: "Q-ONE", folder: 1, title: "quicktime meeting", ext: "qta", started: 900 })
+    addMemo(m.sb.home, { id: "A-ONE", folder: 1, title: "aac meeting", started: 800 })
+    const bare = await stepWith("/usr/bin:/bin:/usr/sbin:/sbin")
+    assert.equal(bare.code, 0, bare.out + bare.err)
+    assert.match(bare.out, /^voice memos: 1 filed into the inbox, /m)
+    assert.match(bare.out + bare.err, /ffmpeg/, "no line names ffmpeg")
+    assert.doesNotMatch(bare.out, /to copy again/)
+    assert.deepEqual(fakeSpool(m), ["Q-ONE.json", "Q-ONE.qta"], "the .qta left the spool")
+    assert.ok(fs.readFileSync(m.files.copied, "utf8").includes("Q-ONE\t"), "the .qta's line left the list")
+    const again = await stepWith(full)
+    assert.equal(again.code, 0, again.out + again.err)
+    const inbox = fs.readdirSync(path.join(m.sb.inbox, "meeting-recordings"))
+    assert.equal(
+      inbox.filter(n => n.endsWith("quicktime meeting.m4a")).length,
+      1,
+      "the .qta was not filed once ffmpeg was there"
+    )
+    assert.equal(inbox.filter(n => n.endsWith("aac meeting.m4a")).length, 1)
+    assert.deepEqual(fakeSpool(m), [])
+  })
+})

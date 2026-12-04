@@ -315,7 +315,7 @@ export async function main(o: MainOptions = {}): Promise<number> {
     const lock = await acquire("step", key, { waitMs: o.waitMs ?? 120_000, home })
     if (lock) {
       try {
-        filing = fileSpool(root, { inbox, lock, marker, home, now })
+        filing = fileSpool(root, { inbox, lock, marker, home, now, env })
       } finally {
         lock.release()
       }
@@ -335,6 +335,10 @@ export async function main(o: MainOptions = {}): Promise<number> {
         ` · ${autoLine}\n`
     )
     beforeIntake(out, note)
+    if (filing.waiting_ffmpeg > 0)
+      out.write(
+        `voice memos: ${filing.waiting_ffmpeg} wait in this Mac's spool for ffmpeg and ffprobe, which filing needs and this step cannot start (not on its PATH): install them (brew install ffmpeg) and run again; nothing is copied again\n`
+      )
     if (filing.stopped) {
       err.write(
         `voice memos: the filing stopped (${filing.stopped.error}) while filing into ${filing.stopped.folder}: a folder that cannot be written, or a full disk; what was not filed waits in this Mac's spool, and the next step files it. The pipeline goes on with the inbox as it is.\n`

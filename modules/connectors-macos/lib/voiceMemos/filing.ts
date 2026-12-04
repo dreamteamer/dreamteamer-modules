@@ -41,6 +41,11 @@ export interface Filing {
   /** whole items still in the spool after the filing */
   in_spool: number
   /**
+   * items left whole in the spool because ffmpeg or ffprobe, which filing them needs (a `.qta`, or a length still to
+   * check), cannot be started on the step's PATH: not a disagreement, so their lines stay and the next step files them
+   */
+  waiting_ffmpeg: number
+  /**
    * the filing stopped on an error it cannot go on from (the inbox folder cannot be written, the disk is full): the
    * error as errorLine says it (a code, never a path) and the inbox folder; what was not filed waits in the spool
    */
@@ -161,25 +166,36 @@ function writeWhole(file: string, text: string) {
   fs.renameSync(part, file)
 }
 
-/** The length ffprobe reads, in seconds, or null when it reads none. */
-export function ffprobeDuration(file: string): number | null {
+/** A tool that cannot be started at all (not on the PATH it is looked for on), as opposed to one that ran and failed. */
+const NO_TOOL = "no-tool" as const
+const notStarted = (r: { error?: Error }) => (r.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT"
+
+/** The length ffprobe reads, in seconds, or null when it reads none; `no-tool` when ffprobe cannot be started. */
+export function ffprobeDuration(file: string, env?: Env): number | null | typeof NO_TOOL {
   const r = spawnSync(
     "ffprobe",
     ["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", file],
-    { encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "ignore"] }
+    {
+      encoding: "utf8",
+      timeout: 60_000,
+      stdio: ["ignore", "pipe", "ignore"],
+      env: env as NodeJS.ProcessEnv | undefined,
+    }
   )
+  if (notStarted(r)) return NO_TOOL
   if (r.status !== 0) return null
   const n = Number.parseFloat((r.stdout ?? "").trim())
   return Number.isFinite(n) ? n : null
 }
 
-/** A `.qta`'s first audio track into an `.m4a`, stream copied; false when ffmpeg could not. */
-function convertQta(from: string, to: string): boolean {
+/** A `.qta`'s first audio track into an `.m4a`, stream copied; false when ffmpeg could not; `no-tool` when it cannot start. */
+function convertQta(from: string, to: string, env?: Env): boolean | typeof NO_TOOL {
   const r = spawnSync(
     "ffmpeg",
     ["-nostdin", "-loglevel", "error", "-y", "-i", from, "-map", "0:a:0", "-c", "copy", "-f", "ipod", to],
-    { stdio: "ignore", timeout: 600_000 }
+    { stdio: "ignore", timeout: 600_000, env: env as NodeJS.ProcessEnv | undefined }
   )
+  if (notStarted(r)) return NO_TOOL
   return r.status === 0 && fs.existsSync(to)
 }
 
@@ -232,14 +248,15 @@ export function fileSpool(
     marker,
     home,
     now = Date.now,
-  }: { inbox: string; lock: Lock; marker: string; home?: string; now?: () => number }
+    env,
+  }: { inbox: string; lock: Lock; marker: string; home?: string; now?: () => number; env?: Env }
 ): Filing {
   if (!lock || !lock.live()) throw new Error("filing needs the Mac's lock, held and live")
   const key = keyOf(workspace)
   const h = home ?? lock.home
   const files = workspaceFiles(key, h)
   const dest = path.join(inbox, INBOX_SUBFOLDER)
-  const counts: Filing = { filed: 0, disagreed: 0, held: 0, personal: 0, in_spool: 0 }
+  const counts: Filing = { filed: 0, disagreed: 0, held: 0, personal: 0, in_spool: 0, waiting_ffmpeg: 0 }
   isPersonal("", marker) // an empty marker stops here, before anything is filed
   const all = wholeItems(files.spool)
   if (all.length === 0) return counts
@@ -306,15 +323,29 @@ export function fileSpool(
         disagree()
         continue
       }
+      // a tool filing needs that cannot be started is not a disagreement: the item waits, whole, with its line
+      const waitForTool = () => {
+        fs.rmSync(part, { force: true })
+        counts.waiting_ffmpeg++
+      }
       if (sidecar.ext === "qta") {
-        if (!convertQta(audio, part)) {
+        const converted = convertQta(audio, part, env)
+        if (converted === NO_TOOL) {
+          waitForTool()
+          continue
+        }
+        if (!converted) {
           disagree()
           continue
         }
       } else fs.copyFileSync(audio, part)
 
       if (sidecar.length !== "checked" && typeof sidecar.duration === "number") {
-        const length = ffprobeDuration(part)
+        const length = ffprobeDuration(part, env)
+        if (length === NO_TOOL) {
+          waitForTool()
+          continue
+        }
         if (length === null || Math.abs(length - sidecar.duration) > Math.max(2, sidecar.duration * 0.01)) {
           disagree()
           continue
