@@ -25,13 +25,39 @@ export const MAX_FOLDER_NAME = 255
 
 type Env = Record<string, string | undefined>
 
-/** The value of one .env line when it sets VOICE_MEMOS_FOLDER; undefined for any other line, null for an empty value. */
-export function folderLine(line: string): string | null | undefined {
-  const m = /^\s*(?:export\s+)?VOICE_MEMOS_FOLDER\s*=(.*)$/.exec(line)
-  if (!m) return undefined
-  let v = m[1].trim()
+/**
+ * The value of one .env line when it sets `setting`; undefined for any other line, null for an empty value. The one
+ * parser of the package's .env settings (VOICE_MEMOS_FOLDER, VOICE_MEMOS_PERSONAL_MARKER).
+ */
+export function settingLine(setting: string, line: string): string | null | undefined {
+  const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/.exec(line)
+  if (!m || m[1] !== setting) return undefined
+  let v = m[2].trim()
   if (v.length >= 2 && (v[0] === '"' || v[0] === "'") && v.at(-1) === v[0]) v = v.slice(1, -1).trim()
   return v === "" ? null : v
+}
+
+/** The value of one .env line when it sets VOICE_MEMOS_FOLDER; undefined for any other line, null for an empty value. */
+export const folderLine = (line: string): string | null | undefined => settingLine(FOLDER_SETTING, line)
+
+/**
+ * The last line of the workspace's .env that sets `setting`: its value, null when that line's value is empty,
+ * undefined when no line sets it (or there is no .env, or no workspace).
+ */
+export function envFileSetting(root: string | null | undefined, setting: string): string | null | undefined {
+  if (!root) return undefined
+  let text: string
+  try {
+    text = fs.readFileSync(path.join(root, ".env"), "utf8").replace(/^\uFEFF/, "")
+  } catch {
+    return undefined
+  }
+  let value: string | null | undefined = undefined
+  for (const line of text.split(/\r?\n/)) {
+    const v = settingLine(setting, line)
+    if (v !== undefined) value = v
+  }
+  return value
 }
 
 /** VOICE_MEMOS_FOLDER: the process's own variable first, then the workspace's .env; null when neither sets it. */
@@ -43,19 +69,7 @@ export function folderSetting({ env, root }: { env: Env; root: string | null | u
 
 /** The workspace's .env line alone; null when it sets none. */
 export function envFileFolder(root: string | null | undefined): string | null {
-  if (!root) return null
-  let text: string
-  try {
-    text = fs.readFileSync(path.join(root, ".env"), "utf8").replace(/^\uFEFF/, "")
-  } catch {
-    return null
-  }
-  let value: string | null = null
-  for (const line of text.split(/\r?\n/)) {
-    const v = folderLine(line)
-    if (v !== undefined) value = v
-  }
-  return value
+  return envFileSetting(root, FOLDER_SETTING) ?? null
 }
 
 /** The folder the package reads for this workspace: the setting, else Meetings. `*` is every folder. */

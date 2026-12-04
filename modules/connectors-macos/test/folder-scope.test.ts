@@ -321,3 +321,89 @@ describe(
     })
   }
 )
+
+// ── line 8: the personal marker from the workspace's .env (code review round 1) ────────────────────
+
+describe(
+  "line 8: VOICE_MEMOS_PERSONAL_MARKER is read like VOICE_MEMOS_FOLDER: the process first, then .env",
+  { skip: macOnly },
+  () => {
+    const WORK = { id: "M-WORK", folder: 1, title: "work call" }
+    const PRIVATE = { id: "M-PRIV", folder: 1, title: "Private call with family" }
+
+    test("line 8: a marker of Private in .env keeps a Private memo out of the step's copy and filing", async () => {
+      const m = mac([{ id: "M-ONE", folder: 1, title: "first meeting" }])
+      setEnv(m, `VOICE_MEMOS_PERSONAL_MARKER=Private\nINBOX_FOLDERS=${m.sb.inbox}`)
+      assert.equal((await stepOf(m)).code, 0) // the baseline
+      addMemo(m.sb.home, WORK)
+      addMemo(m.sb.home, PRIVATE)
+      const s = await stepOf(m)
+      assert.equal(s.code, 0, s.out + s.err)
+      assert.deepEqual(filed(m, [WORK, PRIVATE]), ["M-WORK"])
+      const copied = fs.readFileSync(m.files.copied, "utf8")
+      assert.ok(!copied.includes("M-PRIV"), "the Private memo was copied")
+      assert.equal(JSON.parse(fs.readFileSync(m.files.lastRun, "utf8")).counts.personal, 1)
+    })
+
+    test("line 8: auto on records .env's marker in auto.json, and the tick keeps a Private memo out of the spool", async () => {
+      const m = mac([{ id: "M-ONE", folder: 1, title: "first meeting" }])
+      setEnv(m, `export VOICE_MEMOS_PERSONAL_MARKER = "Private"\nINBOX_FOLDERS=${m.sb.inbox}`)
+      await firstRead(m)
+      const r = await on(m)
+      assert.equal(r.code, 0, r.out + r.err)
+      assert.equal(readAuto(m.key, m.sb.home)?.marker, "Private")
+      addMemo(m.sb.home, WORK)
+      addMemo(m.sb.home, PRIVATE)
+      const t = await tickOf(m, { storeMtime: () => Math.random() })
+      assert.equal(t.outcome, "ok")
+      assert.deepEqual(spool(m), ["M-WORK.json", "M-WORK.m4a"])
+      assert.equal(t.note?.counts.personal, 1)
+    })
+
+    test("line 8: the process's own variable wins over .env", async () => {
+      const m = mac([{ id: "M-ONE", folder: 1, title: "first meeting" }])
+      setEnv(m, `VOICE_MEMOS_PERSONAL_MARKER=Private\nINBOX_FOLDERS=${m.sb.inbox}`)
+      m.env.VOICE_MEMOS_PERSONAL_MARKER = "Work"
+      assert.equal((await stepOf(m)).code, 0)
+      addMemo(m.sb.home, WORK)
+      addMemo(m.sb.home, PRIVATE)
+      assert.equal((await stepOf(m)).code, 0)
+      assert.deepEqual(filed(m, [WORK, PRIVATE]), ["M-PRIV"])
+    })
+
+    test("line 8: an empty marker in .env is still refused, by the step and by auto on, before any helper starts", async () => {
+      const m = mac([{ id: "M-ONE", folder: 1, title: "first meeting" }])
+      setEnv(m, `INBOX_FOLDERS=${m.sb.inbox}`)
+      await firstRead(m)
+      for (const line of ["VOICE_MEMOS_PERSONAL_MARKER=", 'VOICE_MEMOS_PERSONAL_MARKER="  "']) {
+        setEnv(m, `${line}\nINBOX_FOLDERS=${m.sb.inbox}`)
+        const s = await stepOf(m)
+        assert.equal(s.code, 2, s.out + s.err)
+        assert.match(s.err, /personal marker \(VOICE_MEMOS_PERSONAL_MARKER\) cannot be empty/)
+        assert.deepEqual(s.calls, [], "a helper started under an empty marker")
+        const r = await on(m)
+        assert.equal(r.code, 2, r.out + r.err)
+        assert.match(r.err, /personal marker \(VOICE_MEMOS_PERSONAL_MARKER\) cannot be empty/)
+        assert.equal(readAuto(m.key, m.sb.home), null, "auto on wrote auto.json under an empty marker")
+      }
+    })
+
+    test("line 8: a marker edited in .env after auto on: the step, auto status and setup print the mismatch line", async () => {
+      const m = mac([{ id: "M-ONE", folder: 1, title: "first meeting" }])
+      setEnv(m, `INBOX_FOLDERS=${m.sb.inbox}`)
+      await firstRead(m)
+      assert.equal((await on(m)).code, 0)
+      setEnv(m, `VOICE_MEMOS_PERSONAL_MARKER=Private\nINBOX_FOLDERS=${m.sb.inbox}`)
+      const line =
+        'automatic intake leaves out titles starting with "Personal"; .env says "Private": npx dt-voice-memos auto on, to change it'
+      const s = await stepOf(m, ["--dry-run"])
+      assert.equal(s.code, 0, s.out + s.err)
+      assert.ok(s.out.split("\n").includes(`voice memos: ${line}`), s.out)
+      assert.ok(status(m).out.split("\n").includes(line), status(m).out)
+      assert.ok((await setupOf(m)).out.split("\n").includes(line))
+      assert.equal((await on(m)).code, 0)
+      assert.doesNotMatch((await stepOf(m, ["--dry-run"])).out, /leaves out titles starting with/)
+      assert.doesNotMatch(status(m).out, /leaves out titles starting with/)
+    })
+  }
+)

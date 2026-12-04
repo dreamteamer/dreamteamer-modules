@@ -2,7 +2,10 @@
 // is printed. A title is personal when, after NFC normalisation and the removal of leading White_Space and Cf
 // characters, it begins with the marker under Unicode default case folding. The marker defaults to `Personal`, is
 // set with VOICE_MEMOS_PERSONAL_MARKER, and cannot be empty. It lives here, in node, not in the helper, so it can
-// change without a new grant.
+// change without a new grant. The setting is read as VOICE_MEMOS_FOLDER is (folder.ts, one parser): the process's
+// own variable first, then the workspace's .env (the last line that sets it); `auto on` records it in auto.json for
+// the agent, which cannot read .env, and the step, `auto status` and `setup` say when the two differ.
+import { envFileSetting } from "./folder.ts"
 
 export const MARKER_SETTING = "VOICE_MEMOS_PERSONAL_MARKER"
 export const DEFAULT_MARKER = "Personal"
@@ -27,10 +30,42 @@ export function isPersonal(title: string, marker: string): boolean {
   ).startsWith(m)
 }
 
-/** The marker from the environment: the setting when it has more than spaces, else `Personal`; an empty one is refused. */
-export function personalMarker(env: Record<string, string | undefined> = process.env): string {
-  const v = env[MARKER_SETTING]
-  if (v === undefined) return DEFAULT_MARKER
-  if (v.trim() === "") throw new Error(`the personal marker (${MARKER_SETTING}) cannot be empty`)
-  return v
+const EMPTY = `the personal marker (${MARKER_SETTING}) cannot be empty`
+
+/**
+ * The marker: the process's own variable when it is set, else the workspace's .env line, else `Personal`. A setting
+ * of nothing or spaces only, in either place, is refused (it would make every title personal or none).
+ */
+export function personalMarker(
+  env: Record<string, string | undefined> = process.env,
+  root: string | null | undefined = null
+): string {
+  const own = env[MARKER_SETTING]
+  if (own !== undefined) {
+    if (own.trim() === "") throw new Error(EMPTY)
+    return own
+  }
+  const line = envFileSetting(root, MARKER_SETTING)
+  if (line === undefined) return DEFAULT_MARKER
+  if (line === null) throw new Error(EMPTY)
+  return line
+}
+
+/** The marker when it can be read; null for an empty one (the step and `auto on` refuse that themselves). */
+export function markerOrNull(env: Record<string, string | undefined>, root: string | null | undefined): string | null {
+  try {
+    return personalMarker(env, root)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The count-free line when the agent leaves out another marker than the setting says (spec 23.4's line, for the
+ * marker: the agent cannot read .env, so `auto on` recorded it in auto.json); null when they agree or either is none.
+ */
+export function markerMismatch(agentMarker: unknown, setting: string | null): string | null {
+  if (typeof agentMarker !== "string" || setting === null) return null
+  if (agentMarker.normalize("NFC") === setting.normalize("NFC")) return null
+  return `automatic intake leaves out titles starting with ${JSON.stringify(agentMarker)}; .env says ${JSON.stringify(setting)}: npx dt-voice-memos auto on, to change it`
 }

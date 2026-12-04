@@ -9,7 +9,7 @@
 // Mac holds intake, and when the `node` that runs it lives where the agent would meet a consent prompt (~/Documents
 // and the like). The folder it reads is recorded in auto.json (the agent cannot read .env, spec 23.4): a later edit of
 // the setting reaches the agent only through `auto on` again, and until then the step, `auto status`, `setup` and the
-// doctor print the mismatch line.
+// doctor print the mismatch line. The personal marker likewise (VOICE_MEMOS_PERSONAL_MARKER, process then .env).
 // Then: the agent's code into C/app/<version>/, auto.json, the intake file and intake-seen.json, the baseline (a run
 // of the engine), the plist under ~/Library/LaunchAgents, and `launchctl bootstrap`.
 //
@@ -58,7 +58,7 @@ import {
   hardwareModel,
   type HardwareReader,
 } from "./machine.ts"
-import { personalMarker } from "./personal.ts"
+import { markerMismatch, markerOrNull, personalMarker } from "./personal.ts"
 import { findLegacy } from "./legacy.ts"
 import type { Launcher } from "./launcher.ts"
 
@@ -349,6 +349,12 @@ export async function autoOn(o: AutoOptions): Promise<number> {
       5,
       `${FOLDER_SETTING} is not a folder name the helper takes (1 to ${MAX_FOLDER_NAME} characters, no control character)`
     )
+  let marker: string
+  try {
+    marker = personalMarker(env, root)
+  } catch (e) {
+    return refuse(2, (e as Error).message)
+  }
   const last = readJSON<{ outcome?: unknown; instant?: unknown; folder?: unknown } | null>(files.lastRun, null)
   if (last?.outcome === "no-folder" && last.folder === folder)
     return refuse(
@@ -406,6 +412,7 @@ export async function autoOn(o: AutoOptions): Promise<number> {
     pinned,
     legacyList: findLegacy({ env, root, home: h }).lists.map(f => f.path),
     folder,
+    marker,
   })
   if (baseline.outcome !== "ok") {
     err.write(
@@ -425,7 +432,7 @@ export async function autoOn(o: AutoOptions): Promise<number> {
   const state: AutoState = {
     on: true,
     folder,
-    marker: personalMarker(env),
+    marker,
     version,
     node,
     workspace: readJSON<{ name?: unknown }>(path.join(root, "package.json"), {}).name as string | null,
@@ -540,6 +547,7 @@ export function autoStatus(o: AutoOptions): number {
   const loaded = launchctl(["print", `gui/${uid}/${agentLabel(key)}`], env).status === 0
   const setting = chosenFolder({ env, root: o.root })
   const mismatch = a?.on ? folderMismatch(a.folder, setting) : null
+  const markerDiffers = a?.on ? markerMismatch(a.marker, markerOrNull(env, o.root)) : null
   const last = readJSON<{ star_folder?: unknown }>(files.lastRun, {})
   const read = readIntake(o.root)
   const holder = read.state === "ok" ? read.intake.holder : null
@@ -559,6 +567,7 @@ export function autoStatus(o: AutoOptions): number {
         : `automatic intake: off on this Mac; the agent is ${loaded ? "loaded (auto off takes it away)" : "not loaded"}`,
       `folder: ${describeFolder(a?.on ? a.folder : setting)}`,
       ...(mismatch ? [mismatch] : []),
+      ...(markerDiffers ? [markerDiffers] : []),
       ...(last.star_folder === true ? [STAR_FOLDER_LINE] : []),
       `intake: ${read.state === "unreadable" ? `the intake file cannot be read (${read.reason})` : holder ? `held by ${holder.name} since ${holder.since}` : "held by no Mac"}`,
       `last tick: ${lastTick ? `${lastTick.instant} ${lastTick.outcome}` : "none"}${tick.counts ? ` (${counted(tick.counts)})` : ""}`,

@@ -44,6 +44,7 @@ import { fileSpool, inboxRoot, spoolCount, type Filing } from "../lib/voiceMemos
 import { INTAKE_FILE, readIntake, whoHolds, writeSeen } from "../lib/voiceMemos/intake.ts"
 import { acquire } from "../lib/voiceMemos/lock.ts"
 import { findLegacy } from "../lib/voiceMemos/legacy.ts"
+import { markerMismatch, markerOrNull } from "../lib/voiceMemos/personal.ts"
 import { machineState, readHardwareId, type HardwareReader } from "../lib/voiceMemos/machine.ts"
 import type { Launcher } from "../lib/voiceMemos/launcher.ts"
 
@@ -223,13 +224,15 @@ export async function main(o: MainOptions = {}): Promise<number> {
   }
   const machine = machineState(home, o.hardware ?? readHardwareId)
   const who = whoHolds(read, machine)
-  const agent = readJSON<{ on?: unknown; folder?: unknown }>(files.auto, {})
+  const agent = readJSON<{ on?: unknown; folder?: unknown; marker?: unknown }>(files.auto, {})
   const autoOn = agent.on === true
   const setting = chosenFolder({ env, root })
   const autoLine = `folder: ${describeFolder(setting)} · automatic intake: ${autoOn ? "on" : "off"} here`
   const mismatch = autoOn && typeof agent.folder === "string" ? folderMismatch(agent.folder, setting) : null
+  const markerDiffers = autoOn ? markerMismatch(agent.marker, markerOrNull(env, root)) : null
   const agentFolder = () => {
     if (mismatch) out.write(`voice memos: ${mismatch}\n`)
+    if (markerDiffers) out.write(`voice memos: ${markerDiffers}\n`)
   }
   const waiting = spoolCount(key, home)
 

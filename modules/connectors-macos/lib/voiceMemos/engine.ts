@@ -79,7 +79,7 @@ export interface RunOptions {
   env?: Env
   /** VOICE_MEMOS_FOLDER, else the workspace's .env, else Meetings; `*` is every folder */
   folder?: string
-  /** VOICE_MEMOS_PERSONAL_MARKER, else Personal */
+  /** VOICE_MEMOS_PERSONAL_MARKER, else the workspace's .env line, else Personal */
   marker?: string
   /** how long a step or a person waits for a live lock (120 s); a tick never waits */
   waitMs?: number
@@ -420,7 +420,7 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
   const files = workspaceFiles(key, h)
   const l = layout(h)
   const folder = o.folder ?? chosenFolder({ env, root })
-  const marker = o.marker ?? personalMarker(env)
+  const marker = o.marker ?? personalMarker(env, root)
   isPersonal("", marker) // an empty marker stops here, before anything is read
   const counts = zero()
   const helperSha = o.pinned === undefined ? pinnedSha256() : o.pinned

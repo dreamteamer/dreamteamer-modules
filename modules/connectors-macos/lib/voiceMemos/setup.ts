@@ -33,6 +33,7 @@ import {
   STAR_FOLDER_LINE,
 } from "./folder.ts"
 import { findLegacy, forget, retire } from "./legacy.ts"
+import { markerMismatch, markerOrNull } from "./personal.ts"
 
 type Env = Record<string, string | undefined>
 interface Sink {
@@ -210,7 +211,7 @@ export async function setup(o: SetupOptions): Promise<number> {
 
   // 3. the folder
   const setting = folderSetting({ env, root })
-  const auto = readJSON<{ on?: unknown; folder?: unknown }>(files.auto, {})
+  const auto = readJSON<{ on?: unknown; folder?: unknown; marker?: unknown }>(files.auto, {})
   const last = readJSON<{ star_folder?: unknown }>(files.lastRun, {})
   say(`folder: ${describeSetting(setting)}`)
   if (last.star_folder === true) say(STAR_FOLDER_LINE)
@@ -219,6 +220,8 @@ export async function setup(o: SetupOptions): Promise<number> {
       ? folderMismatch(auto.folder, chosenFolder({ env, root }))
       : null
   if (differ) say(differ)
+  const markerDiffers = auto.on === true ? markerMismatch(auto.marker, markerOrNull(env, root)) : null
+  if (markerDiffers) say(markerDiffers)
 
   // 4. what 0.1.x and 0.2.0 left
   const legacy = findLegacy({ env, root, home: h })
