@@ -60,17 +60,20 @@ jobs:
       - name: tests
         run: node scripts/test.ts --shard=${{ matrix.shard }}/4
 
-  # WHY A macOS JOB. connectors-macos builds one small helper that a person grants Full Disk Access, and
-  # signs it with the hardened runtime so that another program cannot run its own code inside it. The tests
-  # that prove it (the signature's flags, an injected library that does not load, an unhardened helper that
-  # is refused) need swiftc, codesign and a Mac, so every one of them is skipped on the Linux shards above:
-  # a push that dropped the signing step would be green there. This job runs the connector's suite on a Mac
-  # on every push, and it is part of the `ci` context below. VOICE_MEMOS_TESTS_REQUIRED turns a Mac-only
-  # skip into a failure, so a runner without the tools reads red, not green. One kind of test may still
-  # skip, with its reason: one that starts a launchd job in the user's own domain, which a runner may not
-  # have. Where the runner does not enforce the hardened runtime (System Integrity Protection off), the
-  # injection tests assert what is true there and the last step says what was not proven. Every helper is
-  # built in a temporary folder; nothing here asks for, or holds, Full Disk Access.
+  # WHY A macOS JOB. connectors-macos ships one small prebuilt helper that a person grants Full Disk Access
+  # (cr-modules-020): two signed thin slices are committed, and scripts/build.ts assembles the universal binary
+  # and refuses a slice or a result that differs from helper/helper.lock.json, leaving no helper. The tests that
+  # prove it (its sha256 equals the pin, both architectures, signed adhoc with the hardened runtime and no
+  # entitlements, no home path in its strings, injected code refused, the logic variant on a synthetic store)
+  # need a Mac, so they are skipped on the Linux shards above: a push whose binary differs from its pin would be
+  # green there. This job builds first (a fresh checkout has no assembled helper), puts ffmpeg on the runner
+  # (the filing of a .qta memo is tested with it), runs the connector's suite on a Mac on every push, and is
+  # part of the `ci` context below. VOICE_MEMOS_TESTS_REQUIRED turns a Mac-only skip, a todo, a missing tool or a
+  # file where no test ran into a failure, so a runner without the tools reads red, not green. The rebuild test
+  # compares a fresh build of helper/main.swift byte for byte only where the runner's Swift toolchain is the
+  # lock's; the step before the tests says so either way, as an annotation when it differs. Where the runner does
+  # not enforce the hardened runtime (System Integrity Protection off), the injection tests assert what is true
+  # there and the last step says what was not proven. Nothing here asks for, or holds, Full Disk Access.
   connectors-macos:
     name: connectors-macos · macOS
     runs-on: macos-latest
@@ -84,9 +87,29 @@ jobs:
 
       - run: npm ci
 
-      # Every module's dist/ (scripts/build.ts). The test runner builds again before the suites.
+      # Every module's dist/ (scripts/build.ts), and the helper assembled from its slices and checked against its
+      # pin: the line-11 file tests read the assembled file. The test runner builds again before the suites.
       - name: the modules built
         run: npm run build
+
+      # ffprobe and ffmpeg convert and measure a .qta memo at filing; the connector's tests need them here.
+      - name: ffmpeg for the connector's tests
+        run: |
+          brew install ffmpeg
+          ffmpeg -version | head -1
+
+      # READ ONLY. The rebuild test compares a fresh build of the helper's source with the pinned binary only on
+      # the toolchain the lock names; on any other it cannot. This says which, so the run is never green by a
+      # silent skip: an annotation naming both toolchains when they differ.
+      - name: the runner's Swift toolchain against the helper's lock (read only)
+        run: |
+          here="$(swiftc --version 2>&1 | head -1)"
+          pinned="$(node -p 'JSON.parse(require("fs").readFileSync("modules/connectors-macos/helper/helper.lock.json", "utf8")).toolchain')"
+          if [ "$here" = "$pinned" ]; then
+            echo "rebuild compared: the runner's toolchain is the lock's ($pinned), so the rebuild test compares the helper byte for byte"
+          else
+            echo "::warning title=connectors-macos · rebuild not compared::rebuild not compared: runner $here, pinned $pinned"
+          fi
 
       - name: the connector's tests, where a Mac-only test may not skip
         env:
