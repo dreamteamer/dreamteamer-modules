@@ -58,6 +58,7 @@ import {
   appDir,
   packageVersion,
   AGENT_PATH,
+  BUSY_LIMIT_MS,
   type AutoOptions,
 } from "../lib/voiceMemos/auto.ts"
 import { readIntake, writeIntake, writeSeen, INTAKE_FILE } from "../lib/voiceMemos/intake.ts"
@@ -158,13 +159,48 @@ describe("line 1: the agent copies on its own; the step files", { skip: macOnly 
     }
     assert.equal(busy.outcome, "busy")
     assert.deepEqual(spool(m), [])
+    // the tick gave up only at its bound, never past it
+    assert.ok(clock - t0 <= BUSY_LIMIT_MS, `${clock - t0} ms`)
     // the lock is free; nothing changes in the store any more: the next tick still lists, and the memo is spooled
     clock += MIN
     const next = await tickOf(m, { now: () => clock, storeMtime: () => 2000 })
     assert.equal(next.outcome, "ok", "the tick after the busy one was quiet: the change was taken as seen")
     assert.equal(next.launcher.calls.filter((c: any) => c.verb === "list").length, 1)
     assert.deepEqual(spool(m), ["M-NEW.json", "M-NEW.m4a"])
-    assert.ok(clock - t0 <= 5 * MIN, `${clock - t0} ms`)
+  })
+
+  test("line 1: a tick that meets the Mac's lock held for five minutes keeps coming back, and the memo is in the spool within a minute of the lock's release", async () => {
+    const m = mac()
+    await firstRead(m)
+    assert.equal((await on(m)).code, 0)
+    addMemo(m.sb.home, { id: "M-NEW", folder: 1, title: "new meeting" })
+    const other = await acquire("step", "another-workspace", { home: m.sb.home })
+    assert.ok(other, "the test could not take the Mac's lock")
+    let offset = 0
+    let releasedAt = -1
+    const slept: number[] = []
+    let t
+    try {
+      t = await tickOf(m, {
+        now: () => Date.now() + offset,
+        storeMtime: () => 2000,
+        sleep: async ms => {
+          slept.push(ms)
+          offset += ms
+          // the other run (a backlog copy, a long filing) holds the lock for five minutes, then ends
+          if (releasedAt < 0 && offset >= 5 * MIN) {
+            other.release()
+            releasedAt = offset
+          }
+        },
+      })
+    } finally {
+      other.release()
+    }
+    assert.ok(releasedAt >= 0, `the tick gave up before the lock was released (slept ${slept.join(",")})`)
+    assert.equal(t.outcome, "ok", `slept ${slept.join(",")}`)
+    assert.deepEqual(spool(m), ["M-NEW.json", "M-NEW.m4a"])
+    assert.ok(offset - releasedAt <= MIN, `spooled ${offset - releasedAt} ms after the release`)
   })
 
   test("line 1: a tick that meets the Mac's lock held comes back on its own, and the memo is in the spool within five fake minutes", async () => {

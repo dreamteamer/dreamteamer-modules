@@ -19,8 +19,9 @@
 // counted memo's settle instant, or an hour since the last list (where `stat` of the folder is refused, at most once
 // every 10 minutes). A memo settling within three minutes is come back for in the same tick. A run that meets the
 // Mac's lock held (another workspace's run, a step filing) lists nothing: the tick leaves the store's mtime unseen,
-// so a later tick still starts the helper for it, and comes back itself once a minute, up to three times, so the memo
-// that fired it still reaches the spool within five minutes when no further change fires the watch.
+// so a later tick still starts the helper for it, and comes back itself once a minute while the lock is held, so the memo
+// that fired it still reaches the spool within a minute of the lock's release when no further change fires the
+// watch; it gives up 30 minutes after its first busy run, and the hourly tick is the net for a longer hold.
 //
 // This file imports only node: builtins and lib/voiceMemos/ (the agent's installed copy carries this folder).
 // Nothing here prints a title.
@@ -75,9 +76,13 @@ export const NO_STAT_WAIT_MS = 10 * 60_000
 export const NET_MS = 60 * 60_000
 export const SETTLE_LOOK_MS = 3 * 60_000
 export const SETTLE_MARGIN_MS = 5_000
-/** A tick that meets the Mac's lock held comes back this often, at most BUSY_RETURNS times (12.3, line 1). */
+/**
+ * A tick that meets the Mac's lock held comes back this often, for as long as the lock stays held, and gives up
+ * BUSY_LIMIT_MS after its first busy run (12.3, line 1): a tick process never lives past that, plus one settle wait.
+ * A holder that dies leaves its lock stale within the lock's own 3 minutes, and the next return takes it over.
+ */
 export const BUSY_RETRY_MS = 60_000
-export const BUSY_RETURNS = 3
+export const BUSY_LIMIT_MS = 30 * 60_000
 export const SPOOL_MAX_ITEMS = 200
 export const SPOOL_MAX_BYTES = 2 * 1024 ** 3
 /** Where an agent's `node` would meet a consent prompt (spec 3), under the home. */
@@ -728,8 +733,9 @@ export async function tick(o: TickOptions): Promise<TickResult> {
   let note = await once()
   if (listed(note)) stampMtime(mtime)
   let runs = 1
-  // a run that met the lock held is come back for, at most three times a minute apart
-  for (let i = 0; note.outcome === "busy" && i < BUSY_RETURNS; i++) {
+  // a run that met the lock held is come back for, a minute apart, while the lock is held, for at most BUSY_LIMIT_MS
+  const busySince = now()
+  while (note.outcome === "busy" && now() - busySince < BUSY_LIMIT_MS) {
     await sleep(BUSY_RETRY_MS)
     const m = statStore()
     note = await once()
