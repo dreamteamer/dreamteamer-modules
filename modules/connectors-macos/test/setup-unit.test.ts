@@ -572,7 +572,7 @@ describe("the doctor's halves", { skip: macOnly }, () => {
     assert.equal(row(rowsOf(m, { loaded: true }), "macos.voice-memos-auto").status, "ready")
   })
 
-  test("line 8: the agent leaves out Personal, .env says Private: the auto row is blocked with auto on as the fix; agreeing again, it is ready", () => {
+  test("line 16: the agent leaves out Personal, .env says Private (line 8): the auto row is blocked with auto on as the fix; agreeing again, it is ready", () => {
     const m = mac()
     autoOn(m, { marker: "Personal" })
     setEnv(m, "VOICE_MEMOS_PERSONAL_MARKER=Private\n")
