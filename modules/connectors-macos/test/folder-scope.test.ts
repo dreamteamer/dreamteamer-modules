@@ -405,5 +405,48 @@ describe(
       assert.doesNotMatch((await stepOf(m, ["--dry-run"])).out, /leaves out titles starting with/)
       assert.doesNotMatch(status(m).out, /leaves out titles starting with/)
     })
+
+    test("line 8: a marker set in .env after auto on: a matching memo the agent spooled under the old marker is not filed, is removed from the spool and counted personal", async () => {
+      const m = mac([{ id: "M-ONE", folder: 1, title: "first meeting" }])
+      setEnv(m, `INBOX_FOLDERS=${m.sb.inbox}`)
+      await firstRead(m)
+      assert.equal((await on(m)).code, 0)
+      assert.equal(readAuto(m.key, m.sb.home)?.marker, "Personal")
+      setEnv(m, `VOICE_MEMOS_PERSONAL_MARKER=Private\nINBOX_FOLDERS=${m.sb.inbox}`)
+      addMemo(m.sb.home, PRIVATE)
+      // the agent still leaves out "Personal" only (auto.json), so it spools the Private memo
+      const t = await tickOf(m, { storeMtime: () => 4242 })
+      assert.equal(t.outcome, "ok")
+      assert.deepEqual(spool(m), ["M-PRIV.json", "M-PRIV.m4a"])
+      const privBytes = fs.readFileSync(path.join(m.files.spool, "M-PRIV.m4a"))
+      const s = await stepOf(m)
+      assert.equal(s.code, 0, s.out + s.err)
+      const lines = s.out.split("\n")
+      const count = lines.findIndex(l => /^voice memos: \d+ filed into the inbox, /.test(l))
+      assert.ok(count >= 0, s.out)
+      assert.match(
+        lines[count],
+        /^voice memos: 0 filed into the inbox, 0 still being recorded or not synced, 1 personal left out, 0 held /
+      )
+      const mismatch = lines.indexOf(
+        'voice memos: automatic intake leaves out titles starting with "Personal"; .env says "Private": npx dt-voice-memos auto on, to change it'
+      )
+      assert.ok(mismatch >= 0 && mismatch < count, `the mismatch line is not printed before the counts:\n${s.out}`)
+      // nothing of it in the inbox, nor left in the spool
+      const walk = (d: string): string[] =>
+        fs.existsSync(d)
+          ? fs
+              .readdirSync(d, { withFileTypes: true })
+              .flatMap(e => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]))
+          : []
+      const inbox = walk(m.sb.inbox)
+      assert.ok(!inbox.some(f => /Private|M-PRIV/.test(f)), "the personal memo's name reached the inbox")
+      assert.ok(!inbox.some(f => fs.readFileSync(f).equals(privBytes)), "the personal memo's bytes reached the inbox")
+      assert.deepEqual(spool(m), [])
+      // and it is not copied again: the next tick under the old marker does not spool it a second time
+      const again = await tickOf(m, { storeMtime: () => 4343 })
+      assert.equal(again.outcome, "ok")
+      assert.deepEqual(spool(m), [])
+    })
   }
 )

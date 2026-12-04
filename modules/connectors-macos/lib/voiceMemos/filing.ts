@@ -10,6 +10,11 @@
 // its retry time set 30 minutes ahead, and counted `disagreed`. Only a memo whose copies disagree twice with the
 // same sha256 is moved to `held/` (its line kept, so no run copies it again) and counted `held`.
 //
+// Before anything is filed, each item's sidecar title is judged against the marker the step reads (9.7: the
+// process's own variable, then the workspace's .env). The agent copies under the marker `auto on` recorded, so a
+// marker set later can find a personal memo in the spool: such an item is never filed. Its audio and sidecar are
+// removed (its line in the copied-ids list stays, so no run copies it again) and it is counted `personal`.
+//
 // Nothing here prints, and nothing it writes outside the inbox holds a title.
 import crypto from "node:crypto"
 import fs from "node:fs"
@@ -18,6 +23,7 @@ import { spawnSync } from "node:child_process"
 import { home as homeOf, workspaceFiles, workspaceKey } from "./paths.ts"
 import { removeCopies, RETRY_MS } from "./engine.ts"
 import type { Lock } from "./lock.ts"
+import { isPersonal } from "./personal.ts"
 
 type Env = Record<string, string | undefined>
 
@@ -29,6 +35,8 @@ export interface Filing {
   filed: number
   disagreed: number
   held: number
+  /** items whose title is personal under the step's marker: removed from the spool, never filed */
+  personal: number
   /** whole items still in the spool after the filing */
   in_spool: number
 }
@@ -197,6 +205,13 @@ export function spoolCount(key: string, h: string = homeOf()): number {
   return wholeItems(workspaceFiles(key, h).spool).length
 }
 
+/** A dry run's view of the spool under the step's marker: what would be filed, and what would be left out. */
+export function spoolCounts(key: string, marker: string, h: string = homeOf()): { to_file: number; personal: number } {
+  const items = wholeItems(workspaceFiles(key, h).spool)
+  const personal = items.filter(i => isPersonal(i.sidecar.title, marker)).length
+  return { to_file: items.length - personal, personal }
+}
+
 const keyOf = (workspace: string | { key: string }) =>
   typeof workspace === "string" ? workspaceKey(workspace) : workspace.key
 
@@ -205,22 +220,42 @@ const keyOf = (workspace: string | { key: string }) =>
 /** File this workspace's spool into `<inbox>/meeting-recordings/`, under the Mac's lock (10.2). */
 export function fileSpool(
   workspace: string | { key: string },
-  { inbox, lock, home, now = Date.now }: { inbox: string; lock: Lock; home?: string; now?: () => number }
+  {
+    inbox,
+    lock,
+    marker,
+    home,
+    now = Date.now,
+  }: { inbox: string; lock: Lock; marker: string; home?: string; now?: () => number }
 ): Filing {
   if (!lock || !lock.live()) throw new Error("filing needs the Mac's lock, held and live")
   const key = keyOf(workspace)
   const h = home ?? lock.home
   const files = workspaceFiles(key, h)
   const dest = path.join(inbox, INBOX_SUBFOLDER)
-  const counts: Filing = { filed: 0, disagreed: 0, held: 0, in_spool: 0 }
-  const items = wholeItems(files.spool)
-  if (items.length === 0) return counts
-  fs.mkdirSync(dest, { recursive: true })
+  const counts: Filing = { filed: 0, disagreed: 0, held: 0, personal: 0, in_spool: 0 }
+  isPersonal("", marker) // an empty marker stops here, before anything is filed
+  const all = wholeItems(files.spool)
+  if (all.length === 0) return counts
 
   const retry = readJSON<Record<string, string>>(files.retry, {})
   const disagreedBefore = readJSON<Record<string, string>>(files.disagreed, {})
   const disagreedNow = { ...disagreedBefore }
   let retryChanged = false
+
+  // the marker first, for every item, before anything is filed
+  const items: typeof all = []
+  for (const item of all) {
+    if (!isPersonal(item.sidecar.title, marker)) {
+      items.push(item)
+      continue
+    }
+    fs.rmSync(item.audio, { force: true })
+    fs.rmSync(item.json, { force: true })
+    delete disagreedNow[item.sidecar.id]
+    counts.personal++
+  }
+  if (items.length > 0) fs.mkdirSync(dest, { recursive: true })
 
   for (const { sidecar, audio, json } of items) {
     const stem = inboxName(sidecar)

@@ -380,7 +380,7 @@ describe("the step files the spool into the inbox", { skip: macOnly }, () => {
       const lock = await acquire("step", m.key, { waitMs: 0, home: m.sb.home })
       assert.ok(lock)
       try {
-        return fileSpool(m.ws, { inbox: inbox as string, lock, home: m.sb.home })
+        return fileSpool(m.ws, { inbox: inbox as string, lock, marker: "Personal", home: m.sb.home })
       } finally {
         lock.release()
       }

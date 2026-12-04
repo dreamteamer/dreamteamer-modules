@@ -14,7 +14,10 @@
 // 5. Prints one line of counts, the folder (`folder: Meetings`, `folder: <name>`, `folder: every folder`) and the
 //    state of the automatic intake, never a title; when the agent reads another folder than the setting says, the
 //    mismatch line of spec 23.4; when the scope widened, how many earlier memos were left for --since; and, when the
-//    baseline holds memos nobody copied, how a person copies those.
+//    baseline holds memos nobody copied, how a person copies those. The mismatch lines come before the counts.
+//    The filing judges each spool item's title against the marker this step reads (process, then .env), not the
+//    one the agent was given: a memo the agent spooled under an older marker is removed unfiled and counted
+//    `personal left out` (9.7, acceptance line 8).
 //
 // Exit codes: 0 · 2 usage · 3 the helper's read was refused, or the run failed · 4 the helper is not usable ·
 // 5 the folder setting is refused, or no such folder · 6 the folder is held by another workspace on this Mac ·
@@ -40,7 +43,7 @@ import {
   type Outcome,
   type RunNote,
 } from "../lib/voiceMemos/engine.ts"
-import { fileSpool, inboxRoot, spoolCount, type Filing } from "../lib/voiceMemos/filing.ts"
+import { fileSpool, inboxRoot, spoolCount, spoolCounts, type Filing } from "../lib/voiceMemos/filing.ts"
 import { INTAKE_FILE, readIntake, whoHolds, writeSeen } from "../lib/voiceMemos/intake.ts"
 import { acquire } from "../lib/voiceMemos/lock.ts"
 import { findLegacy } from "../lib/voiceMemos/legacy.ts"
@@ -229,7 +232,8 @@ export async function main(o: MainOptions = {}): Promise<number> {
   const setting = chosenFolder({ env, root })
   const autoLine = `folder: ${describeFolder(setting)} · automatic intake: ${autoOn ? "on" : "off"} here`
   const mismatch = autoOn && typeof agent.folder === "string" ? folderMismatch(agent.folder, setting) : null
-  const markerDiffers = autoOn ? markerMismatch(agent.marker, markerOrNull(env, root)) : null
+  const marker = markerOrNull(env, root)
+  const markerDiffers = autoOn ? markerMismatch(agent.marker, marker) : null
   const agentFolder = () => {
     if (mismatch) out.write(`voice memos: ${mismatch}\n`)
     if (markerDiffers) out.write(`voice memos: ${markerDiffers}\n`)
@@ -290,21 +294,24 @@ export async function main(o: MainOptions = {}): Promise<number> {
 
   if (args.dryRun) {
     if (note.outcome !== "ok") return explain(err, note, home, code, autoLine)
-    writeStepNote(files.lastRun, note, { to_file: waiting }, code)
-    out.write(
-      `voice memos (dry run): ${c.copied} to copy, ${waiting} to file, ${notYet} still being recorded or not synced, ${c.personal} personal left out · ${autoLine}\n`
-    )
+    const would = marker === null ? { to_file: waiting, personal: 0 } : spoolCounts(key, marker, home)
+    writeStepNote(files.lastRun, note, { to_file: would.to_file }, code)
     agentFolder()
+    out.write(
+      `voice memos (dry run): ${c.copied} to copy, ${would.to_file} to file, ${notYet} still being recorded or not synced, ${c.personal + would.personal} personal left out · ${autoLine}\n`
+    )
     beforeIntake(out, note)
     return code
   }
 
   let filing: Filing | null = null
-  if (FILE_ON.includes(note.outcome)) {
+  // the mismatch lines before anything is filed
+  if (FILE_ON.includes(note.outcome)) agentFolder()
+  if (FILE_ON.includes(note.outcome) && marker !== null) {
     const lock = await acquire("step", key, { waitMs: o.waitMs ?? 120_000, home })
     if (lock) {
       try {
-        filing = fileSpool(root, { inbox, lock, home, now })
+        filing = fileSpool(root, { inbox, lock, marker, home, now })
       } finally {
         lock.release()
       }
@@ -314,11 +321,10 @@ export async function main(o: MainOptions = {}): Promise<number> {
   if (filing) {
     const again = c.disagreed + filing.disagreed
     out.write(
-      `voice memos: ${filing.filed} filed into the inbox, ${notYet} still being recorded or not synced, ${c.personal} personal left out, ${filing.held} held` +
+      `voice memos: ${filing.filed} filed into the inbox, ${notYet} still being recorded or not synced, ${c.personal + filing.personal} personal left out, ${filing.held} held` +
         (again > 0 ? `, ${again} to copy again` : "") +
         ` · ${autoLine}\n`
     )
-    agentFolder()
     beforeIntake(out, note)
   }
   if (note.outcome !== "ok") return explain(err, note, home, code, autoLine)
@@ -326,7 +332,6 @@ export async function main(o: MainOptions = {}): Promise<number> {
     out.write(
       `voice memos: ${c.copied} copied; the spool is filed by the next step (the lock was held) · ${autoLine}\n`
     )
-    agentFolder()
   }
   return code
 }
