@@ -229,10 +229,12 @@ describe("automatic intake is off: the package ships nothing that runs by itself
       files.filter(f => /\.plist$/i.test(f)),
       []
     )
-    assert.deepEqual(
-      files.filter(f => /auto/i.test(path.basename(f))),
-      []
-    )
+    // Release 2 (cr-modules-020 Task 4) ships the agent's code, which `auto on` installs and nothing starts by
+    // itself; Task 7 rewrites this file for Release 2
+    assert.deepEqual(files.filter(f => /auto/i.test(path.basename(f))).sort(), [
+      "dist/lib/voiceMemos/auto.d.ts",
+      "dist/lib/voiceMemos/auto.js",
+    ])
     assert.ok(files.includes("commands/fetch-voice-memos.command.md"), "the tarball does not ship the command")
     assert.ok(files.includes("skills/importing-voice-memos/SKILL.md"), "the tarball does not ship the skill")
   })

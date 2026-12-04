@@ -15,7 +15,7 @@ import { acquire, type AcquireOptions, type Lock } from "./lock.ts"
 import { launchdLauncher, type Launcher } from "./launcher.ts"
 import { isPersonal, personalMarker } from "./personal.ts"
 import { afinfoDuration } from "./parse.ts"
-import { folderSetting } from "../folderSetting.ts"
+import { folderSetting } from "./folder.ts"
 
 type Env = Record<string, string | undefined>
 type Files = ReturnType<typeof workspaceFiles>
