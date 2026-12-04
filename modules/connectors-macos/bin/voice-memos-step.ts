@@ -33,6 +33,7 @@ import {
   chosenFolder,
   describeFolder,
   folderMismatch,
+  STAR_FOLDER_LINE,
 } from "../lib/voiceMemos/folder.ts"
 import { home as homeOf, layout, workspaceFiles, workspaceKey } from "../lib/voiceMemos/paths.ts"
 import {
@@ -401,7 +402,7 @@ function explain(err: Sink, note: RunNote, home: string, code: number, autoLine:
       break
     case "no-folder":
       err.write(
-        `voice memos: no Voice Memos folder has the name ${FOLDER_SETTING} gives (${JSON.stringify(note.folder)}; default ${DEFAULT_FOLDER}, and * for every folder), so nothing was copied; set it to a folder's name exactly as the Voice Memos app shows it. ${goesOn}\n`
+        `voice memos: no Voice Memos folder has the name ${FOLDER_SETTING} gives (${JSON.stringify(note.folder)}; default ${DEFAULT_FOLDER}, and * for every folder), so nothing was copied; set it to a folder's name exactly as the Voice Memos app shows it${note.star_folder === true ? ` (${STAR_FOLDER_LINE})` : ""}. ${goesOn}\n`
       )
       break
     case "bad-folder":

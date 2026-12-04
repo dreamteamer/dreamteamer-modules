@@ -264,7 +264,7 @@ export function inspect(ctx: SetupContext, options: Options = {}): { checks: Che
       id: "macos.voice-memos-folder",
       status: "blocked",
       title: "Voice Memos folder",
-      detail: `no folder named ${describeFolder(folder)} (the last run, ${when(String(note.instant))}, copied nothing)`,
+      detail: `no folder named ${describeFolder(folder)} (the last run, ${when(String(note.instant))}, copied nothing)${star}`,
       fix: `create a Voice Memos folder of that name and move the meetings' memos into it, or set ${FOLDER_SETTING} in the workspace's .env to a folder's name as Voice Memos shows it (${FOLDER_SETTING}="*" reads every folder); then ${STEP_DRY_RUN}`,
     })
   else if (ofThis && note?.outcome === "bad-folder")

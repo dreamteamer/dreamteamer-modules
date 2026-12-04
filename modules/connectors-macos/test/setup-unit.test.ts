@@ -584,6 +584,15 @@ describe("the doctor's halves", { skip: macOnly }, () => {
     assert.equal(row(rowsOf(m), "macos.voice-memos-folder").detail, `every folder, 7 live memos; ${STAR_FOLDER_LINE}`)
   })
 
+  test("line 24: a folder named * is said on the folder row of a no-folder run too", () => {
+    const m = mac()
+    setEnv(m, "VOICE_MEMOS_FOLDER=Nowhere\n")
+    lastRun(m, { folder: "Nowhere", outcome: "no-folder", star_folder: true })
+    const f = row(rowsOf(m), "macos.voice-memos-folder")
+    assert.equal(f.status, "blocked")
+    assert.ok(f.detail.endsWith(`; ${STAR_FOLDER_LINE}`), f.detail)
+  })
+
   test("line 26: the agent reads Meetings, .env says *: the auto row is blocked with auto on as the fix; agreeing again, it is ready", () => {
     const m = mac()
     autoOn(m, { folder: "Meetings" })

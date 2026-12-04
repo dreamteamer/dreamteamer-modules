@@ -569,7 +569,9 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
     }
     if (listed.result.folder?.exists !== true) {
       stampTick("no-folder", listInstant)
-      return writeNote(note("no-folder"))
+      // the `*` folder is still said when the setting names no folder (test-stage finding: the line vanished)
+      const star = typeof listed.result.star_folder === "boolean" ? { star_folder: listed.result.star_folder } : {}
+      return writeNote(note("no-folder", star))
     }
     const memos: Memo[] = Array.isArray(listed.result.memos) ? listed.result.memos : []
     const seen = {

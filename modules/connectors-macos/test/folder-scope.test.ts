@@ -199,6 +199,22 @@ describe(
       assert.match(su.out, /^folder: every folder$/m)
       assert.match(su.out, /^a folder named \* exists; \* means every folder$/m)
     })
+
+    test("line 24: a folder named * is still said when the setting names a folder the store does not have", async () => {
+      const m = mac([{ id: "T-ONE", folder: 1, title: "t" }], { folders: { 1: "*" } })
+      setEnv(m, `VOICE_MEMOS_FOLDER=Nowhere\nINBOX_FOLDERS=${m.sb.inbox}`)
+      const s = await stepOf(m, ["--dry-run"])
+      assert.equal(s.code, 5, s.out + s.err)
+      assert.match(s.err, /no Voice Memos folder has the name/)
+      assert.match(s.err, /a folder named \* exists; \* means every folder/, s.err)
+      const note = JSON.parse(fs.readFileSync(m.files.lastRun, "utf8"))
+      assert.equal(note.outcome, "no-folder")
+      assert.equal(note.star_folder, true, "the no-folder note does not carry star_folder")
+      assert.match(status(m).out, /^a folder named \* exists; \* means every folder$/m)
+      const su = await setupOf(m)
+      assert.equal(su.code, 0, su.out + su.err)
+      assert.match(su.out, /^a folder named \* exists; \* means every folder$/m)
+    })
   }
 )
 
