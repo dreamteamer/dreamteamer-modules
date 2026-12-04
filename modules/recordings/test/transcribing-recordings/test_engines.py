@@ -145,6 +145,11 @@ class WordsFromWhisperJson(unittest.TestCase):
         words = E.words_from_whisper_json(doc)["words"]
         self.assertEqual([w["text"] for w in words], [" abc", " [0mred", " \u05e9\u05dc"])
 
+    def test_a_newline_tab_or_return_inside_a_segment_is_a_space_not_glue(self):
+        doc = {"transcription": [seg(0, 300, " \n-Northwind"), seg(300, 600, " ships\tTuesday"), seg(600, 900, " ok\r\n")]}
+        words = E.words_from_whisper_json(doc)["words"]
+        self.assertEqual([w["text"] for w in words], [" -Northwind", " ships Tuesday", " ok"])
+
     def test_the_words_render_through_the_existing_aligner(self):
         from render import align_words_to_speakers  # stdlib-only module beside the skill
         words = E.words_from_whisper_json({"transcription": [
@@ -201,8 +206,9 @@ class WhisperCli(unittest.TestCase):
                 '{"offsets": {"from": 0, "to": 500}, "text": " ok"},'
                 '{"offsets": {"from": 500, "to": 900}, "text": " we\x01ll"},'
                 '{"offsets": {"from": 900, "to": 1300}, "text": " ship\x1f"},'
-                '{"offsets": {"from": 1300, "to": 1600}, "text": " it\x7f"}]}')
-        assert "\x01" in body  # the raw byte, not an escape
+                '{"offsets": {"from": 1300, "to": 1600}, "text": " it\x7f"},'
+                '{"offsets": {"from": 1600, "to": 2000}, "text": " \\n-Tuesday"}]}')
+        assert "\x01" in body and "\\n" in body  # the raw bytes, not escapes
         open(a[a.index("-of") + 1] + ".json", "wb").write(body.encode("utf-8"))
     """
 
@@ -212,8 +218,8 @@ class WhisperCli(unittest.TestCase):
             with mock.patch.dict(os.environ, {"TRANSCRIPTION_HOME": home}):
                 out = E.run_whisper_cli(cli, "model.bin", "audio.wav", language="en")
             self.assertEqual(os.listdir(home), [], "a run that parses keeps nothing")
-        self.assertEqual([w["text"] for w in out["words"]], [" ok", " well", " ship", " it"])
-        self.assertEqual(out["duration"], 1.6)
+        self.assertEqual([w["text"] for w in out["words"]], [" ok", " well", " ship", " it", " -Tuesday"])
+        self.assertEqual(out["duration"], 2.0)
 
     def test_a_json_that_still_cannot_be_parsed_is_kept_and_named(self):
         with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as keep:

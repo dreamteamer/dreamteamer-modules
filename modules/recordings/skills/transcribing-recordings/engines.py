@@ -134,12 +134,15 @@ def strip_bidi(text):
 
 
 # C0 control characters and DEL. whisper.cpp 1.9.5 can decode a token to one and writes it into its
-# JSON unescaped; none of them belongs in a transcript (cr-modules-027).
+# JSON unescaped — measured on a 42-minute English call, a raw newline inside a word's text
+# (cr-modules-027). Tab, newline and carriage return become a space, so two tokens are never glued;
+# the rest go. None of them belongs in a transcript.
+_CONTROL_SPACE = re.compile("[\t\n\r]")
 _CONTROL = re.compile("[\x00-\x1f\x7f]")
 
 
 def strip_controls(text):
-    return _CONTROL.sub("", text)
+    return _CONTROL.sub("", _CONTROL_SPACE.sub(" ", text))
 
 
 def words_from_whisper_json(doc):
