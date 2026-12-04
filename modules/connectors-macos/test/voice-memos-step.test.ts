@@ -1,12 +1,15 @@
 // CONNECTORS-MACOS: the step, `dt run @dreamteamer/connectors-macos voice-memos-step`, which /fetch-voice-memos
-// runs before the meeting pipeline imports the inbox.
+// runs before the meeting pipeline imports the inbox. Release 2 (cr-modules-020 Task 3) moved it onto the copy
+// engine; this is Release 1's file, ported (the plan's Task 5 table: "ported in Task 3; tests of the every-folder
+// default and `--folder` replaced"). What the intake file, filing and the folder claim add is test/intake.test.ts.
 //
-// It runs the copy only where a usable helper is already there, and leaves one note for the doctor. Measured:
-// its two skips (not a Mac, no helper) print one line, exit 0 and write nothing; a helper that is there and
-// cannot be used is a refused run with a note and exit 4, and is never started; only the tool's three flags
-// pass; the tool's exit code comes back; the note holds the counts line and the helper's own error line and
-// never a memo's title; VOICE_MEMOS_FOLDER narrows the copy to one folder. Everything runs on a temporary home
-// (test/helpers.ts); the off-Mac behaviour is measured here through an injected platform, and for real on Linux.
+// Measured here: its two skips (not a Mac, no helper placed) print one line, exit 0 and write nothing; a placed
+// helper that is not the pinned one is refused with exit 4 and never started; only `--dry-run` and `--since` pass
+// (`--folder` is gone); the folder is VOICE_MEMOS_FOLDER, default Meetings, from the process then the workspace's
+// .env; a copy and a second run that copies nothing, through the stand-in launcher and once through real launchd
+// with a test label; a refused read is exit 3 naming the grant; the note holds counts and never a title. Release
+// 1's reader of its own helper (lib/helper.ts), which the doctor still reads until Task 6, keeps its tests.
+// Everything runs on a temporary home (test/helpers.ts).
 import { test, describe, after } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
@@ -18,18 +21,26 @@ import {
   sandbox,
   sandboxed,
   cleanupSandboxes,
-  fixtureStore,
   landed,
   buildControlHelper,
-  buildHardenedHelper,
-  buildMarkerHelper,
+  buildLogicVariant,
+  syntheticStore,
+  storeOf,
+  cOf,
+  census,
+  workspaceIn,
   sha256,
   launchdReachable,
-  NO_LAUNCHD,
+  loadedJobs,
+  FOLDERS,
   type Sandbox,
 } from "./helpers.ts"
-import { plan, parseArgs, outcome, runStep, folderSetting, main } from "../bin/voice-memos-step.ts"
-import { helperPath, helperState, readLastRun, writeLastRun, lastRunFile, type HelperState } from "../lib/helper.ts"
+import { directLauncher } from "./launchers.ts"
+import { plan, parseArgs, exitFor, main } from "../bin/voice-memos-step.ts"
+import { folderSetting } from "../lib/folderSetting.ts"
+import { helperState, readLastRun, writeLastRun, lastRunFile } from "../lib/helper.ts"
+import { launchdLauncher } from "../lib/voiceMemos/launcher.ts"
+import { layout, workspaceFiles, workspaceKey } from "../lib/voiceMemos/paths.ts"
 import {
   virginWorkspace,
   installPacked,
@@ -44,6 +55,7 @@ after(cleanupSandboxes)
 after(cleanup)
 const STEP = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "bin", "voice-memos-step.ts")
 const offMac = process.platform !== "darwin"
+const TITLES = /northwind weekly|New Recording|harbor|icloud|dentist|personal call|lookalike/i
 
 /** The step's script, as `dt run` starts it: this node, the workspace as the working folder. */
 const step = (sb: Sandbox, args: string[] = [], extra: Record<string, string> = {}, cwd = sb.dir) =>
@@ -53,89 +65,394 @@ const step = (sb: Sandbox, args: string[] = [], extra: Record<string, string> = 
     encoding: "utf8",
     timeout: 180_000,
   })
-const note = (sb: Sandbox) => (fs.existsSync(sb.lastRun) ? JSON.parse(fs.readFileSync(sb.lastRun, "utf8")) : null)
 const lines = (text: string) => text.split("\n").filter(Boolean)
 const sink = () => {
   let text = ""
   return { write: (chunk: unknown) => ((text += String(chunk)), true), text: () => text }
 }
-const state = (over: Partial<HelperState> = {}): HelperState => ({
-  present: true,
-  executable: true,
-  flags: "adhoc,runtime",
-  entitlements: false,
-  hardened: true,
-  sha256: "a".repeat(64),
-  built: new Date(0),
-  ...over,
-})
-/** A stand-in for the shell tool: prints what a test tells it to and exits with the code it is told. */
-function standIn(sb: Sandbox, script: string) {
-  const file = path.join(sb.dir, "stand-in-tool")
-  fs.writeFileSync(file, `#!/bin/bash\n${script}\n`, { mode: 0o755 })
-  return file
+/** A file where the placed helper goes; pinned to its own sha256 unless told otherwise. Never started by a test. */
+function placeHelper(home: string, text = "a stand-in for the placed helper\n"): { file: string; pinned: string } {
+  const file = layout(home).helper
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, text, { mode: 0o755 })
+  return { file, pinned: sha256(file) }
+}
+const noLauncher = (async () => assert.fail("no helper may be started here")) as any
+
+/** The step in this process, the logic variant behind the stand-in launcher (or the launcher given). */
+async function stepIn(
+  sb: Sandbox,
+  argv: string[] = [],
+  {
+    env = {},
+    cwd,
+    launcher,
+    pinned,
+  }: { env?: Record<string, string>; cwd?: string; launcher?: any; pinned?: string | null } = {}
+) {
+  const environment = sandboxed({ ...sb.env, ...env })
+  const l = launcher ?? directLauncher({ program: buildLogicVariant(), home: sb.home, env: environment })
+  const out = sink()
+  const err = sink()
+  const code = await main({
+    argv,
+    platform: "darwin",
+    env: environment,
+    home: sb.home,
+    cwd: cwd ?? workspaceIn(sb),
+    out,
+    err,
+    launcher: l,
+    pinned: pinned === undefined ? placeHelper(sb.home).pinned : pinned,
+  })
+  return { code, out: out.text(), err: err.text(), calls: l.calls ?? [] }
 }
 
 describe("where the step runs", () => {
-  const home = "/home/dana"
-  const env = {}
-
-  test("not a Mac: skipped, whatever is on disk", () => {
+  test("not a Mac: skipped, and nothing is looked at", () => {
     for (const platform of ["linux", "win32"]) {
-      const p = plan({ platform, env, home, state: () => assert.fail("off a Mac nothing is probed") })
-      assert.deepEqual([p.run, p.skipped, p.refused], [false, true, null])
-      assert.match(p.reason, /not a Mac/)
+      const p = plan({ platform, home: "/nowhere/that/exists", pinned: null })
+      assert.deepEqual([p.run, p.skipped, p.refused, p.helper], [false, true, false, null])
+      assert.match(p.reason ?? "", /not a Mac/)
     }
   })
 
-  test("a Mac with no helper: skipped, with the setup pointer", () => {
-    const p = plan({ platform: "darwin", env, home, state: () => state({ present: false }) })
-    assert.deepEqual([p.run, p.skipped, p.refused], [false, true, null])
-    assert.match(p.reason, /not built/)
-    assert.match(p.reason, /npx dt-voice-memos --dry-run/)
-    assert.ok(p.reason.includes(helperPath(env, home)))
+  test("a Mac with no helper placed: skipped, with the setup pointer and the helper's path", () => {
+    const sb = sandbox()
+    const p = plan({ platform: "darwin", home: sb.home, pinned: "a".repeat(64) })
+    assert.deepEqual([p.run, p.skipped, p.refused], [false, true, false])
+    assert.match(p.reason ?? "", /not placed/)
+    assert.match(p.reason ?? "", /npx dt-voice-memos setup/)
+    assert.equal(p.helper, layout(sb.home).helper)
+    assert.ok((p.reason ?? "").includes(layout(sb.home).helper))
   })
 
-  test("a helper that is there and not executable: refused, never skipped, with chmod as the fix", () => {
-    const p = plan({ platform: "darwin", env, home, state: () => state({ executable: false }) })
-    assert.deepEqual([p.run, p.skipped], [false, false])
-    assert.equal(p.refused, "not-executable")
-    assert.match(p.fix, /chmod u\+x/)
-    assert.equal(p.sha256, "a".repeat(64))
-  })
-
-  test("a helper that is not hardened: refused, with harden --resign as a person's fix", () => {
-    for (const s of [
-      state({ hardened: false, flags: "adhoc,linker-signed" }),
-      state({ hardened: false, flags: "adhoc,runtime", entitlements: true }),
-      state({ hardened: false, flags: null }),
-    ]) {
-      const p = plan({ platform: "darwin", env, home, state: () => s })
-      assert.deepEqual([p.run, p.skipped], [false, false])
-      assert.equal(p.refused, "unhardened")
-      assert.match(p.fix, /npx dt-voice-memos harden --resign/)
-      assert.match(p.fix, /a person/)
+  test("a placed helper that is not the pinned one: refused, never skipped, with setup as a person's fix", () => {
+    const sb = sandbox()
+    placeHelper(sb.home)
+    for (const pinned of ["b".repeat(64), null]) {
+      const p = plan({ platform: "darwin", home: sb.home, pinned })
+      assert.deepEqual([p.run, p.skipped, p.refused], [false, false, true])
+      assert.match(p.fix ?? "", /npx dt-voice-memos setup/)
+      assert.match(p.fix ?? "", /a person/)
     }
   })
 
-  test("a hardened, executable helper: the step runs, and names the helper the tool will use", () => {
-    const p = plan({ platform: "darwin", env, home, state: () => state() })
-    assert.deepEqual([p.run, p.skipped, p.refused, p.reason, p.fix], [true, false, null, null, null])
-    assert.equal(p.helper, "/home/dana/Library/Application Support/dreamteamer/voice-memos-helper/voice-memos-helper")
-    const moved = plan({
-      platform: "darwin",
-      env: { VOICE_MEMOS_HELPER_DIR: "/somewhere else" },
-      home,
-      state: file => {
-        assert.equal(file, "/somewhere else/voice-memos-helper")
-        return state()
-      },
-    })
-    assert.ok(moved.run && moved.helper === "/somewhere else/voice-memos-helper")
-    // an empty variable is no variable, as in the shell tool
-    assert.equal(helperPath({ VOICE_MEMOS_HELPER_DIR: "" }, home), helperPath({}, home))
+  test("the pinned helper placed: the step runs, and names the helper it starts", () => {
+    const sb = sandbox()
+    const { file, pinned } = placeHelper(sb.home)
+    const p = plan({ platform: "darwin", home: sb.home, pinned })
+    assert.deepEqual([p.run, p.skipped, p.refused, p.reason, p.fix], [true, false, false, null, null])
+    assert.equal(p.helper, file)
+  })
+
+  test("the exit codes: 0 ok or busy, 3 refused or failed, 4 the helper, 5 the folder, 6 held by another workspace", () => {
+    assert.deepEqual(
+      (
+        [
+          "ok",
+          "busy",
+          "refused",
+          "failed",
+          "no-helper",
+          "helper-differs",
+          "no-folder",
+          "out-of-scope",
+          "folder-held",
+        ] as const
+      ).map(exitFor),
+      [0, 0, 3, 3, 4, 4, 5, 5, 6]
+    )
   })
 })
+
+describe("the step's own arguments", () => {
+  test("--dry-run and --since pass", () => {
+    assert.deepEqual(parseArgs([]), { dryRun: false, since: null })
+    assert.deepEqual(parseArgs(["--dry-run"]), { dryRun: true, since: null })
+    assert.deepEqual(parseArgs(["--since", "2026-11-17", "--dry-run"]), { dryRun: true, since: "2026-11-17" })
+  })
+  test("anything else is refused: --folder (gone in 0.3.0), an unknown flag, the tool's verbs, a flag without its value, a date that is not one", () => {
+    for (const argv of [
+      ["--folder", "Meetings"],
+      ["--verbose"],
+      ["harden"],
+      ["harden", "--resign"],
+      ["auto", "on"],
+      ["--since"],
+      ["--since", "--dry-run"],
+      ["--since", "yesterday"],
+      ["--since", "2026-11-17; rm -rf /"],
+      ["Meetings"],
+    ])
+      assert.throws(() => parseArgs(argv), /unknown argument|needs a value|YYYY-MM-DD/, argv.join(" "))
+    assert.throws(() => parseArgs(["--folder", "Meetings"]), /VOICE_MEMOS_FOLDER/)
+  })
+})
+
+describe("which Voice Memos folder", () => {
+  test("the process's variable first, then the workspace's .env, then none (the engine then takes Meetings)", () => {
+    const sb = sandbox()
+    assert.equal(folderSetting({ env: {}, root: sb.dir }), null)
+    fs.writeFileSync(path.join(sb.dir, ".env"), 'INBOX_FOLDERS="/inbox"\nVOICE_MEMOS_FOLDER=Meetings Northwind\n')
+    assert.equal(folderSetting({ env: {}, root: sb.dir }), "Meetings Northwind")
+    assert.equal(folderSetting({ env: { VOICE_MEMOS_FOLDER: "Meetings x" }, root: sb.dir }), "Meetings x")
+    assert.equal(folderSetting({ env: { VOICE_MEMOS_FOLDER: "  " }, root: sb.dir }), "Meetings Northwind")
+  })
+  test("a name in quotes loses them; a quote inside a name stays", () => {
+    const sb = sandbox()
+    const read = (line: string) => {
+      fs.writeFileSync(path.join(sb.dir, ".env"), `${line}\n`)
+      return folderSetting({ env: {}, root: sb.dir })
+    }
+    assert.equal(read('VOICE_MEMOS_FOLDER="Meetings Team"'), "Meetings Team")
+    assert.equal(read("VOICE_MEMOS_FOLDER='Meetings Team'"), "Meetings Team")
+    assert.equal(read("VOICE_MEMOS_FOLDER=Meetings Dana's"), "Meetings Dana's")
+    assert.equal(read('VOICE_MEMOS_FOLDER="Meetings Dana\'s"'), "Meetings Dana's")
+    assert.equal(read("VOICE_MEMOS_FOLDER="), null)
+    assert.equal(read("# VOICE_MEMOS_FOLDER=Meetings"), null)
+    assert.equal(read("OTHER_VOICE_MEMOS_FOLDER=Meetings"), null)
+  })
+})
+
+describe("off a Mac, through an injected platform", () => {
+  test("one skipped line, exit 0, nothing written, and nothing started", async () => {
+    const sb = sandbox()
+    const out = sink()
+    const err = sink()
+    const code = await main({
+      argv: ["--dry-run"],
+      platform: "linux",
+      env: sandboxed(sb.env),
+      home: sb.home,
+      cwd: sb.dir,
+      out,
+      err,
+      launcher: noLauncher,
+      pinned: null,
+    })
+    assert.equal(code, 0)
+    assert.deepEqual(lines(out.text()).length, 1, out.text())
+    assert.match(out.text(), /^voice memos: skipped — not a Mac/)
+    assert.equal(err.text(), "")
+    assert.ok(!fs.existsSync(cOf(sb.home)), "a skip wrote under C")
+    assert.deepEqual(landed(sb), [])
+  })
+  test("a usage error is one all the same: exit 2 before anything is looked at", async () => {
+    const sb = sandbox()
+    const err = sink()
+    const code = await main({
+      argv: ["--everything"],
+      platform: "linux",
+      env: sandboxed(sb.env),
+      home: sb.home,
+      cwd: sb.dir,
+      out: sink(),
+      err,
+      launcher: noLauncher,
+    })
+    assert.equal(code, 2)
+    assert.match(err.text(), /unknown argument: --everything/)
+    assert.ok(!fs.existsSync(cOf(sb.home)))
+  })
+})
+
+test(
+  "off a Mac, for real: the script prints its one skipped line and exits 0",
+  { skip: !offMac && "runs on Linux CI" },
+  () => {
+    const sb = sandbox()
+    const r = step(sb, ["--dry-run"])
+    assert.equal(r.status, 0, r.stderr)
+    assert.deepEqual(lines(r.stdout).length, 1, r.stdout)
+    assert.match(r.stdout, /^voice memos: skipped — not a Mac/)
+    assert.ok(!fs.existsSync(cOf(sb.home)))
+  }
+)
+
+describe("the script on a Mac", { skip: macOnly }, () => {
+  test("no helper placed: one skipped line with the setup pointer, exit 0, nothing under C, and none is built", () => {
+    const sb = sandbox()
+    syntheticStore(sb.home)
+    workspaceIn(sb)
+    for (const args of [[], ["--dry-run"]]) {
+      const r = step(sb, args, {}, path.join(sb.dir, "ws"))
+      assert.equal(r.status, 0, r.stderr)
+      assert.deepEqual(lines(r.stdout).length, 1, r.stdout)
+      assert.match(r.stdout, /^voice memos: skipped — /)
+      assert.match(r.stdout, /npx dt-voice-memos setup/)
+      assert.deepEqual(census(cOf(sb.home)), [], "a skip wrote under C")
+      assert.ok(!fs.existsSync(sb.helperDir), "a skip built a helper")
+      assert.deepEqual(landed(sb), [])
+    }
+  })
+
+  test("a placed helper that is not the pinned one: refused, exit 4, a note without a title, and it is never started", () => {
+    const sb = sandbox()
+    syntheticStore(sb.home)
+    const ws = workspaceIn(sb)
+    const marker = path.join(sb.dir, "started")
+    const { file } = placeHelper(sb.home, `#!/bin/sh\ntouch "${marker}"\n`)
+    const was = sha256(file)
+    for (const args of [["--dry-run"], []]) {
+      const r = step(sb, args, {}, ws)
+      assert.equal(r.status, 4, `${r.stdout}\n${r.stderr}`)
+      assert.match(r.stdout, /^voice memos: refused — /)
+      assert.match(r.stdout, /not the one this package pins/)
+      assert.match(r.stdout, /npx dt-voice-memos setup/)
+      assert.deepEqual(lines(r.stdout).length, 1, r.stdout)
+      const note = JSON.parse(fs.readFileSync(workspaceFiles(workspaceKey(ws), sb.home).lastRun, "utf8"))
+      assert.deepEqual([note.outcome, note.exit], ["helper-differs", 4])
+      assert.ok(!fs.existsSync(marker), "the refused helper was started")
+      assert.equal(sha256(file), was)
+      assert.deepEqual(landed(sb), [])
+    }
+  })
+
+  test("an unknown flag is a usage error: exit 2, and nothing runs", () => {
+    const sb = sandbox()
+    syntheticStore(sb.home)
+    placeHelper(sb.home)
+    for (const args of [["--all"], ["--folder", "Meetings"], ["harden", "--resign"], ["--since", "tomorrow"]]) {
+      const r = step(sb, args)
+      assert.equal(r.status, 2, `${args.join(" ")}: ${r.stdout}\n${r.stderr}`)
+      assert.match(r.stderr, /^voice-memos-step: /)
+      assert.equal(r.stdout, "")
+      assert.deepEqual(landed(sb), [])
+    }
+  })
+
+  test("with the pinned helper it copies and files: the counts, a note, and a second run that copies nothing", async () => {
+    const sb = sandbox()
+    syntheticStore(sb.home)
+    const ws = workspaceIn(sb)
+    const files = workspaceFiles(workspaceKey(ws), sb.home)
+    const dry = await stepIn(sb, ["--dry-run"], { cwd: ws })
+    assert.equal(dry.code, 0, dry.out + dry.err)
+    // the first run of a workspace here takes the folder's settled memos as its baseline (9.4): nothing to copy
+    assert.match(dry.out, /^voice memos \(dry run\): 0 to copy, 0 to file, /m)
+    assert.match(dry.out, /3 in Meetings from before intake started here/)
+    assert.deepEqual(landed(sb), [])
+    fs.mkdirSync(files.dir, { recursive: true })
+    fs.writeFileSync(files.baseline, "") // a baseline taken before these memos were recorded
+    const r = await stepIn(sb, [], { cwd: ws })
+    assert.equal(r.code, 0, r.out + r.err)
+    assert.match(
+      r.out,
+      /^voice memos: 3 filed into the inbox, 3 still being recorded or not synced, 2 personal left out, 0 held · automatic intake: off here$/m
+    )
+    assert.equal(landed(sb).length, 3)
+    const note = JSON.parse(fs.readFileSync(files.lastRun, "utf8"))
+    assert.deepEqual([note.outcome, note.exit, note.role, note.folder], ["ok", 0, "step", "Meetings"])
+    assert.deepEqual([note.counts.copied, note.filing.filed], [3, 3])
+    assert.ok(Math.abs(Date.parse(note.instant) - Date.now()) < 120_000, `instant: ${note.instant}`)
+    // no memo's title in what the step printed, or in any file under C
+    assert.doesNotMatch(dry.out + dry.err + r.out + r.err, TITLES)
+    for (const f of census(cOf(sb.home)).filter(f => !f.endsWith("/")))
+      assert.doesNotMatch(fs.readFileSync(path.join(cOf(sb.home), f), "latin1"), TITLES, f)
+    const again = await stepIn(sb, [], { cwd: ws })
+    assert.equal(again.code, 0, again.out + again.err)
+    assert.match(again.out, /^voice memos: 0 filed into the inbox, /m)
+    assert.equal(JSON.parse(fs.readFileSync(files.lastRun, "utf8")).counts.already, 3)
+    assert.equal(landed(sb).length, 3)
+    assert.doesNotMatch(
+      dry.out + r.out + again.out,
+      /every Voice Memos folder/,
+      "Release 1's every-folder default is gone"
+    )
+  })
+
+  test("VOICE_MEMOS_FOLDER: Meetings by default; the process's variable, then the workspace's .env; a name without the prefix is refused", async () => {
+    const sb = sandbox()
+    syntheticStore(sb.home)
+    const ws = workspaceIn(sb)
+    const files = workspaceFiles(workspaceKey(ws), sb.home)
+    fs.mkdirSync(files.dir, { recursive: true })
+    fs.writeFileSync(files.baseline, "")
+    const dflt = await stepIn(sb, ["--dry-run"], { cwd: ws })
+    assert.equal(dflt.code, 0, dflt.err)
+    assert.match(dflt.out, /3 to copy/)
+    assert.ok(dflt.calls.every((c: any) => c.args.join(" ").includes("--folder Meetings")))
+    // a second workspace per folder: the claim is made by a copy, not by a dry run, so another workspace may look
+    const other = workspaceIn(sb, "northwind-ws")
+    const own = await stepIn(sb, ["--dry-run"], { cwd: other, env: { VOICE_MEMOS_FOLDER: "Meetings Northwind" } })
+    assert.equal(own.code, 0, own.err)
+    assert.match(own.out, /1 in Meetings Northwind from before intake/)
+    fs.writeFileSync(path.join(other, ".env"), "VOICE_MEMOS_FOLDER=Meetings Northwind\n")
+    const fromFile = await stepIn(sb, ["--dry-run"], { cwd: other })
+    assert.equal(fromFile.code, 0, fromFile.err)
+    assert.match(fromFile.out, /1 in Meetings Northwind from before intake/)
+    const refused = await stepIn(sb, ["--dry-run"], { cwd: ws, env: { VOICE_MEMOS_FOLDER: "Personal" } })
+    assert.equal(refused.code, 5)
+    assert.equal(refused.calls.length, 0)
+  })
+
+  test("a folder name with a quote reaches the helper whole", async () => {
+    const sb = sandbox()
+    const folder = "Meetings Dana's réunions & calls"
+    syntheticStore(sb.home, [{ id: "Q-ONE", folder: 5, title: "quoted folder memo" }], { ...FOLDERS, 5: folder })
+    const ws = workspaceIn(sb)
+    const files = workspaceFiles(workspaceKey(ws), sb.home)
+    fs.mkdirSync(files.dir, { recursive: true })
+    fs.writeFileSync(files.baseline, "")
+    const r = await stepIn(sb, ["--dry-run"], { cwd: ws, env: { VOICE_MEMOS_FOLDER: folder } })
+    assert.equal(r.code, 0, r.err)
+    assert.match(r.out, /1 to copy/)
+  })
+
+  test("through launchd and the helper: copied and filed once, then nothing; no test job is left loaded", async () => {
+    assert.ok(launchdReachable(), "the user's launchd domain cannot be reached here")
+    const sb = sandbox()
+    syntheticStore(sb.home)
+    const ws = workspaceIn(sb)
+    const key = workspaceKey(ws)
+    const files = workspaceFiles(key, sb.home)
+    fs.mkdirSync(files.dir, { recursive: true })
+    fs.writeFileSync(files.baseline, "")
+    const prefix = `dev.dreamteamer.test.voice-memos-step.${process.pid}.`
+    const launcher = launchdLauncher({
+      home: sb.home,
+      key,
+      program: buildLogicVariant(),
+      extraArgs: ["--test-home", sb.home],
+      labelPrefix: prefix,
+    })
+    const r = await stepIn(sb, [], { cwd: ws, launcher })
+    assert.equal(r.code, 0, r.out + r.err)
+    assert.match(r.out, /^voice memos: 3 filed into the inbox, /m)
+    assert.equal(landed(sb).length, 3)
+    const again = await stepIn(sb, [], { cwd: ws, launcher })
+    assert.equal(again.code, 0, again.out + again.err)
+    assert.match(again.out, /^voice memos: 0 filed into the inbox, /m)
+    assert.equal(landed(sb).length, 3)
+    assert.deepEqual(loadedJobs(prefix), [])
+  })
+
+  test("a helper whose read is refused: exit 3, the grant named, a note that says so, and the spool still filed", async () => {
+    const sb = sandbox()
+    syntheticStore(sb.home)
+    const ws = workspaceIn(sb)
+    const files = workspaceFiles(workspaceKey(ws), sb.home)
+    fs.mkdirSync(files.dir, { recursive: true })
+    fs.writeFileSync(files.baseline, "")
+    const db = path.join(storeOf(sb.home), "CloudRecordings.db")
+    fs.chmodSync(db, 0o000)
+    try {
+      const r = await stepIn(sb, [], { cwd: ws })
+      assert.equal(r.code, 3, `${r.out}\n${r.err}`)
+      assert.match(r.err, /voice memos: the helper did not read the store/)
+      assert.match(r.err, /Full Disk Access/)
+      assert.ok(r.err.includes(layout(sb.home).helper))
+      const note = JSON.parse(fs.readFileSync(files.lastRun, "utf8"))
+      assert.deepEqual([note.outcome, note.exit], ["refused", 3])
+      assert.match(r.out, /^voice memos: 0 filed into the inbox, /m)
+    } finally {
+      fs.chmodSync(db, 0o644)
+    }
+  })
+})
+
+// ── Release 1's reader of its own helper and its note (lib/helper.ts): the doctor reads them until Task 6 ──
 
 describe("the helper's state, as the step and the doctor read it", () => {
   const signed = (flags: string | null, entitlements = "", ok = true) => {
@@ -212,72 +529,6 @@ describe("the helper's state, as the step and the doctor read it", () => {
     fs.chmodSync(f, 0o644)
     const s = helperState(f, run)
     assert.deepEqual([s.present, s.executable, s.hardened], [true, false, true])
-  })
-})
-
-describe("the step's own arguments", () => {
-  test("only the tool's three flags pass", () => {
-    assert.deepEqual(parseArgs([]), [])
-    assert.deepEqual(parseArgs(["--dry-run"]), ["--dry-run"])
-    assert.deepEqual(parseArgs(["--since", "2026-11-17", "--folder", "Dana's calls", "--dry-run"]), [
-      "--since",
-      "2026-11-17",
-      "--folder",
-      "Dana's calls",
-      "--dry-run",
-    ])
-  })
-  test("anything else is refused: an unknown flag, the tool's verbs, a flag without its value, a date that is not one", () => {
-    for (const argv of [
-      ["--verbose"],
-      ["harden"],
-      ["harden", "--resign"],
-      ["auto", "on"],
-      ["--since"],
-      ["--folder"],
-      ["--folder", "--dry-run"],
-      ["--since", "yesterday"],
-      ["--since", "2026-11-17; rm -rf /"],
-      ["Meetings"],
-    ])
-      assert.throws(() => parseArgs(argv), /unknown argument|needs a value|YYYY-MM-DD/, argv.join(" "))
-  })
-})
-
-describe("what a run is recorded as", () => {
-  const COUNTS =
-    "voice memos since 2026-11-30: 2 copied, 1 already copied, 0 not downloaded — into /inbox/meeting-recordings"
-  test("exit 0 is ok, with the tool's counts line and nothing else", () => {
-    const out = ["copied: 2026-11-17 0930 harbor mutual renewal.m4a  (4s)", COUNTS, "next: /process-new-meetings"].join(
-      "\n"
-    )
-    assert.deepEqual(outcome(0, out, ""), { exit: 0, outcome: "ok", summary: COUNTS, reason: null })
-  })
-  test("exit 3 with the helper's own line is the grant; a helper that did not finish is a failure", () => {
-    const denied =
-      "the helper could not read the Voice Memos store: Operation not permitted\nGrant Full Disk Access to this one file"
-    assert.deepEqual(outcome(3, "", denied), {
-      exit: 3,
-      outcome: "grant",
-      summary: null,
-      reason: "Operation not permitted",
-    })
-    const hung = "the helper could not read the Voice Memos store: the helper did not finish\n"
-    assert.equal(outcome(3, "", hung).outcome, "failed")
-  })
-  test("exit 4 from the tool's own gate is the refusal it names; any other code is a failure", () => {
-    assert.equal(outcome(4, "", "the Voice Memos helper is there but not executable: /x").outcome, "not-executable")
-    assert.equal(outcome(4, "", "the Voice Memos helper is not signed with the hardened runtime").outcome, "unhardened")
-    assert.equal(outcome(1, "", "").outcome, "failed")
-    assert.equal(outcome(2, "", "no inbox").outcome, "failed")
-  })
-  test("a line that only looks like the counts line is not kept", () => {
-    const forged = "voice memos since last week, a title someone chose"
-    assert.equal(outcome(0, `${forged}\n`, "").summary, null)
-    assert.equal(
-      outcome(0, `copied: voice memos since 2026-11-30: 9 copied, 9 already copied.m4a\n${COUNTS}\n`, "").summary,
-      COUNTS
-    )
   })
 })
 
@@ -358,357 +609,7 @@ describe("the last-run note", () => {
   })
 })
 
-describe("the tool is run, and its outcome recorded", () => {
-  const TITLE = "harbor mutual renewal call"
-  const run = async (sb: Sandbox, script: string, args: string[] = []) => {
-    const out = sink()
-    const err = sink()
-    const record = await runStep({
-      tool: standIn(sb, script),
-      args,
-      root: sb.dir,
-      home: sb.home,
-      env: sandboxed(sb.env),
-      helperSha: "c".repeat(64),
-      out,
-      err,
-    })
-    return { record, out: out.text(), err: err.text() }
-  }
-
-  test("the exit code is passed on: 3 with the helper's line is the grant", async () => {
-    const sb = sandbox()
-    const r = await run(
-      sb,
-      'echo "the helper could not read the Voice Memos store: Operation not permitted" >&2; exit 3'
-    )
-    assert.equal(r.record.exit, 3)
-    assert.equal(r.record.outcome, "grant")
-    assert.equal(r.record.reason, "Operation not permitted")
-    assert.equal(r.record.helper_sha256, "c".repeat(64))
-    assert.deepEqual(note(sb), r.record)
-  })
-
-  test("a helper that did not finish is a failure, not a missing grant", async () => {
-    const sb = sandbox()
-    const r = await run(
-      sb,
-      'echo "the helper could not read the Voice Memos store: the helper did not finish" >&2; exit 3'
-    )
-    assert.equal(r.record.exit, 3)
-    assert.equal(r.record.outcome, "failed")
-  })
-
-  test("the note holds the counts line and the helper's error line, and no title from any other line", async () => {
-    const sb = sandbox()
-    const counts = `voice memos since 2026-11-30: 1 copied, 0 already copied, 1 not downloaded — into ${sb.inbox}/meeting-recordings`
-    const r = await run(
-      sb,
-      [
-        `echo "copied: 2026-11-30 0930 ${TITLE}.m4a  (4s)"`,
-        `echo "not on this Mac yet (still in iCloud?), or older than its file: ${TITLE}" >&2`,
-        `echo "${counts}"`,
-        'echo "next: /process-new-meetings (or /fetch-new-recordings)"',
-      ].join("\n")
-    )
-    assert.equal(r.record.outcome, "ok")
-    assert.equal(r.record.summary, counts)
-    assert.equal(r.record.reason, null)
-    // the person still sees every line; the note keeps none of them
-    assert.match(r.out, new RegExp(TITLE))
-    assert.match(r.err, new RegExp(TITLE))
-    const raw = fs.readFileSync(sb.lastRun, "utf8")
-    assert.doesNotMatch(raw, /harbor|mutual|renewal/i)
-    assert.deepEqual(Object.keys(JSON.parse(raw)).sort(), [
-      "at",
-      "dry_run",
-      "exit",
-      "helper_sha256",
-      "outcome",
-      "reason",
-      "summary",
-    ])
-  })
-
-  test("the tool gets the flags, the workspace and the caller's own environment", async () => {
-    const sb = sandbox()
-    const r = await run(
-      sb,
-      'printf "args:%s\\n" "$*"; printf "root:%s\\n" "$DT_WORKSPACE"; printf "cwd:%s\\n" "$PWD"; printf "home:%s\\n" "$HOME"',
-      ["--dry-run", "--folder", "Dana's calls"]
-    )
-    assert.match(r.out, /^args:--dry-run --folder Dana's calls$/m)
-    assert.ok(r.out.includes(`root:${sb.dir}\n`))
-    assert.ok(r.out.includes(`cwd:${sb.dir}\n`))
-    assert.ok(r.out.includes(`home:${sb.home}\n`))
-    assert.equal(r.record.dry_run, true)
-  })
-})
-
-describe("which Voice Memos folders", () => {
-  test("the process's variable first, then the workspace's .env, then none", () => {
-    const sb = sandbox()
-    assert.equal(folderSetting({ env: {}, root: sb.dir }), null)
-    fs.writeFileSync(path.join(sb.dir, ".env"), 'INBOX_FOLDERS="/inbox"\nVOICE_MEMOS_FOLDER=Meetings\n')
-    assert.equal(folderSetting({ env: {}, root: sb.dir }), "Meetings")
-    assert.equal(folderSetting({ env: { VOICE_MEMOS_FOLDER: "Northwind" }, root: sb.dir }), "Northwind")
-    assert.equal(folderSetting({ env: { VOICE_MEMOS_FOLDER: "  " }, root: sb.dir }), "Meetings")
-  })
-  test("a name in quotes loses them; a quote inside a name stays", () => {
-    const sb = sandbox()
-    const read = (line: string) => {
-      fs.writeFileSync(path.join(sb.dir, ".env"), `${line}\n`)
-      return folderSetting({ env: {}, root: sb.dir })
-    }
-    assert.equal(read('VOICE_MEMOS_FOLDER="Team calls"'), "Team calls")
-    assert.equal(read("VOICE_MEMOS_FOLDER='Team calls'"), "Team calls")
-    assert.equal(read("VOICE_MEMOS_FOLDER=Dana's calls"), "Dana's calls")
-    assert.equal(read('VOICE_MEMOS_FOLDER="Dana\'s calls"'), "Dana's calls")
-    assert.equal(read("VOICE_MEMOS_FOLDER="), null)
-    assert.equal(read("# VOICE_MEMOS_FOLDER=Meetings"), null)
-    assert.equal(read("OTHER_VOICE_MEMOS_FOLDER=Meetings"), null)
-  })
-})
-
-describe("off a Mac, through an injected platform", () => {
-  test("one skipped line, exit 0, no note, and nothing built or probed", async () => {
-    const sb = sandbox()
-    const out = sink()
-    const err = sink()
-    const code = await main({
-      argv: ["--dry-run"],
-      platform: "linux",
-      env: sandboxed(sb.env),
-      home: sb.home,
-      cwd: sb.dir,
-      out,
-      err,
-      state: () => assert.fail("off a Mac nothing is probed"),
-    })
-    assert.equal(code, 0)
-    assert.deepEqual(lines(out.text()).length, 1, out.text())
-    assert.match(out.text(), /^voice memos: skipped — not a Mac/)
-    assert.equal(err.text(), "")
-    assert.equal(note(sb), null)
-    assert.ok(!fs.existsSync(sb.helperDir))
-    assert.deepEqual(landed(sb), [])
-  })
-  test("a usage error is one all the same: exit 2 before anything is looked at", async () => {
-    const sb = sandbox()
-    const err = sink()
-    const code = await main({
-      argv: ["--everything"],
-      platform: "linux",
-      env: sandboxed(sb.env),
-      home: sb.home,
-      cwd: sb.dir,
-      out: sink(),
-      err,
-      state: () => assert.fail("a usage error probes nothing"),
-    })
-    assert.equal(code, 2)
-    assert.match(err.text(), /unknown argument: --everything/)
-    assert.equal(note(sb), null)
-  })
-})
-
-test(
-  "off a Mac, for real: the script prints its one skipped line and exits 0",
-  { skip: !offMac && "runs on Linux CI" },
-  () => {
-    const sb = sandbox()
-    const r = step(sb, ["--dry-run"])
-    assert.equal(r.status, 0, r.stderr)
-    assert.deepEqual(lines(r.stdout).length, 1, r.stdout)
-    assert.match(r.stdout, /^voice memos: skipped — not a Mac/)
-    assert.equal(note(sb), null)
-    assert.ok(!fs.existsSync(sb.helperDir))
-  }
-)
-
-describe("the script on a Mac", { skip: macOnly }, () => {
-  test("no helper: one skipped line with the setup pointer, exit 0, no note, and none is built", () => {
-    const sb = sandbox()
-    fixtureStore(sb.store)
-    for (const args of [[], ["--dry-run"]]) {
-      const r = step(sb, args)
-      assert.equal(r.status, 0, r.stderr)
-      assert.deepEqual(lines(r.stdout).length, 1, r.stdout)
-      assert.match(r.stdout, /^voice memos: skipped — /)
-      assert.match(r.stdout, /npx dt-voice-memos --dry-run/)
-      assert.equal(note(sb), null, "a skip wrote a note")
-      assert.ok(!fs.existsSync(sb.helperDir), "a skip built a helper")
-      assert.deepEqual(landed(sb), [])
-    }
-  })
-
-  test("an unhardened helper: refused, exit 4, a note with its checksum, and it is never started", () => {
-    const sb = sandbox()
-    fixtureStore(sb.store)
-    const marker = path.join(sb.dir, "started")
-    buildMarkerHelper(sb.helperDir, marker)
-    const was = sha256(sb.helper)
-    for (const args of [["--dry-run"], []]) {
-      const r = step(sb, args, { VOICE_MEMOS_VIA_HELPER: "1" })
-      assert.equal(r.status, 4, `${r.stdout}\n${r.stderr}`)
-      assert.match(r.stdout, /^voice memos: refused — /)
-      assert.match(r.stdout, /not hardened/)
-      assert.match(r.stdout, /npx dt-voice-memos harden --resign/)
-      assert.deepEqual(lines(r.stdout).length, 1, r.stdout)
-      const n = note(sb)
-      assert.equal(n.outcome, "unhardened")
-      assert.equal(n.exit, 4)
-      assert.equal(n.helper_sha256, was)
-      assert.equal(n.dry_run, args.includes("--dry-run"))
-      assert.equal(n.summary, null)
-      assert.ok(!fs.existsSync(marker), "the refused helper was started")
-      assert.equal(sha256(sb.helper), was)
-      assert.deepEqual(landed(sb), [])
-    }
-  })
-
-  test("a helper without its execute bit: refused, exit 4, chmod named, and it is not rebuilt", () => {
-    const sb = sandbox()
-    fixtureStore(sb.store)
-    buildHardenedHelper(sb.helperDir)
-    fs.chmodSync(sb.helper, 0o644)
-    const was = sha256(sb.helper)
-    const r = step(sb, [], { VOICE_MEMOS_VIA_HELPER: "1" })
-    assert.equal(r.status, 4, `${r.stdout}\n${r.stderr}`)
-    assert.match(r.stdout, /^voice memos: refused — /)
-    assert.match(r.stdout, /not executable/)
-    assert.match(r.stdout, /chmod u\+x/)
-    assert.equal(note(sb).outcome, "not-executable")
-    assert.equal(note(sb).helper_sha256, was)
-    assert.equal(sha256(sb.helper), was)
-    assert.equal(fs.statSync(sb.helper).mode & 0o777, 0o644)
-    assert.deepEqual(fs.readdirSync(sb.helperDir), ["voice-memos-helper"])
-  })
-
-  test("an unknown flag is a usage error: exit 2, and nothing runs", () => {
-    const sb = sandbox()
-    fixtureStore(sb.store)
-    buildHardenedHelper(sb.helperDir)
-    for (const args of [["--all"], ["harden", "--resign"], ["--since", "tomorrow"]]) {
-      const r = step(sb, args)
-      assert.equal(r.status, 2, `${args.join(" ")}: ${r.stdout}\n${r.stderr}`)
-      assert.match(r.stderr, /^voice-memos-step: /)
-      assert.equal(r.stdout, "")
-      assert.equal(note(sb), null)
-      assert.deepEqual(landed(sb), [])
-    }
-  })
-
-  test("with a usable helper it runs the tool: the counts, a note, and a second run that copies nothing", () => {
-    const sb = sandbox()
-    fixtureStore(sb.store)
-    buildHardenedHelper(sb.helperDir)
-    const was = sha256(sb.helper)
-    const dry = step(sb, ["--dry-run", "--folder", "Meetings"])
-    assert.equal(dry.status, 0, dry.stderr)
-    assert.match(dry.stdout, /2 to copy, 0 already copied, 1 not downloaded/)
-    assert.deepEqual(landed(sb), [])
-    assert.equal(note(sb).dry_run, true)
-    const r = step(sb, ["--folder", "Meetings"])
-    assert.equal(r.status, 0, r.stderr)
-    assert.match(r.stdout, /2 copied, 0 already copied, 1 not downloaded/)
-    assert.equal(landed(sb).length, 2)
-    const n = note(sb)
-    assert.equal(n.outcome, "ok")
-    assert.equal(n.exit, 0)
-    assert.equal(n.dry_run, false)
-    assert.equal(n.helper_sha256, was)
-    assert.match(
-      n.summary,
-      /^voice memos since \d{4}-\d{2}-\d{2}: 2 copied, 0 already copied, 1 not downloaded — into /
-    )
-    assert.equal(n.reason, null)
-    assert.ok(Math.abs(Date.parse(n.at) - Date.now()) < 60_000, `at: ${n.at}`)
-    // no memo's title is in the note, though the person saw each one
-    assert.match(r.stdout, /northwind weekly/)
-    assert.doesNotMatch(fs.readFileSync(sb.lastRun, "utf8"), /northwind|New Recording|icloud/i)
-    const again = step(sb, ["--folder", "Meetings"])
-    assert.equal(again.status, 0, again.stderr)
-    assert.match(again.stdout, /0 copied, 2 already copied/)
-    assert.equal(landed(sb).length, 2)
-    assert.equal(sha256(sb.helper), was)
-    assert.doesNotMatch(dry.stdout + r.stdout + again.stdout, /every Voice Memos folder/, "--folder was given")
-  })
-
-  test("VOICE_MEMOS_FOLDER narrows the copy; --folder wins over it; with neither, the closing line says every folder was read", () => {
-    const sb = sandbox()
-    fixtureStore(sb.store)
-    buildHardenedHelper(sb.helperDir)
-    const every = step(sb, ["--dry-run"])
-    assert.equal(every.status, 0, every.stderr)
-    assert.match(every.stdout, /3 to copy/)
-    const closing = lines(every.stdout).at(-1) ?? ""
-    assert.match(closing, /^voice memos: every Voice Memos folder was read/)
-    assert.match(closing, /VOICE_MEMOS_FOLDER/)
-    const set = step(sb, ["--dry-run"], { VOICE_MEMOS_FOLDER: "Meetings" })
-    assert.equal(set.status, 0, set.stderr)
-    assert.match(set.stdout, /2 to copy/)
-    assert.doesNotMatch(set.stdout, /every Voice Memos folder/)
-    const flag = step(sb, ["--dry-run", "--folder", "Personal"], { VOICE_MEMOS_FOLDER: "Meetings" })
-    assert.equal(flag.status, 0, flag.stderr)
-    assert.match(flag.stdout, /1 to copy/)
-    // the workspace's .env, when the process has no such variable
-    const ws = path.join(sb.dir, "workspace")
-    fs.mkdirSync(ws)
-    fs.writeFileSync(path.join(ws, "package.json"), "{}")
-    fs.writeFileSync(path.join(ws, "package-lock.json"), "{}")
-    fs.writeFileSync(path.join(ws, ".env"), "VOICE_MEMOS_FOLDER=Personal\n")
-    const fromFile = step(sb, ["--dry-run"], {}, ws)
-    assert.equal(fromFile.status, 0, fromFile.stderr)
-    assert.match(fromFile.stdout, /1 to copy/)
-    assert.doesNotMatch(fromFile.stdout, /every Voice Memos folder/)
-    const named = step(sb, ["--dry-run"], { DT_WORKSPACE: ws }, sb.dir)
-    assert.match(named.stdout, /1 to copy/)
-  })
-
-  test("a folder name with a quote reaches the tool whole", () => {
-    const sb = sandbox()
-    const folder = "Dana's réunions & calls"
-    fixtureStore(sb.store, { folder })
-    buildHardenedHelper(sb.helperDir)
-    const r = step(sb, ["--dry-run"], { VOICE_MEMOS_FOLDER: folder })
-    assert.equal(r.status, 0, r.stderr)
-    assert.match(r.stdout, /2 to copy/)
-  })
-
-  test("through launchd and the helper: copied once, then nothing; the helper is the same file", t => {
-    if (!launchdReachable()) return t.skip(NO_LAUNCHD)
-    const sb = sandbox()
-    fixtureStore(sb.store, { stale: true })
-    buildHardenedHelper(sb.helperDir)
-    const was = sha256(sb.helper)
-    const via = { VOICE_MEMOS_VIA_HELPER: "1", VOICE_MEMOS_FOLDER: "Meetings" }
-    const r = step(sb, [], via)
-    assert.equal(r.status, 0, r.stderr)
-    assert.match(r.stdout, /2 copied, 0 already copied, 2 not downloaded/)
-    assert.equal(note(sb).outcome, "ok")
-    const again = step(sb, [], via)
-    assert.match(again.stdout, /0 copied, 2 already copied/)
-    assert.equal(sha256(sb.helper), was)
-  })
-
-  test("a helper that cannot read the store: exit 3, the grant named, and a note that says so", t => {
-    if (!launchdReachable()) return t.skip(NO_LAUNCHD)
-    const sb = sandbox()
-    fs.mkdirSync(sb.store) // no database in it
-    buildHardenedHelper(sb.helperDir)
-    const r = step(sb, ["--dry-run"])
-    assert.equal(r.status, 3, `${r.stdout}\n${r.stderr}`)
-    assert.match(r.stderr, /voice memos: the helper did not read the store/)
-    assert.match(r.stderr, /Full Disk Access/)
-    assert.doesNotMatch(r.stdout, /every Voice Memos folder/, "nothing was read")
-    const n = note(sb)
-    assert.equal(n.outcome, "grant")
-    assert.equal(n.exit, 3)
-    assert.equal(typeof n.reason, "string")
-    assert.equal(n.helper_sha256, sha256(sb.helper))
-  })
-
+describe("Release 1's helper on disk, as the doctor still reads it", { skip: macOnly }, () => {
   test("helperState reads a real helper: there, executable, its flags and checksum, and not hardened when built the 0.1.1 way", () => {
     const sb = sandbox()
     buildControlHelper(sb.helperDir)
@@ -740,16 +641,17 @@ describe("the package ships the step, built", () => {
     for (const hook of ["preinstall", "install", "postinstall", "prepare"]) assert.ok(!(hook in pkg.scripts), hook)
     const files = packedFiles("connectors-macos")
     for (const f of [
-      "dist/bin/dt-voice-memos",
-      "dist/bin/voice-memos-helper.swift",
       "dist/bin/voice-memos-step.js",
-      "dist/lib/helper.js",
+      "dist/lib/voiceMemos/engine.js",
+      "dist/lib/voiceMemos/filing.js",
+      "dist/lib/voiceMemos/intake.js",
+      "helper/helper.lock.json",
     ])
       assert.ok(files.includes(f), `the tarball does not ship ${f}`)
     assert.ok(!files.some(f => f.startsWith("bin/")), "the source folder ships beside its build")
   })
 
-  test("dt run starts it from an installed package: the skip where there is no helper, the copy where there is one", t => {
+  test("dt run starts it from an installed package: the skip where no helper is placed, the refusal of one that is not pinned", t => {
     const root = virginWorkspace()
     installPacked(root, [...closure("connectors-macos")])
     const sb = sandbox()
@@ -762,13 +664,13 @@ describe("the package ships the step, built", () => {
     const skipped = stepOf(["--dry-run"])
     assert.equal(skipped.status, 0, `${skipped.stdout}\n${skipped.stderr}`)
     assert.match(skipped.stdout, offMac ? /^voice memos: skipped — not a Mac/ : /^voice memos: skipped — /)
-    assert.equal(note(sb), null)
-    if (macOnly) return t.diagnostic(`the copy half: ${macOnly}`)
-    fixtureStore(sb.store)
-    buildHardenedHelper(sb.helperDir)
-    const dry = stepOf(["--dry-run"], { VOICE_MEMOS_FOLDER: "Meetings" })
-    assert.equal(dry.status, 0, `${dry.stdout}\n${dry.stderr}`)
-    assert.match(dry.stdout, /2 to copy, 0 already copied, 1 not downloaded/)
-    assert.equal(note(sb).outcome, "ok")
+    if (macOnly) return t.diagnostic(`the refusal half: ${macOnly}`)
+    syntheticStore(sb.home)
+    const marker = path.join(sb.dir, "started")
+    placeHelper(sb.home, `#!/bin/sh\ntouch "${marker}"\n`)
+    const refused = stepOf(["--dry-run"])
+    assert.equal(refused.status, 4, `${refused.stdout}\n${refused.stderr}`)
+    assert.match(refused.stdout, /^voice memos: refused — .*not the one this package pins/)
+    assert.ok(!fs.existsSync(marker), "the installed step started a helper that is not pinned")
   })
 })

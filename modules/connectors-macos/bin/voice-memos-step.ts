@@ -1,250 +1,150 @@
 #!/usr/bin/env node
-// The Voice Memos step: what /fetch-voice-memos runs, and so the first thing /process-new-meetings does.
+// The Voice Memos step: what /fetch-voice-memos runs, and so the first thing /process-new-meetings does (spec 10.1).
 //
-//   dt run @dreamteamer/connectors-macos voice-memos-step [--dry-run] [--since YYYY-MM-DD] [--folder "<name>"]
+//   dt run @dreamteamer/connectors-macos voice-memos-step [--dry-run] [--since YYYY-MM-DD]
 //
-// It runs `dt-voice-memos` (the shell tool beside this file) from the workspace root, so the memos recorded
-// since its last run are in the recordings inbox before the pipeline imports it. What it adds is the guard and
-// the note:
+// 1. Off a Mac, or with no helper placed: one `voice memos: skipped — <reason>` line, exit 0, nothing written.
+//    A placed helper that is not the one this package pins is refused (exit 4) and never started.
+// 2. Reads `voice-memos-intake.json` (spec 11) and writes what it read to `intake-seen.json`, the copy the agent's
+//    tick can read. A file that cannot be read stops the step: exit 7, nothing copied or filed.
+// 3. When the file names ANOTHER Mac, or this Mac's state came from another Mac (11.1): copies nothing, files
+//    nothing, starts no helper, says so with the fixes, counts what this Mac's spool holds. Exit 0.
+// 4. Otherwise: one run of the copy engine (`runCopy`, role `step`), then, under the Mac's lock, the filing of this
+//    workspace's spool into the recordings inbox (lib/voiceMemos/filing.ts).
+// 5. Prints one line of counts and the state of the automatic intake, never a title; and, when the baseline holds
+//    memos nobody copied, how a person copies those.
 //
-// - Off a Mac, or where no helper is built yet, it prints ONE `voice memos: skipped` line, runs nothing, builds
-//   nothing, writes nothing, and exits 0: a workspace that never set this up is exactly as it was.
-// - A helper that is there and cannot be used (not executable, or not hardened) is a REFUSED run, not a skip:
-//   one `voice memos: refused` line with the reason and the fix, a note, exit 4. Nothing is started.
-// - It never builds the helper and never signs it. The helper holds a person's Full Disk Access grant, and a
-//   new build or signature voids it; setting it up, and `harden --resign`, are a person's acts.
-// - With VOICE_MEMOS_FOLDER set (the process's environment first, then the workspace's .env) only that Voice
-//   Memos folder is copied; `--folder` wins. The tool reads the setting itself (lib/folderSetting.ts), so a
-//   person who runs `npx dt-voice-memos` by hand gets the same folder; with neither, the tool's closing line says
-//   that every folder was read. A setting that names no folder of the store copies nothing and exits 5.
-// - After a run or a refusal it writes the last-run note (lib/helper.ts): the time, dry run or not, the exit
-//   code, the outcome, the checksum of the helper that was there, the tool's one counts line and the helper's
-//   own error line. Never another line: every other line may hold a memo's title.
-//
-// It exits with the tool's own code (3: the helper did not read the store; 4: refused). No exit of this step is
-// a reason to stop the pipeline: the caller says what it printed and goes on with the inbox as it is.
+// Exit codes: 0 · 2 usage · 3 the helper's read was refused, or the run failed · 4 the helper is not usable ·
+// 5 the folder setting is refused, or no such folder · 6 the folder is held by another workspace on this Mac ·
+// 7 the intake file cannot be read. No exit of this step is a reason to stop the pipeline: the caller says what it
+// printed and goes on with the inbox as it is.
 import fs from "node:fs"
-import os from "node:os"
 import path from "node:path"
-import { spawn } from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { findWorkspace } from "../lib/findWorkspace.ts"
-import { FOLDER_SETTING, folderSetting } from "../lib/folderSetting.ts"
+import { FOLDER_SETTING } from "../lib/folderSetting.ts"
+import { home as homeOf, layout, workspaceFiles, workspaceKey } from "../lib/voiceMemos/paths.ts"
 import {
-  countsLine,
-  helperPath,
-  helperState,
-  writeLastRun,
-  type HelperState,
-  type LastRun,
+  DEFAULT_FOLDER,
+  pinnedSha256,
+  placedHelper,
+  runCopy,
   type Outcome,
-} from "../lib/helper.ts"
+  type RunNote,
+} from "../lib/voiceMemos/engine.ts"
+import { fileSpool, inboxRoot, spoolCount, type Filing } from "../lib/voiceMemos/filing.ts"
+import { INTAKE_FILE, readIntake, whoHolds, writeSeen } from "../lib/voiceMemos/intake.ts"
+import { acquire } from "../lib/voiceMemos/lock.ts"
+import { machineState, readHardwareId, type HardwareReader } from "../lib/voiceMemos/machine.ts"
+import type { Launcher } from "../lib/voiceMemos/launcher.ts"
 
 type Env = Record<string, string | undefined>
 interface Sink {
   write(chunk: string | Uint8Array): unknown
 }
 
-/** The shell tool: the file beside this one, in the source tree and in the build alike. */
-export const TOOL = path.join(path.dirname(fileURLToPath(import.meta.url)), "dt-voice-memos")
-// The folder setting is read in one place, lib/folderSetting.ts, by the tool itself; re-exported for callers.
-export { FOLDER_SETTING, folderSetting }
+/** The step's own flags: `--dry-run` and a person's `--since <day>`. Release 1's `--folder` is gone (10.1). */
+export function parseArgs(argv: string[]): { dryRun: boolean; since: string | null } {
+  let dryRun = false
+  let since: string | null = null
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    if (a === "--dry-run") dryRun = true
+    else if (a === "--since") {
+      const v = argv[i + 1]
+      if (v == null || v.startsWith("--")) throw new Error(`${a} needs a value`)
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error("--since takes YYYY-MM-DD")
+      since = v
+      i++
+    } else if (a === "--folder")
+      throw new Error(
+        `unknown argument: --folder is gone in 0.3.0; the folder is the workspace's setting, ${FOLDER_SETTING} (default ${DEFAULT_FOLDER})`
+      )
+    else throw new Error(`unknown argument: ${a}`)
+  }
+  return { dryRun, since }
+}
 
-/**
- * What the step does here. Exactly one of three: it runs (`run`); it is skipped, with nothing wrong (`skipped`:
- * not a Mac, or no helper built yet); or it is refused (`refused`: a helper is there and cannot be used).
- */
+/** The step's exit code for an engine outcome. */
+export function exitFor(outcome: Outcome): number {
+  switch (outcome) {
+    case "ok":
+    case "busy":
+      return 0
+    case "refused":
+    case "failed":
+      return 3
+    case "no-helper":
+    case "helper-differs":
+      return 4
+    case "no-folder":
+    case "out-of-scope":
+      return 5
+    case "folder-held":
+      return 6
+  }
+}
+
 export interface Plan {
   run: boolean
   skipped: boolean
-  refused: "unhardened" | "not-executable" | null
-  /** Why it is skipped or refused. */
+  refused: boolean
   reason: string | null
-  /** What a person does about a refusal. */
   fix: string | null
-  /** The helper the tool will use; null off a Mac, where none is looked at. */
+  /** the placed helper's path; null off a Mac, where none is looked at */
   helper: string | null
-  sha256: string | null
-}
-const NOT_RUN: Plan = {
-  run: false,
-  skipped: false,
-  refused: null,
-  reason: null,
-  fix: null,
-  helper: null,
-  sha256: null,
 }
 
-/**
- * Whether the step runs here, and why not. The helper it looks at is the one the tool will use (the same
- * variable, the same default), so the tool finds a helper and never builds one inside a step. `state` is the
- * probe, which a test replaces.
- */
-export function plan({
-  platform,
-  env,
-  home,
-  state = helperState,
-}: {
-  platform: string
-  env: Env
-  home: string
-  state?: (file: string) => HelperState
-}): Plan {
+/** Where the step runs, before anything is read: skipped (not a Mac, no helper placed), refused (another helper), or run. */
+export function plan({ platform, home, pinned }: { platform: string; home: string; pinned: string | null }): Plan {
+  const none: Plan = { run: false, skipped: false, refused: false, reason: null, fix: null, helper: null }
   if (platform !== "darwin")
-    return { ...NOT_RUN, skipped: true, reason: "not a Mac: Apple Voice Memos are copied on macOS only" }
-  const helper = helperPath(env, home)
-  const s = state(helper)
-  if (!s.present)
+    return { ...none, skipped: true, reason: "not a Mac: Apple Voice Memos are copied on macOS only" }
+  const helper = layout(home).helper
+  const state = placedHelper(home, pinned)
+  if (state === "missing")
     return {
-      ...NOT_RUN,
+      ...none,
       skipped: true,
       helper,
-      reason: `the Voice Memos helper is not built on this Mac (${helper}); set it up once: npx dt-voice-memos --dry-run, then its Full Disk Access grant (the importing-voice-memos skill has the steps)`,
+      reason: `the Voice Memos helper is not placed on this Mac (${helper}); a person sets it up once, in a terminal: npx dt-voice-memos setup, then its Full Disk Access grant (the importing-voice-memos skill has the steps)`,
     }
-  if (!s.executable)
+  if (state === "differs")
     return {
-      ...NOT_RUN,
-      refused: "not-executable",
-      reason: `the Voice Memos helper is there but not executable (${helper})`,
-      fix: `chmod u+x "${helper}" (never rebuild it: a new build voids its grant)`,
+      ...none,
+      refused: true,
       helper,
-      sha256: s.sha256,
+      reason: `the Voice Memos helper at ${helper} is not the one this package pins`,
+      fix: "a person, in a terminal of their own (a session never runs it): npx dt-voice-memos setup",
     }
-  if (!s.hardened)
-    return {
-      ...NOT_RUN,
-      refused: "unhardened",
-      reason: `the Voice Memos helper is not hardened (flags: ${s.flags ?? "none"}${s.entitlements ? ", with entitlements" : ""}) (${helper})`,
-      fix: "a person, in a terminal of their own (a session never runs it): npx dt-voice-memos harden --resign, then the helper's Full Disk Access entry off and on",
-      helper,
-      sha256: s.sha256,
-    }
-  return { ...NOT_RUN, run: true, helper, sha256: s.sha256 }
+  return { ...none, run: true, helper }
 }
 
-/** Only the tool's own three flags pass; anything else is a usage error, so nothing unexpected reaches the tool. */
-export function parseArgs(argv: string[]): string[] {
-  const out: string[] = []
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]
-    if (a === "--dry-run") out.push(a)
-    else if (a === "--since" || a === "--folder") {
-      const v = argv[i + 1]
-      if (v == null || v.startsWith("--")) throw new Error(`${a} needs a value`)
-      if (a === "--since" && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error("--since takes YYYY-MM-DD")
-      out.push(a, v)
-      i++
-    } else throw new Error(`unknown argument: ${a}`)
+function readJSON<T>(file: string, fallback: T): T {
+  try {
+    const o = JSON.parse(fs.readFileSync(file, "utf8"))
+    return o && typeof o === "object" ? o : fallback
+  } catch {
+    return fallback
   }
-  return out
 }
 
-const HELPER_LINE = "the helper could not read the Voice Memos store: "
-
-/**
- * What the doctor is told about a run. The summary is the tool's counts line only, and the reason only the
- * helper's own error line: every other line, on stdout and stderr alike, may carry a memo's title.
- */
-export function outcome(
-  code: number,
-  stdout: string,
-  stderr = ""
-): { exit: number; outcome: Outcome; summary: string | null; reason: string | null } {
-  const summary =
-    String(stdout)
-      .split("\n")
-      .map(countsLine)
-      .filter((l): l is string => l !== null)
-      .pop() ?? null
-  const helperLine = String(stderr)
-    .split("\n")
-    .find(l => l.startsWith(HELPER_LINE))
-  const said = helperLine ? helperLine.slice(HELPER_LINE.length).trim().slice(0, 200) : ""
-  let kind: Outcome = "failed"
-  let reason: string | null = said || null
-  if (code === 0) kind = "ok"
-  else if (code === 5) {
-    // the setting or --folder names no folder of the store; the name itself is not kept
-    kind = "no-folder"
-    reason = "no Voice Memos folder has the name the setting gives"
-  } else if (code === 3 && !/did not finish/.test(said)) kind = "grant"
-  else if (code === 4) {
-    // the tool's own gate refused (the helper changed between this step's look and the tool's)
-    kind = /not executable/.test(stderr) ? "not-executable" : "unhardened"
-    reason = kind === "not-executable" ? "not executable" : "not hardened"
-  }
-  return { exit: code, outcome: kind, summary, reason }
+function writeWhole(file: string, text: string) {
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
+  const part = `${file}.part`
+  fs.writeFileSync(part, text, { mode: 0o600 })
+  fs.renameSync(part, file)
 }
 
-/**
- * Runs the tool and records the outcome. `tool` and `home` are parameters so a test can run a stand-in. The tool
- * is started with bash, as its first line asks, so it runs whether or not an install kept its execute bit; its
- * lines pass through to the person as they come.
- */
-export async function runStep({
-  tool = TOOL,
-  args,
-  root,
-  home,
-  env = process.env,
-  helperSha = null,
-  out = process.stdout,
-  err = process.stderr,
-}: {
-  tool?: string
-  args: string[]
-  root: string
-  home: string
-  env?: Env
-  helperSha?: string | null
-  out?: Sink
-  err?: Sink
-}): Promise<LastRun> {
-  const child = spawn("/bin/bash", [tool, ...args], {
-    cwd: root,
-    env: { ...env, DT_WORKSPACE: root },
-    stdio: ["ignore", "pipe", "pipe"],
-  })
-  let stdout = ""
-  let stderr = ""
-  child.stdout.on("data", (b: Buffer) => {
-    stdout += b
-    out.write(b)
-  })
-  child.stderr.on("data", (b: Buffer) => {
-    stderr += b
-    err.write(b)
-  })
-  const code = await new Promise<number>(resolve => {
-    child.on("error", e => {
-      err.write(`voice-memos-step: ${e.message}\n`)
-      resolve(1)
-    })
-    child.on("close", (c, signal) => resolve(c ?? (signal ? 1 : 0)))
-  })
-  const record: LastRun = {
-    at: new Date().toISOString(),
-    dry_run: args.includes("--dry-run"),
-    ...outcome(code, stdout, stderr),
-    helper_sha256: helperSha,
-  }
-  writeLastRun(home, record)
-  return record
+/** The step's half of the note: the engine's note with the filing's counts and the exit code beside it. */
+function writeStepNote(file: string, note: RunNote, filing: Filing | { to_file: number } | null, exit: number) {
+  writeWhole(file, JSON.stringify({ ...note, filing, exit }, null, 2) + "\n")
 }
 
-export async function main({
-  argv = process.argv.slice(2),
-  platform = process.platform,
-  env = process.env,
-  home = os.homedir(),
-  cwd = process.cwd(),
-  out = process.stdout,
-  err = process.stderr,
-  tool = TOOL,
-  state = helperState,
-}: {
+/** The outcomes after which the spool is still filed: the run took the lock, whatever the helper said. */
+const FILE_ON: Outcome[] = ["ok", "refused", "failed", "no-folder"]
+
+export interface MainOptions {
   argv?: string[]
   platform?: string
   env?: Env
@@ -252,51 +152,210 @@ export async function main({
   cwd?: string
   out?: Sink
   err?: Sink
-  tool?: string
-  state?: (file: string) => HelperState
-} = {}): Promise<number> {
-  let args: string[]
+  /** a test's stand-in; by default the shipped launcher starts the placed helper through launchd */
+  launcher?: Launcher
+  /** the helper's pinned sha256 (helper.lock.json by default) */
+  pinned?: string | null
+  hardware?: HardwareReader
+  now?: () => number
+  /** how long the step waits for a live lock (120 s) */
+  waitMs?: number
+}
+
+export async function main(o: MainOptions = {}): Promise<number> {
+  const env = o.env ?? process.env
+  const platform = o.platform ?? process.platform
+  const cwd = o.cwd ?? process.cwd()
+  const out = o.out ?? process.stdout
+  const err = o.err ?? process.stderr
+  const now = o.now ?? Date.now
+  let args: { dryRun: boolean; since: string | null }
   try {
-    args = parseArgs(argv)
+    args = parseArgs(o.argv ?? process.argv.slice(2))
   } catch (e) {
     err.write(`voice-memos-step: ${(e as Error).message}\n`)
     return 2
   }
-  const p = plan({ platform, env, home, state })
+  if (platform !== "darwin") {
+    out.write(`voice memos: skipped — not a Mac: Apple Voice Memos are copied on macOS only\n`)
+    return 0
+  }
+  const home = o.home ?? homeOf(env)
+  const pinned = o.pinned === undefined ? pinnedSha256() : o.pinned
+  const p = plan({ platform, home, pinned })
   if (p.skipped) {
     out.write(`voice memos: skipped — ${p.reason}\n`)
     return 0
   }
-  const dryRun = args.includes("--dry-run")
+  const root = env.DT_WORKSPACE || findWorkspace(cwd) || cwd
+  const key = workspaceKey(root)
+  const files = workspaceFiles(key, home)
   if (p.refused) {
     out.write(`voice memos: refused — ${p.reason}; nothing was started. The fix: ${p.fix}\n`)
-    writeLastRun(home, {
-      at: new Date().toISOString(),
-      dry_run: dryRun,
-      exit: 4,
-      outcome: p.refused,
-      helper_sha256: p.sha256,
-      summary: null,
-      reason: p.refused === "not-executable" ? "not executable" : "not hardened",
-    })
+    writeWhole(
+      files.lastRun,
+      JSON.stringify(
+        { instant: new Date(now()).toISOString(), role: "step", outcome: "helper-differs", exit: 4 },
+        null,
+        2
+      ) + "\n"
+    )
     return 4
   }
-  const root = env.DT_WORKSPACE || findWorkspace(cwd) || cwd
-  const r = await runStep({ tool, args, root, home, env, helperSha: p.sha256, out, err })
-  // on "ok" there is nothing to add: the tool's own closing line says when every folder was read
-  if (r.outcome === "ok") return 0
-  if (r.outcome === "no-folder")
+
+  // the intake file (11): what it says, kept for the tick
+  const read = readIntake(root)
+  writeSeen(key, read, home, now)
+  if (read.state === "unreadable") {
     err.write(
-      `voice memos: no Voice Memos folder has the name ${FOLDER_SETTING} or --folder gives, so nothing was copied; set it to a folder's name as the Voice Memos app shows it, or remove it to copy every folder. The pipeline goes on with the inbox as it is.\n`
+      `voice memos: ${INTAKE_FILE} cannot be read (${read.reason}), so this Mac copies and files nothing; a person repairs the file (git shows a conflict in it?) and runs again. The pipeline goes on with the inbox as it is.\n`
     )
-  else if (r.outcome === "grant")
+    return 7
+  }
+  const machine = machineState(home, o.hardware ?? readHardwareId)
+  const who = whoHolds(read, machine)
+  const autoOn = readJSON<{ on?: unknown }>(files.auto, {}).on === true
+  const autoLine = `automatic intake: ${autoOn ? "on" : "off"} here`
+  const waiting = spoolCount(key, home)
+
+  if (who.foreign) {
+    out.write(
+      `voice memos: blocked: this Mac's state came from another Mac (a migration or a restore), so this Mac copies and files nothing; a person fixes it: npx dt-voice-memos auto on --take-over here, or npx dt-voice-memos auto off on the other Mac\n`
+    )
+    if (waiting > 0) out.write(`voice memos: ${waiting} in this Mac's spool wait, not filed\n`)
+    return 0
+  }
+  if (who.holds === "other") {
+    out.write(`voice memos: intake is held by ${who.holder?.name || "another Mac"}; this Mac copies nothing\n`)
+    if (autoOn)
+      out.write(
+        `voice memos: automatic intake is on here too: a person switches it off here: npx dt-voice-memos auto off\n`
+      )
+    if (waiting > 0)
+      out.write(
+        `voice memos: ${waiting} copied while this Mac held intake wait in its spool, filed only where intake is held: a person runs npx dt-voice-memos auto on --take-over here, or npx dt-voice-memos spool discard\n`
+      )
+    return 0
+  }
+
+  const inbox = inboxRoot({ env, root })
+  if (!inbox) {
     err.write(
-      `voice memos: the helper did not read the store, most often because its Full Disk Access grant is missing or no longer covers it; grant it to ${p.helper} and to nothing else (if its entry is already listed and on, switch it off and on), then run again. The pipeline goes on with the inbox as it is.\n`
+      `voice memos: no recordings inbox: set INBOX_FOLDERS in the workspace's .env (or VOICE_MEMOS_INBOX); nothing was copied\n`
     )
-  else if (r.outcome === "unhardened" || r.outcome === "not-executable")
-    err.write(`voice memos: the copy was refused (exit ${r.exit}); the pipeline goes on with the inbox as it is.\n`)
-  else err.write(`voice memos: the copy failed (exit ${r.exit}); the pipeline goes on with the inbox as it is.\n`)
-  return r.exit ?? 1
+    return 2
+  }
+
+  let note: RunNote
+  try {
+    note = await runCopy({
+      workspace: root,
+      role: "step",
+      dryRun: args.dryRun,
+      since: args.since ?? undefined,
+      now,
+      launcher: o.launcher,
+      home,
+      env,
+      pinned,
+      previousUntil: (read.state === "ok" && read.intake.previous?.until) || undefined,
+      waitMs: o.waitMs,
+    })
+  } catch (e) {
+    err.write(`voice-memos-step: ${(e as Error).message}\n`)
+    return 2
+  }
+  const code = exitFor(note.outcome)
+  const c = note.counts
+  const notYet = c.unsettled + c.absent
+
+  if (args.dryRun) {
+    if (note.outcome !== "ok") return explain(err, note, home, code, autoLine)
+    writeStepNote(files.lastRun, note, { to_file: waiting }, code)
+    out.write(
+      `voice memos (dry run): ${c.copied} to copy, ${waiting} to file, ${notYet} still being recorded or not synced, ${c.personal} personal left out · ${autoLine}\n`
+    )
+    beforeIntake(out, note)
+    return code
+  }
+
+  let filing: Filing | null = null
+  if (FILE_ON.includes(note.outcome)) {
+    const lock = await acquire("step", key, { waitMs: o.waitMs ?? 120_000, home })
+    if (lock) {
+      try {
+        filing = fileSpool(root, { inbox, lock, home, now })
+      } finally {
+        lock.release()
+      }
+    }
+  }
+  if (note.outcome !== "out-of-scope" && note.outcome !== "no-helper") writeStepNote(files.lastRun, note, filing, code)
+  if (filing) {
+    const again = c.disagreed + filing.disagreed
+    out.write(
+      `voice memos: ${filing.filed} filed into the inbox, ${notYet} still being recorded or not synced, ${c.personal} personal left out, ${filing.held} held` +
+        (again > 0 ? `, ${again} to copy again` : "") +
+        ` · ${autoLine}\n`
+    )
+    beforeIntake(out, note)
+  }
+  if (note.outcome !== "ok") return explain(err, note, home, code, autoLine)
+  if (!filing)
+    out.write(
+      `voice memos: ${c.copied} copied; the spool is filed by the next step (the lock was held) · ${autoLine}\n`
+    )
+  return code
+}
+
+function beforeIntake(out: Sink, note: RunNote) {
+  const n = note.counts.before_intake
+  if (n > 0)
+    out.write(
+      `voice memos: ${n} in ${note.folder} from before intake started here: npx dt-voice-memos --since <YYYY-MM-DD> copies those started on or after that day\n`
+    )
+}
+
+/** One line for a run that is not ok, with its fix; the code passes through. */
+function explain(err: Sink, note: RunNote, home: string, code: number, autoLine: string): number {
+  const goesOn = "The pipeline goes on with the inbox as it is."
+  switch (note.outcome) {
+    case "busy":
+      err.write(
+        `voice memos: another copy holds this Mac's lock; nothing was copied or filed this time · ${autoLine}\n`
+      )
+      break
+    case "refused":
+      err.write(
+        `voice memos: the helper did not read the store: its read was refused, most often because its Full Disk Access grant is missing or no longer covers it; a person grants it to ${layout(home).helper} and to nothing else (if its entry is already listed and on, switch it off and on), then runs again. ${goesOn}\n`
+      )
+      break
+    case "failed":
+      err.write(`voice memos: the copy failed (${note.reason ?? "unknown"}). ${goesOn}\n`)
+      break
+    case "no-folder":
+      err.write(
+        `voice memos: no Voice Memos folder has the name ${FOLDER_SETTING} gives (default ${DEFAULT_FOLDER}), so nothing was copied; set it to a folder's name as the Voice Memos app shows it. ${goesOn}\n`
+      )
+      break
+    case "out-of-scope":
+      err.write(
+        `voice memos: ${FOLDER_SETTING} must be ${DEFAULT_FOLDER}, or ${DEFAULT_FOLDER}, a space and more (${DEFAULT_FOLDER} Northwind); ${JSON.stringify(note.folder)} is not, so nothing was read and no helper was started. ${goesOn}\n`
+      )
+      break
+    case "folder-held":
+      err.write(
+        `voice memos: the Voice Memos folder ${JSON.stringify(note.folder)} is held by the workspace ${note.holder?.name ?? note.holder?.key ?? "another"} on this Mac (one workspace reads a folder here), so this workspace copies nothing; a person frees it, in that workspace: npx dt-voice-memos folder release. ${goesOn}\n`
+      )
+      break
+    case "no-helper":
+    case "helper-differs":
+      err.write(
+        `voice memos: the Voice Memos helper is missing or not the one this package pins; nothing was started. A person: npx dt-voice-memos setup. ${goesOn}\n`
+      )
+      break
+  }
+  return code
 }
 
 // The main guard resolves both sides, so the script still runs when it is reached through a link (npm link,

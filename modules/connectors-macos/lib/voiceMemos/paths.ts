@@ -82,6 +82,8 @@ export function workspaceFiles(key: string, h: string = home()) {
     copied: path.join(dir, "copied.tsv"),
     baseline: path.join(dir, "baseline"),
     retry: path.join(dir, "retry.json"),
+    /** ids whose copy disagreed at filing, with that copy's sha256: a second disagreement with the same bytes is held */
+    disagreed: path.join(dir, "disagreed.json"),
     lastRun: path.join(dir, "last-run.json"),
     tick: path.join(dir, "tick.json"),
     intakeSeen: path.join(dir, "intake-seen.json"),

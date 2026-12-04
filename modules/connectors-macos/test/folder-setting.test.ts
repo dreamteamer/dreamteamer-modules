@@ -19,22 +19,19 @@ import {
   cleanupSandboxes,
   fixtureStore,
   landed,
-  buildHardenedHelper,
   tool,
-  type Sandbox,
+  syntheticStore,
+  workspaceIn,
+  buildLogicVariant,
+  sha256,
 } from "./helpers.ts"
+import { directLauncher } from "./launchers.ts"
 import { folderLine, folderSetting } from "../lib/folderSetting.ts"
 import { inspect } from "../lib/voiceMemosSetup.ts"
+import { main } from "../bin/voice-memos-step.ts"
+import { layout, workspaceFiles, workspaceKey } from "../lib/voiceMemos/paths.ts"
 
 after(cleanupSandboxes)
-const STEP = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "bin", "voice-memos-step.ts")
-const step = (sb: Sandbox, args: string[] = [], extra: Record<string, string> = {}) =>
-  spawnSync(process.execPath, [STEP, ...args], {
-    env: sandboxed({ ...sb.env, ...extra }),
-    cwd: sb.dir,
-    encoding: "utf8",
-    timeout: 180_000,
-  })
 const lines = (text: string) => text.split("\n").filter(Boolean)
 const EVERY = /^voice memos: every Voice Memos folder was read/
 const SPACED = "  export VOICE_MEMOS_FOLDER =  Meetings  \n"
@@ -97,30 +94,49 @@ describe("the tool, run by hand", { skip: macOnly }, () => {
   })
 })
 
-describe("the step and the doctor, when the setting names no folder", { skip: macOnly }, () => {
-  test("the step exits 5 and its note says no-folder without the name; the doctor's folder row is blocked, with the fix", () => {
+describe("the step, when the setting names no folder", { skip: macOnly }, () => {
+  // Release 2 (cr-modules-020 Task 3): the step runs the copy engine, so a setting that names no folder is the
+  // engine's `no-folder` (exit 5), and its note is the engine's, under C. The doctor's half of this test (its folder
+  // row blocked on that note) moves to Task 6, which rewrites the doctor onto the engine's note.
+  test("the step exits 5 and its note says no-folder; set right, the next run copies", async () => {
     const sb = sandbox()
-    fixtureStore(sb.store)
-    buildHardenedHelper(sb.helperDir)
-    const r = step(sb, ["--dry-run"], { VOICE_MEMOS_FOLDER: "Nowhere" })
-    assert.equal(r.status, 5, r.stdout + r.stderr)
-    assert.match(r.stderr, /voice memos: no Voice Memos folder has the name/)
-    const note = JSON.parse(fs.readFileSync(sb.lastRun, "utf8"))
+    syntheticStore(sb.home)
+    const ws = workspaceIn(sb)
+    const files = workspaceFiles(workspaceKey(ws), sb.home)
+    fs.mkdirSync(files.dir, { recursive: true })
+    fs.writeFileSync(files.baseline, "")
+    const helper = layout(sb.home).helper
+    fs.mkdirSync(path.dirname(helper), { recursive: true })
+    fs.writeFileSync(helper, "a stand-in for the placed helper\n", { mode: 0o755 })
+    const stepIn = async (env: Record<string, string>) => {
+      const environment = sandboxed({ ...sb.env, ...env })
+      let out = ""
+      let err = ""
+      const code = await main({
+        argv: ["--dry-run"],
+        platform: "darwin",
+        env: environment,
+        home: sb.home,
+        cwd: ws,
+        out: { write: (c: unknown) => ((out += String(c)), true) },
+        err: { write: (c: unknown) => ((err += String(c)), true) },
+        launcher: directLauncher({ program: buildLogicVariant(), home: sb.home, env: environment }),
+        pinned: sha256(helper),
+      })
+      return { code, out, err }
+    }
+    const r = await stepIn({ VOICE_MEMOS_FOLDER: "Meetings Nowhere" })
+    assert.equal(r.code, 5, r.out + r.err)
+    assert.match(r.err, /voice memos: no Voice Memos folder has the name/)
+    const note = JSON.parse(fs.readFileSync(files.lastRun, "utf8"))
     assert.equal(note.outcome, "no-folder")
-    assert.equal(note.exit, 5)
-    assert.doesNotMatch(JSON.stringify(note), /Nowhere/)
-    const rows = inspect({ root: sb.dir, env: sandboxed({ ...sb.env, VOICE_MEMOS_FOLDER: "Nowhere" }) }).checks
-    const folder = rows.find(c => c.id === "macos.voice-memos-folder")
-    assert.equal(folder?.status, "blocked", JSON.stringify(folder))
-    assert.match(folder?.fix ?? "", /VOICE_MEMOS_FOLDER/)
-    assert.ok(
-      rows.some(c => c.status === "blocked"),
-      "the unit would read ready on a run that copied nothing because no folder has the set name"
-    )
-    // set right, the next run clears it
-    const fixed = step(sb, ["--dry-run"], { VOICE_MEMOS_FOLDER: "Meetings" })
-    assert.equal(fixed.status, 0, fixed.stderr)
-    const after = inspect({ root: sb.dir, env: sandboxed({ ...sb.env, VOICE_MEMOS_FOLDER: "Meetings" }) }).checks
-    assert.equal(after.find(c => c.id === "macos.voice-memos-folder")?.status, "configured")
+    // the engine's note keeps the setting's value (a folder's name, which a person typed), never a memo's title
+    assert.equal(note.folder, "Meetings Nowhere")
+    assert.doesNotMatch(JSON.stringify(note), /northwind weekly|New Recording|harbor/i)
+    // set right, the next run reads the folder
+    const fixed = await stepIn({ VOICE_MEMOS_FOLDER: "Meetings" })
+    assert.equal(fixed.code, 0, fixed.err)
+    assert.match(fixed.out, /3 to copy/)
+    assert.equal(JSON.parse(fs.readFileSync(files.lastRun, "utf8")).outcome, "ok")
   })
 })
