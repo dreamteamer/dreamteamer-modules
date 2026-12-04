@@ -31,6 +31,7 @@ import { acquire } from "../lib/voiceMemos/lock.ts"
 import { home as homeOf, layout, workspaceFiles, workspaceKey } from "../lib/voiceMemos/paths.ts"
 import type { Launcher } from "../lib/voiceMemos/launcher.ts"
 import type { HardwareReader } from "../lib/voiceMemos/machine.ts"
+import { errorLine } from "../lib/voiceMemos/errors.ts"
 
 type Env = Record<string, string | undefined>
 interface Sink {
@@ -402,7 +403,7 @@ if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.
   run(process.argv.slice(2)).then(
     code => process.exit(code),
     e => {
-      process.stderr.write(`dt-voice-memos: ${String((e as Error)?.message ?? e).split("\n")[0]}\n`)
+      process.stderr.write(`dt-voice-memos: ${errorLine(e)}\n`)
       process.exit(1)
     }
   )

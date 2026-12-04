@@ -62,6 +62,7 @@ import {
 import { markerMismatch, markerOrNull, personalMarker } from "./personal.ts"
 import { findLegacy } from "./legacy.ts"
 import type { Launcher } from "./launcher.ts"
+import { errorLine } from "./errors.ts"
 
 type Env = Record<string, string | undefined>
 interface Sink {
@@ -788,7 +789,7 @@ if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.
   autoMain(process.argv.slice(2), { root: process.env.DT_WORKSPACE || find(process.cwd()) }).then(
     code => process.exit(code),
     e => {
-      console.error(String((e as Error)?.message ?? e))
+      console.error(errorLine(e))
       process.exit(1)
     }
   )

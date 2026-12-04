@@ -9,6 +9,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { tick, type TickOptions, type TickResult } from "../lib/voiceMemos/auto.ts"
+import { errorLine } from "../lib/voiceMemos/errors.ts"
 
 interface Sink {
   write(chunk: string | Uint8Array): unknown
@@ -45,7 +46,7 @@ export async function tickMain(
     const r = await tick({ ...o, key })
     out.write(logLine(now(), r))
   } catch (e) {
-    err.write(`${new Date(now()).toISOString()} tick error: ${String((e as Error)?.message ?? e).split("\n")[0]}\n`)
+    err.write(`${new Date(now()).toISOString()} tick error: ${errorLine(e)}\n`)
   }
   return 0
 }

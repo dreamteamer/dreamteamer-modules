@@ -24,6 +24,7 @@ import { home as homeOf, workspaceFiles, workspaceKey } from "./paths.ts"
 import { removeCopies, RETRY_MS } from "./engine.ts"
 import type { Lock } from "./lock.ts"
 import { isPersonal } from "./personal.ts"
+import { errorLine } from "./errors.ts"
 
 type Env = Record<string, string | undefined>
 
@@ -39,6 +40,11 @@ export interface Filing {
   personal: number
   /** whole items still in the spool after the filing */
   in_spool: number
+  /**
+   * the filing stopped on an error it cannot go on from (the inbox folder cannot be written, the disk is full): the
+   * error as errorLine says it (a code, never a path) and the inbox folder; what was not filed waits in the spool
+   */
+  stopped?: { error: string; folder: string }
 }
 
 interface Sidecar {
@@ -243,84 +249,12 @@ export function fileSpool(
   const disagreedNow = { ...disagreedBefore }
   let retryChanged = false
 
-  // the marker first, for every item, before anything is filed
-  const items: typeof all = []
-  for (const item of all) {
-    if (!isPersonal(item.sidecar.title, marker)) {
-      items.push(item)
-      continue
-    }
-    fs.rmSync(item.audio, { force: true })
-    fs.rmSync(item.json, { force: true })
-    delete disagreedNow[item.sidecar.id]
-    counts.personal++
-  }
-  if (items.length > 0) fs.mkdirSync(dest, { recursive: true })
-
-  for (const { sidecar, audio, json } of items) {
-    const stem = inboxName(sidecar)
-    const part = path.join(dest, `${stem}.m4a.part`)
-    fs.rmSync(part, { force: true })
-
-    const disagree = () => {
-      fs.rmSync(part, { force: true })
-      if (disagreedNow[sidecar.id] === sidecar.sha256) {
-        // the second disagreement with the same bytes: held for a person; its line stays, so no run copies it again
-        fs.mkdirSync(files.held, { recursive: true, mode: 0o700 })
-        fs.renameSync(json, path.join(files.held, path.basename(json)))
-        fs.renameSync(audio, path.join(files.held, path.basename(audio)))
-        delete disagreedNow[sidecar.id]
-        counts.held++
-        return
-      }
-      removeCopies(key, [sidecar.id], lock)
-      retry[sidecar.id] = new Date(now() + RETRY_MS).toISOString()
-      retryChanged = true
-      disagreedNow[sidecar.id] = sidecar.sha256
-      counts.disagreed++
-    }
-
-    // the spool's bytes are the ones the copy checked
-    if (sha256File(audio) !== sidecar.sha256) {
-      disagree()
-      continue
-    }
-    if (sidecar.ext === "qta") {
-      if (!convertQta(audio, part)) {
-        disagree()
-        continue
-      }
-    } else fs.copyFileSync(audio, part)
-
-    if (sidecar.length !== "checked" && typeof sidecar.duration === "number") {
-      const length = ffprobeDuration(part)
-      if (length === null || Math.abs(length - sidecar.duration) > Math.max(2, sidecar.duration * 0.01)) {
-        disagree()
-        continue
-      }
-    }
-
-    // into place: the same bytes already there (a filing that died after its rename) write nothing
-    const sum = sha256File(part)
-    let target: string | null = null
-    let same = false
-    for (let n = 1; ; n++) {
-      const name = path.join(dest, n === 1 ? `${stem}.m4a` : `${stem} (${n}).m4a`)
-      if (!fs.existsSync(name)) {
-        target = name
-        break
-      }
-      if (fs.statSync(name).isFile() && sha256File(name) === sum) {
-        same = true
-        break
-      }
-    }
-    if (same) fs.rmSync(part, { force: true })
-    else fs.renameSync(part, target as string)
-    fs.rmSync(audio, { force: true })
-    fs.rmSync(json, { force: true })
-    delete disagreedNow[sidecar.id]
-    counts.filed++
+  try {
+    fileItems()
+  } catch (e) {
+    // an error the filing cannot go on from: said by its code, never its path (a path in the inbox holds a title);
+    // what was not filed stays whole in the spool, and the next step files it
+    counts.stopped = { error: errorLine(e), folder: dest }
   }
 
   if (retryChanged) writeWhole(files.retry, JSON.stringify(retry, null, 2) + "\n")
@@ -328,4 +262,86 @@ export function fileSpool(
     writeWhole(files.disagreed, JSON.stringify(disagreedNow, null, 2) + "\n")
   counts.in_spool = wholeItems(files.spool).length
   return counts
+
+  function fileItems() {
+    // the marker first, for every item, before anything is filed
+    const items: typeof all = []
+    for (const item of all) {
+      if (!isPersonal(item.sidecar.title, marker)) {
+        items.push(item)
+        continue
+      }
+      fs.rmSync(item.audio, { force: true })
+      fs.rmSync(item.json, { force: true })
+      delete disagreedNow[item.sidecar.id]
+      counts.personal++
+    }
+    if (items.length > 0) fs.mkdirSync(dest, { recursive: true })
+
+    for (const { sidecar, audio, json } of items) {
+      const stem = inboxName(sidecar)
+      const part = path.join(dest, `${stem}.m4a.part`)
+      fs.rmSync(part, { force: true })
+
+      const disagree = () => {
+        fs.rmSync(part, { force: true })
+        if (disagreedNow[sidecar.id] === sidecar.sha256) {
+          // the second disagreement with the same bytes: held for a person; its line stays, so no run copies it again
+          fs.mkdirSync(files.held, { recursive: true, mode: 0o700 })
+          fs.renameSync(json, path.join(files.held, path.basename(json)))
+          fs.renameSync(audio, path.join(files.held, path.basename(audio)))
+          delete disagreedNow[sidecar.id]
+          counts.held++
+          return
+        }
+        removeCopies(key, [sidecar.id], lock)
+        retry[sidecar.id] = new Date(now() + RETRY_MS).toISOString()
+        retryChanged = true
+        disagreedNow[sidecar.id] = sidecar.sha256
+        counts.disagreed++
+      }
+
+      // the spool's bytes are the ones the copy checked
+      if (sha256File(audio) !== sidecar.sha256) {
+        disagree()
+        continue
+      }
+      if (sidecar.ext === "qta") {
+        if (!convertQta(audio, part)) {
+          disagree()
+          continue
+        }
+      } else fs.copyFileSync(audio, part)
+
+      if (sidecar.length !== "checked" && typeof sidecar.duration === "number") {
+        const length = ffprobeDuration(part)
+        if (length === null || Math.abs(length - sidecar.duration) > Math.max(2, sidecar.duration * 0.01)) {
+          disagree()
+          continue
+        }
+      }
+
+      // into place: the same bytes already there (a filing that died after its rename) write nothing
+      const sum = sha256File(part)
+      let target: string | null = null
+      let same = false
+      for (let n = 1; ; n++) {
+        const name = path.join(dest, n === 1 ? `${stem}.m4a` : `${stem} (${n}).m4a`)
+        if (!fs.existsSync(name)) {
+          target = name
+          break
+        }
+        if (fs.statSync(name).isFile() && sha256File(name) === sum) {
+          same = true
+          break
+        }
+      }
+      if (same) fs.rmSync(part, { force: true })
+      else fs.renameSync(part, target as string)
+      fs.rmSync(audio, { force: true })
+      fs.rmSync(json, { force: true })
+      delete disagreedNow[sidecar.id]
+      counts.filed++
+    }
+  }
 }

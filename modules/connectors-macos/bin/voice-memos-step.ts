@@ -50,6 +50,7 @@ import { findLegacy } from "../lib/voiceMemos/legacy.ts"
 import { markerMismatch, markerOrNull } from "../lib/voiceMemos/personal.ts"
 import { machineState, readHardwareId, type HardwareReader } from "../lib/voiceMemos/machine.ts"
 import type { Launcher } from "../lib/voiceMemos/launcher.ts"
+import { errorLine } from "../lib/voiceMemos/errors.ts"
 
 type Env = Record<string, string | undefined>
 interface Sink {
@@ -285,10 +286,10 @@ export async function main(o: MainOptions = {}): Promise<number> {
       legacyList: findLegacy({ env, root, home }).lists.map(f => f.path),
     })
   } catch (e) {
-    err.write(`voice-memos-step: ${(e as Error).message}\n`)
+    err.write(`voice-memos-step: ${errorLine(e)}\n`)
     return 2
   }
-  const code = exitFor(note.outcome)
+  let code = exitFor(note.outcome)
   const c = note.counts
   const notYet = c.unsettled + c.absent
 
@@ -326,6 +327,12 @@ export async function main(o: MainOptions = {}): Promise<number> {
         ` · ${autoLine}\n`
     )
     beforeIntake(out, note)
+    if (filing.stopped) {
+      err.write(
+        `voice memos: the filing stopped (${filing.stopped.error}) while filing into ${filing.stopped.folder}: a folder that cannot be written, or a full disk; what was not filed waits in this Mac's spool, and the next step files it. The pipeline goes on with the inbox as it is.\n`
+      )
+      if (code === 0) code = 3
+    }
   }
   if (note.outcome !== "ok") return explain(err, note, home, code, autoLine)
   if (!filing) {
@@ -403,7 +410,8 @@ if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.
   main().then(
     code => process.exit(code),
     e => {
-      console.error(e)
+      // never the error's message or stack: an fs error's path can hold a memo's title (line 10)
+      process.stderr.write(`voice-memos-step: stopped by an error (${errorLine(e)})\n`)
       process.exit(1)
     }
   )

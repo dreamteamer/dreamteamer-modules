@@ -37,6 +37,9 @@ import { isPersonal } from "../lib/voiceMemos/personal.ts"
 import { workspaceKey, workspaceFiles, layout, home, homeMismatch } from "../lib/voiceMemos/paths.ts"
 import { readHardwareId, machineState, ensureMachineId } from "../lib/voiceMemos/machine.ts"
 import { afinfoDuration, printDisabled, ioregPlatformUUID } from "../lib/voiceMemos/parse.ts"
+import { errorLine } from "../lib/voiceMemos/errors.ts"
+import { mac, sink as fakeSink, launcherOf, spool as fakeSpool, type Mac } from "./fakeMac.ts"
+import { main as step } from "../bin/voice-memos-step.ts"
 
 after(cleanupSandboxes)
 
@@ -801,5 +804,85 @@ describe("line 16: parsers", () => {
       '+-o Mac  <class IOPlatformExpertDevice>\n    {\n      "IOPlatformSerialNumber" = "X"\n      "IOPlatformUUID" = "0123ABCD-0000-4000-8000-00000000ABCD"\n    }\n'
     assert.equal(ioregPlatformUUID(text), "0123ABCD-0000-4000-8000-00000000ABCD")
     assert.equal(ioregPlatformUUID('"IOPlatformUUID" = "not-a-uuid"'), null)
+  })
+})
+
+// ── line 10, test-stage fix pass: an error while filing prints no stack trace and no title ─────────────
+
+describe("line 10: an error while filing prints no title", { skip: macOnly }, () => {
+  const stepOn = async (m: Mac) => {
+    const out = fakeSink()
+    const err = fakeSink()
+    const code = await step({
+      argv: [],
+      platform: "darwin",
+      env: m.env,
+      home: m.sb.home,
+      cwd: m.ws,
+      out,
+      err,
+      launcher: launcherOf(m),
+      pinned: m.pinned,
+      hardware: () => m.hw,
+    })
+    return { code, out: out.text(), err: err.text() }
+  }
+
+  test("line 10: an inbox folder that cannot be read: the step prints no stack trace and no title, names the folder, keeps the spool, and files it once the folder can be read", async () => {
+    const m = mac()
+    assert.equal((await stepOn(m)).code, 0) // the first run takes the baseline
+    addMemo(m.sb.home, { id: "M-SECRET", folder: 1, title: "acme secret merger" })
+    const dest = path.join(m.sb.inbox, "meeting-recordings")
+    fs.mkdirSync(dest, { recursive: true })
+    fs.chmodSync(dest, 0o000)
+    let r: { code: number; out: string; err: string }
+    try {
+      r = await stepOn(m)
+    } finally {
+      fs.chmodSync(dest, 0o755)
+    }
+    const said = r.out + r.err
+    assert.doesNotMatch(said, /acme secret merger/i, "a title reached what the step printed")
+    assert.doesNotMatch(said, /^\s+at /m, "a stack trace")
+    assert.equal(r.code, 3, said)
+    assert.match(r.out, /^voice memos: 0 filed into the inbox, /m, "no counts line")
+    assert.ok(said.includes(dest), "the line does not name the inbox folder")
+    assert.match(r.err, /EACCES/)
+    assert.deepEqual(fakeSpool(m), ["M-SECRET.json", "M-SECRET.m4a"])
+    const again = await stepOn(m)
+    assert.equal(again.code, 0, again.out + again.err)
+    assert.equal(fs.readdirSync(dest).filter(n => /acme secret merger\.m4a$/.test(n)).length, 1)
+  })
+
+  test("line 10: an inbox that is a file: no stack trace, no title, exit 3", async () => {
+    const m = mac()
+    assert.equal((await stepOn(m)).code, 0)
+    addMemo(m.sb.home, { id: "M-SECRET", folder: 1, title: "acme secret merger" })
+    fs.writeFileSync(path.join(m.sb.inbox, "meeting-recordings"), "not a folder\n")
+    const r = await stepOn(m)
+    assert.doesNotMatch(r.out + r.err, /acme secret merger|^\s+at /im)
+    assert.equal(r.code, 3, r.out + r.err)
+    assert.match(r.out, /^voice memos: 0 filed into the inbox, /m)
+    assert.deepEqual(fakeSpool(m), ["M-SECRET.json", "M-SECRET.m4a"])
+  })
+
+  test("line 10: errorLine gives an fs error's code and call, never its path; the step's and the command's last resort use it", () => {
+    const e = Object.assign(new Error("EACCES: permission denied, lstat '/x/2026-12-04 0930 acme secret merger.m4a'"), {
+      code: "EACCES",
+      syscall: "lstat",
+      path: "/x/2026-12-04 0930 acme secret merger.m4a",
+    })
+    assert.equal(errorLine(e), "EACCES (lstat)")
+    assert.equal(errorLine(new Error("first line\nsecond")), "first line")
+    for (const f of [
+      "bin/voice-memos-step.ts",
+      "bin/dt-voice-memos.ts",
+      "bin/voice-memos-tick.ts",
+      "lib/voiceMemos/auto.ts",
+    ]) {
+      const text = fs.readFileSync(path.join(MODULE, f), "utf8")
+      assert.doesNotMatch(text, /console\.error\(e\)/, `${f} prints a whole error`)
+      assert.match(text, /errorLine\(/, `${f} does not print its last error with errorLine`)
+    }
   })
 })
