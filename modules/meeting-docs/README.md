@@ -58,6 +58,13 @@ unchanged and is copied from there. The summarize and analyze procedures also re
 `transcription.notes` — the transcriber's own caveats, written inside the block it produces — beside
 the recording's top-level `notes`, which is a person's note about the capture.
 
+## 0.1.8 — /process-new-meetings runs /fetch-voice-memos first, where it is installed (cr-modules-025)
+
+Wording only; nothing to do. `/fetch-voice-memos` ships with `@dreamteamer/connectors-macos` and copies new
+Apple Voice Memos into the recordings inbox on a Mac. `/process-new-meetings` now says, before its numbered
+steps, to run it first where it is installed, and to go on as written where it is not; whatever it prints, the
+pipeline goes on with the inbox as it is. This module gains no dependency, and the ten steps keep their numbers.
+
 ## 0.1.5 — /process-new-meetings runs without the calendar sync (cr-modules-018)
 
 Wording only; nothing to do. From core 0.13.0 `/fetch-meetings` ships with `@dreamteamer/connectors-google-workspace`,

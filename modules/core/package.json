@@ -1,6 +1,6 @@
 {
 	"name": "@dreamteamer/core",
-	"version": "0.14.2",
+	"version": "0.14.3",
 	"description": "Every core noun from one install line: a module preset of seventeen small modules, installed and moved as one set by dt install and dt update.",
 	"license": "Apache-2.0",
 	"type": "module",
@@ -51,7 +51,7 @@
 			"@dreamteamer/projects": "0.5.1",
 			"@dreamteamer/meetings": "0.5.2",
 			"@dreamteamer/recordings": "0.6.2",
-			"@dreamteamer/meeting-docs": "0.1.7",
+			"@dreamteamer/meeting-docs": "0.1.8",
 			"@dreamteamer/files": "0.4.1",
 			"@dreamteamer/workflows": "0.2.2",
 			"@dreamteamer/sessions": "0.2.2",

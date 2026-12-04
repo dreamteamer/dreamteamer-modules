@@ -4,8 +4,10 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
+import crypto from "node:crypto"
 import yaml from "js-yaml"
-import { MODULES } from "../../../tests/helpers/workspace.ts"
+import { MODULES, closure } from "../../../tests/helpers/workspace.ts"
+import { atLeast } from "../../../tests/helpers/atLeast.ts"
 
 const read = rel => fs.readFileSync(path.join(MODULES, rel), "utf8")
 const fields = rel => yaml.load(read(rel)).fields
@@ -126,4 +128,95 @@ test("preps and the pipeline name the engagements module this one depends on, no
     assert.doesNotMatch(read(`meeting-docs/${f}`), /this module does not ship one/, f)
   }
   assert.match(read("meeting-docs/commands/process-new-meetings.command.md"), /`\/update-engagements`/)
+})
+
+// The Voice Memos copy is the first thing the pipeline does where it is installed (it ships with
+// @dreamteamer/connectors-macos), named in a lead-in so the ten numbered steps, and every reference to one of
+// them by its number, stay where they are.
+const PIPELINE = read("meeting-docs/commands/process-new-meetings.command.md")
+const flat = text => text.replace(/\s+/g, " ")
+const paragraphs = text => text.split(/\n\s*\n/).map(flat)
+
+test("/process-new-meetings runs /fetch-voice-memos first, where it is installed, in a lead-in before step 1", () => {
+  const heading = PIPELINE.indexOf("## the sequence")
+  const step1 = PIPELINE.indexOf("1. **`/fetch-meetings")
+  assert.ok(heading > 0 && step1 > heading)
+  const leadIn = flat(PIPELINE.slice(heading + "## the sequence".length, step1))
+  assert.match(leadIn, /`\/fetch-voice-memos`/)
+  assert.match(leadIn, /it ships with `@dreamteamer\/connectors-macos`/)
+  assert.match(leadIn, /[Ff]irst/)
+  assert.match(leadIn, /recordings inbox/)
+  assert.match(leadIn, /on a `--dry-run`, run `\/fetch-voice-memos --dry-run`/)
+  assert.ok(PIPELINE.indexOf("/fetch-voice-memos") > heading, "the copy is named before the sequence it opens")
+})
+
+test("without /fetch-voice-memos the pipeline goes on as written; a skipped or refused line or a non-zero exit never stops it", () => {
+  const leadIn = flat(PIPELINE.slice(PIPELINE.indexOf("## the sequence"), PIPELINE.indexOf("1. **`/fetch-meetings")))
+  assert.match(leadIn, /When `\/fetch-voice-memos` is not installed, go on as written/)
+  assert.match(leadIn, /`voice memos: skipped`/)
+  assert.match(leadIn, /`voice memos: refused`/)
+  assert.match(leadIn, /non-zero exit/)
+  assert.match(leadIn, /said in the report/)
+  assert.match(leadIn, /never stops the pipeline/)
+  assert.match(leadIn, /go on with the inbox as it is/)
+  const report = flat(PIPELINE.slice(PIPELINE.indexOf("## report")))
+  assert.match(report, /what `\/fetch-voice-memos` printed/)
+})
+
+test("the ten numbered steps keep their numbers and their text", () => {
+  const block = PIPELINE.slice(
+    PIPELINE.indexOf("1. **`/fetch-meetings"),
+    PIPELINE.indexOf("**Why analysis comes BEFORE")
+  ).trimEnd()
+  assert.deepEqual(
+    [...block.matchAll(/^(\d+)\. \*\*`(\/[a-z-]+)/gm)].map(m => `${m[1]} ${m[2]}`),
+    [
+      "1 /fetch-meetings",
+      "2 /fetch-new-recordings",
+      "3 /match-recording-to-meeting",
+      "4 /transcribe-recording",
+      "5 /fetch-meeting-screenshots",
+      "6 /summarize-meeting",
+      "7 /extract-tasks-from-meetings",
+      "8 /analyze-meetings",
+      "9 /update-engagements",
+      "10 /update-contacts-from-meetings",
+    ]
+  )
+  // the block as it stood before the lead-in was written: a changed step is a deliberate change of this line
+  assert.equal(
+    crypto.createHash("sha256").update(block).digest("hex"),
+    "8c725a24d654502b1562167208a5d77e73d38627b28c1644ce9d80bfc7856a3c"
+  )
+  assert.doesNotMatch(block, /fetch-voice-memos/, "the copy is a lead-in, not a step")
+})
+
+test("the --dry-run sentence says a dry run also runs /fetch-voice-memos --dry-run, and what that reads and writes", () => {
+  const dry = paragraphs(PIPELINE).find(p => p.includes("`--stop-after <step>`"))
+  assert.ok(dry, "no paragraph on --stop-after and --dry-run")
+  assert.match(dry, /`--dry-run` runs only step 1's read plus the two `scan`s/)
+  assert.match(dry, /a dry run also runs `\/fetch-voice-memos --dry-run`/)
+  assert.match(dry, /`@dreamteamer\/connectors-macos`/)
+  assert.match(dry, /reads the Voice Memos store through the helper/)
+  assert.match(dry, /copies no memo/)
+  assert.match(dry, /writes one note outside the workspace/)
+})
+
+test("meeting-docs gains no dependency: 0.1.8 without the connector is the pipeline as it was", () => {
+  const pkg = JSON.parse(read("meeting-docs/package.json"))
+  assert.ok(atLeast(pkg.version, "0.1.8"), pkg.version)
+  for (const list of [
+    pkg.dreamteamer.dependencies ?? [],
+    pkg.dreamteamer.peer_collections ?? [],
+    Object.keys(pkg.peerDependencies ?? {}),
+    Object.keys(pkg.peerDependenciesMeta ?? {}),
+    Object.keys(pkg.dependencies ?? {}),
+    Object.keys(pkg.optionalDependencies ?? {}),
+  ])
+    assert.ok(!list.some(name => /connectors-macos/.test(name)), list.join(", "))
+  assert.ok(!closure("meeting-docs").has("connectors-macos"))
+  const section = read("meeting-docs/README.md").split(/^## 0\.1\.8\b/m)[1]
+  assert.ok(section, "the README has no ## 0.1.8 section")
+  assert.match(section.split(/^## /m)[0], /wording only; nothing to do/i)
+  assert.match(flat(section.split(/^## /m)[0]), /`\/fetch-voice-memos`/)
 })
