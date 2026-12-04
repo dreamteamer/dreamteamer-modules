@@ -321,11 +321,8 @@ describe("line 6: every memo is copied exactly once", { skip: macOnly }, () => {
     for (const d of ["lib", "bin"]) walk(path.join(MODULE, d))
     const naming = files.filter(f => /copied\.tsv|files\.copied\b/.test(fs.readFileSync(f, "utf8")))
     const rel = naming.map(f => path.relative(MODULE, f)).sort()
-    // paths.ts names the file; engine.ts alone touches it (R1's shell tool, retired in Task 5, keeps its own list)
-    assert.deepEqual(
-      rel.filter(f => f !== "bin/dt-voice-memos"),
-      ["lib/voiceMemos/engine.ts", "lib/voiceMemos/paths.ts"]
-    )
+    // paths.ts names the file; engine.ts alone touches it (R1's shell tool, which kept its own list, is retired)
+    assert.deepEqual(rel, ["lib/voiceMemos/engine.ts", "lib/voiceMemos/paths.ts"])
     const paths = fs.readFileSync(path.join(MODULE, "lib/voiceMemos/paths.ts"), "utf8")
     assert.doesNotMatch(paths, /writeFile|appendFile|openSync|renameSync|truncate/, "paths.ts writes a file")
     // inside engine.ts, every write of the list is one of the list's three operations

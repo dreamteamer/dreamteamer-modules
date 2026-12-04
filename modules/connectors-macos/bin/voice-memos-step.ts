@@ -43,6 +43,7 @@ import {
 import { fileSpool, inboxRoot, spoolCount, type Filing } from "../lib/voiceMemos/filing.ts"
 import { INTAKE_FILE, readIntake, whoHolds, writeSeen } from "../lib/voiceMemos/intake.ts"
 import { acquire } from "../lib/voiceMemos/lock.ts"
+import { findLegacy } from "../lib/voiceMemos/legacy.ts"
 import { machineState, readHardwareId, type HardwareReader } from "../lib/voiceMemos/machine.ts"
 import type { Launcher } from "../lib/voiceMemos/launcher.ts"
 
@@ -274,6 +275,7 @@ export async function main(o: MainOptions = {}): Promise<number> {
       pinned,
       previousUntil: (read.state === "ok" && read.intake.previous?.until) || undefined,
       waitMs: o.waitMs,
+      legacyList: findLegacy({ env, root, home }).lists.map(f => f.path),
     })
   } catch (e) {
     err.write(`voice-memos-step: ${(e as Error).message}\n`)

@@ -18,7 +18,7 @@
 		"recordings"
 	],
 	"bin": {
-		"dt-voice-memos": "dist/bin/dt-voice-memos"
+		"dt-voice-memos": "dist/bin/dt-voice-memos.js"
 	},
 	"files": [
 		"README.md",

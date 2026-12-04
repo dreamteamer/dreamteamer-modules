@@ -9,7 +9,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { macOnly, sandbox, cleanupSandboxes, tool } from "./helpers.ts"
+import { cleanupSandboxes } from "./helpers.ts"
 import {
   virginWorkspace,
   installPacked,
@@ -283,14 +283,5 @@ describe("automatic intake is off: the package ships nothing that runs by itself
       programs.map(f => path.relative(installed, f)),
       [path.join("helper", "dt-voice-memos-helper")]
     )
-  })
-  test("the tool has no `auto` verb: it is an unknown argument, exit 2", { skip: macOnly }, () => {
-    const sb = sandbox()
-    for (const args of [["auto", "on"], ["auto", "off"], ["auto"]]) {
-      const r = tool(sb, args)
-      assert.equal(r.status, 2, `${args.join(" ")}: exit ${r.status}`)
-      assert.match(r.stderr, /unknown argument: auto/)
-    }
-    assert.ok(!fs.existsSync(sb.helperDir))
   })
 })

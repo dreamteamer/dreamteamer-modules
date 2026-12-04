@@ -634,7 +634,7 @@ describe("Release 1's helper on disk, as the doctor still reads it", { skip: mac
 describe("the package ships the step, built", () => {
   test("the manifest names the build for the tool and the step, and carries no install script", () => {
     const pkg = pkgOf("connectors-macos")
-    assert.deepEqual(pkg.bin, { "dt-voice-memos": "dist/bin/dt-voice-memos" })
+    assert.deepEqual(pkg.bin, { "dt-voice-memos": "dist/bin/dt-voice-memos.js" })
     assert.deepEqual(pkg.dreamteamer.scripts, { "voice-memos-step": "dist/bin/voice-memos-step.js" })
     // Release 2 (cr-modules-020 Task 1) ships the frozen helper's folder too, but not the slices it is assembled from
     assert.deepEqual(pkg.files, ["README.md", "SETUP.md", "dist", "helper", "!helper/slices", "commands", "skills"])

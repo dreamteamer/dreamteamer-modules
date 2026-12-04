@@ -18,8 +18,11 @@ import { fileURLToPath } from "node:url"
 import { C as cUnder, launchAgents } from "../lib/voiceMemos/paths.ts"
 
 export const MODULE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
-export const TOOL = path.join(MODULE, "bin", "dt-voice-memos")
-export const HELPER_SOURCE = path.join(MODULE, "bin", "voice-memos-helper.swift")
+/**
+ * Release 1's helper source (0.1.x and 0.2.0 built it on the Mac; 0.3.0 retires it), kept as a test fixture so a test
+ * can put a real 0.2.0-shaped helper on a temporary home. Never shipped: the package's `files` leave test/ out.
+ */
+export const HELPER_SOURCE = path.join(MODULE, "test", "fixtures", "voice-memos-helper-0.2.0.swift")
 /** Seconds between the Unix epoch and Apple's (2001-01-01), which the store's dates count from. */
 export const APPLE = 978307200
 const TMP = fs.realpathSync(os.tmpdir())
@@ -172,16 +175,6 @@ export function sandboxed(env: Record<string, string | undefined>): Record<strin
   ])
     assert.ok(inTemp(p), `${what} resolves outside the temporary folder: ${p}`)
   return env as Record<string, string>
-}
-
-/** Run the shell tool in a sandbox; `extra` lays variables over the sandbox's own (never over the guard). */
-export function tool(sb: Sandbox, args: string[] = [], extra: Record<string, string> = {}) {
-  return spawnSync(TOOL, args, {
-    env: sandboxed({ ...sb.env, ...extra }),
-    cwd: sb.dir,
-    encoding: "utf8",
-    timeout: 180_000,
-  })
 }
 
 /** Start a helper binary directly. Only one inside the temporary folder: the real one is never started by a test. */
@@ -363,14 +356,6 @@ export function loadedJobs(prefix: string): string[] {
   const r = spawnSync("launchctl", ["print", domain()], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
   return [...new Set((r.stdout ?? "").match(new RegExp(`${prefix.replace(/\./g, "\\.")}[\\w.-]*`, "g")) ?? [])]
 }
-
-/**
- * Whether the one-shot job the tool started in the run with this process id is still loaded. The tool labels its
- * job with its own pid, so this asks about one run and never about a run of another test file going on beside it.
- */
-export const toolJobLoaded = (pid: number | undefined) =>
-  spawnSync("launchctl", ["print", `${domain()}/dev.dreamteamer.voice-memos-helper.${pid}`], { stdio: "ignore" })
-    .status === 0
 
 /** The label prefix of every job a test loads with launchOnce. */
 export const TEST_JOB_PREFIX = "dev.dreamteamer.test.voice-memos."

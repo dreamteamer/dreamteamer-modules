@@ -17,9 +17,7 @@ import {
   sandbox,
   sandboxed,
   cleanupSandboxes,
-  fixtureStore,
   landed,
-  tool,
   syntheticStore,
   workspaceIn,
   buildLogicVariant,
@@ -36,11 +34,11 @@ import {
 } from "../lib/voiceMemos/folder.ts"
 import { inspect } from "../lib/voiceMemosSetup.ts"
 import { main } from "../bin/voice-memos-step.ts"
+import { run } from "../bin/dt-voice-memos.ts"
 import { layout, workspaceFiles, workspaceKey } from "../lib/voiceMemos/paths.ts"
 
 after(cleanupSandboxes)
 const lines = (text: string) => text.split("\n").filter(Boolean)
-const EVERY = /^voice memos: every Voice Memos folder was read/
 const SPACED = "  export VOICE_MEMOS_FOLDER =  Meetings  \n"
 
 describe("one reader for the setting", () => {
@@ -108,39 +106,68 @@ describe("line 9: the setting's three values (amendment A, spec 23.1)", () => {
   })
 })
 
-describe("the tool, run by hand", { skip: macOnly }, () => {
-  test("it reads VOICE_MEMOS_FOLDER itself: the process's variable, then the workspace's .env", () => {
+describe("the command, run by hand", { skip: macOnly }, () => {
+  // Release 1's bash tool read the setting itself; 0.3.0's node command (cr-modules-020 Task 5) is the step, so it
+  // reads it in the same one place: the process's variable, then the workspace's .env. `--folder` is gone.
+  const byHand = async (
+    sb: ReturnType<typeof sandbox>,
+    ws: string,
+    argv: string[],
+    extra: Record<string, string> = {}
+  ) => {
+    const env = sandboxed({ ...sb.env, ...extra })
+    const helper = layout(sb.home).helper
+    let out = ""
+    let err = ""
+    const code = await run(argv, {
+      platform: "darwin",
+      env,
+      home: sb.home,
+      cwd: ws,
+      out: { write: (c: unknown) => ((out += String(c)), true) },
+      err: { write: (c: unknown) => ((err += String(c)), true) },
+      launcher: directLauncher({ program: buildLogicVariant(), home: sb.home, env }),
+      pinned: sha256(helper),
+    })
+    return { code, out, err }
+  }
+  const handMac = () => {
     const sb = sandbox()
-    fixtureStore(sb.store)
-    const every = tool(sb, ["--dry-run"])
-    assert.equal(every.status, 0, every.stderr)
-    assert.match(every.stdout, /3 to copy/)
-    assert.match(
-      lines(every.stdout).at(-1) ?? "",
-      EVERY,
-      "with no setting, the closing line says every folder was read"
-    )
-    const own = tool(sb, ["--dry-run"], { VOICE_MEMOS_FOLDER: "Meetings" })
-    assert.equal(own.status, 0, own.stderr)
-    assert.match(own.stdout, /2 to copy/, "the process's VOICE_MEMOS_FOLDER was not honoured")
-    assert.doesNotMatch(own.stdout, /every Voice Memos folder/)
-    fs.writeFileSync(path.join(sb.dir, ".env"), SPACED)
-    const file = tool(sb, ["--dry-run"])
-    assert.equal(file.status, 0, file.stderr)
-    assert.match(file.stdout, /2 to copy/, "the workspace's VOICE_MEMOS_FOLDER was not honoured")
-    assert.doesNotMatch(file.stdout, /every Voice Memos folder/)
-    const flag = tool(sb, ["--dry-run", "--folder", "Personal"])
-    assert.match(flag.stdout, /1 to copy/, "--folder does not win over the setting")
+    syntheticStore(sb.home)
+    const ws = workspaceIn(sb)
+    const files = workspaceFiles(workspaceKey(ws), sb.home)
+    fs.mkdirSync(files.dir, { recursive: true })
+    fs.writeFileSync(files.baseline, "")
+    const helper = layout(sb.home).helper
+    fs.mkdirSync(path.dirname(helper), { recursive: true })
+    fs.writeFileSync(helper, "a stand-in for the placed helper\n", { mode: 0o755 })
+    return { sb, ws }
+  }
+
+  test("it reads VOICE_MEMOS_FOLDER itself: the process's variable, then the workspace's .env, spaces and all", async () => {
+    const { sb, ws } = handMac()
+    const unset = await byHand(sb, ws, ["--dry-run"])
+    assert.equal(unset.code, 0, unset.err)
+    assert.match(unset.out, / · folder: Meetings · /, "with no setting, the command reads Meetings")
+    const own = await byHand(sb, ws, ["--dry-run"], { VOICE_MEMOS_FOLDER: "Personal" })
+    assert.equal(own.code, 0, own.err)
+    assert.match(own.out, / · folder: Personal · /, "the process's VOICE_MEMOS_FOLDER was not honoured")
+    fs.writeFileSync(path.join(ws, ".env"), "  export VOICE_MEMOS_FOLDER =  Personal  \n")
+    const file = await byHand(sb, ws, ["--dry-run"])
+    assert.equal(file.code, 0, file.err)
+    assert.match(file.out, / · folder: Personal · /, "the workspace's VOICE_MEMOS_FOLDER was not honoured")
+    const flag = await byHand(sb, ws, ["--dry-run", "--folder", "Meetings"])
+    assert.equal(flag.code, 2, "--folder is gone: the setting alone chooses")
+    assert.match(flag.err, /unknown argument: --folder/)
   })
 
-  test("a setting that names no folder of the store copies nothing, says so, and exits 5", () => {
-    const sb = sandbox()
-    fixtureStore(sb.store)
-    fs.writeFileSync(path.join(sb.dir, ".env"), "VOICE_MEMOS_FOLDER=Meetngs # typo\n")
-    const r = tool(sb, [])
-    assert.equal(r.status, 5, r.stdout + r.stderr)
-    assert.match(r.stderr, /no Voice Memos folder is named "Meetngs # typo" \(from VOICE_MEMOS_FOLDER\)/)
-    assert.doesNotMatch(r.stdout, /copied|to copy/)
+  test("a setting that names no folder of the store copies nothing, says so, and exits 5", async () => {
+    const { sb, ws } = handMac()
+    fs.writeFileSync(path.join(ws, ".env"), "VOICE_MEMOS_FOLDER=Meetngs # typo\n")
+    const r = await byHand(sb, ws, [])
+    assert.equal(r.code, 5, r.out + r.err)
+    assert.match(r.err, /no Voice Memos folder has the name/)
+    assert.doesNotMatch(r.out, /copied|to copy/)
     assert.deepEqual(landed(sb), [])
   })
 })

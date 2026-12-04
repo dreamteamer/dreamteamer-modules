@@ -56,6 +56,7 @@ import {
   type HardwareReader,
 } from "./machine.ts"
 import { personalMarker } from "./personal.ts"
+import { findLegacy } from "./legacy.ts"
 import type { Launcher } from "./launcher.ts"
 
 type Env = Record<string, string | undefined>
@@ -397,6 +398,7 @@ export async function autoOn(o: AutoOptions): Promise<number> {
     now,
     launcher: o.launcher,
     pinned,
+    legacyList: findLegacy({ env, root, home: h }).lists.map(f => f.path),
     folder,
   })
   if (baseline.outcome !== "ok") {

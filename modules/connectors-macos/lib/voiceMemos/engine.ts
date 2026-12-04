@@ -85,8 +85,9 @@ export interface RunOptions {
   previousUntil?: string
   /** write the baseline again from this run's list (every `auto on` and `--take-over`, 9.4) */
   rebaseline?: boolean
-  /** 0.2.0's list, seeded into copied.tsv at this workspace's first run here (13) */
-  legacyList?: string
+  /** 0.2.0's list (at its default path and where VOICE_MEMOS_STATE points), seeded into copied.tsv at this
+   * workspace's first run here (13) */
+  legacyList?: string | string[]
   /** the helper's pinned sha256 (helper.lock.json by default); only for the default launcher */
   pinned?: string | null
   lockOptions?: Omit<AcquireOptions, "waitMs" | "home">
@@ -475,7 +476,8 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
     if (holder) return writeNote(note("folder-held", { holder }))
     if (o.dryRun) for (const d of [l.run, l.export, l.tmp]) emptyFolder(d)
     else recover(files, l)
-    if (!o.dryRun && o.legacyList && !fs.existsSync(files.baseline)) seedFromLegacy(key, o.legacyList, h)
+    if (!o.dryRun && o.legacyList && !fs.existsSync(files.baseline))
+      for (const list of ([] as string[]).concat(o.legacyList)) seedFromLegacy(key, list, h)
 
     // list
     const job = jobId(o.role)

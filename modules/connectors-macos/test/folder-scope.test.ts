@@ -1,8 +1,8 @@
 // CONNECTORS-MACOS 0.3.0, amendment A (spec 23): the folder is a setting, every folder included. Acceptance lines 9
 // (node's half: the step on the five-folder store, and the exact name), 24 (one .env per spelling: the step, the
-// tick from auto.json, and `auto status` name the same folder; the claim's `*` overlap; an edit after `auto on`) and
-// 26 (widening the scope copies nothing older than the change). `setup`'s half of line 24 is Task 5's, the doctor's
-// Task 6's, the documents' Task 7's.
+// tick from auto.json, `auto status` and `setup` name the same folder; the claim's `*` overlap; an edit after `auto
+// on`) and 26 (widening the scope copies nothing older than the change). The doctor's half of line 24 is Task 6's,
+// the documents' Task 7's.
 //
 // Every run is on a temporary home with a synthetic store, the step and the tick in this process with the logic
 // variant behind the stand-in launcher, `launchctl` a recording stand-in (test/fakeMac.ts). Nothing reaches the real
@@ -15,6 +15,7 @@ import { macOnly, cleanupSandboxes, addMemo, landed, workspaceIn, type Synthetic
 import { mac, sink, launcherOf, firstRead, on, tickOf, spool, type Mac } from "./fakeMac.ts"
 import { main as step } from "../bin/voice-memos-step.ts"
 import { autoStatus, readAuto } from "../lib/voiceMemos/auto.ts"
+import { setup } from "../lib/voiceMemos/setup.ts"
 import { workspaceFiles, workspaceKey } from "../lib/voiceMemos/paths.ts"
 
 after(cleanupSandboxes)
@@ -61,6 +62,24 @@ function status(m: Mac) {
   const out = sink()
   const code = autoStatus({ root: m.ws, home: m.sb.home, env: m.env, out })
   return { code, out: out.text() }
+}
+
+/** `setup` in this process, with no terminal (it asks nothing then), on the fake Mac's placed helper. */
+async function setupOf(m: Mac) {
+  const out = sink()
+  const err = sink()
+  const code = await setup({
+    root: m.ws,
+    home: m.sb.home,
+    env: m.env,
+    platform: "darwin",
+    tty: { in: false, out: false },
+    out,
+    err,
+    userHome: () => m.sb.home,
+    pinned: m.pinned,
+  })
+  return { code, out: out.text(), err: err.text() }
 }
 
 /** The ids filed into the inbox, read from the names filing gives (a memo's title is its file name). */
@@ -159,6 +178,12 @@ describe(
         assert.equal(st.code, 0)
         assert.match(st.out, new RegExp(`^folder: ${said}$`, "m"))
         assert.doesNotMatch(st.out, /automatic intake reads/, "a mismatch where there is none")
+        // setup: `(default)` only when the setting is unset, empty or spaces
+        const unset = line === null || /^VOICE_MEMOS_FOLDER=\s*$/.test(line)
+        const su = await setupOf(m)
+        assert.equal(su.code, 0, su.out + su.err)
+        assert.match(su.out, new RegExp(`^folder: ${said}${unset ? " \\(default\\)" : ""}$`, "m"))
+        assert.doesNotMatch(su.out, /automatic intake reads/, "setup: a mismatch where there is none")
       })
 
     test("line 24: a folder named * in the store is said as a count, never read alone by *", async () => {
@@ -168,6 +193,10 @@ describe(
       assert.equal(s.code, 0, s.out + s.err)
       assert.deepEqual(s.calls[0]?.args, ["--all-folders"])
       assert.match(status(m).out, /^a folder named \* exists; \* means every folder$/m)
+      const su = await setupOf(m)
+      assert.equal(su.code, 0, su.out + su.err)
+      assert.match(su.out, /^folder: every folder$/m)
+      assert.match(su.out, /^a folder named \* exists; \* means every folder$/m)
     })
   }
 )
@@ -216,6 +245,8 @@ describe(
       assert.equal(s.code, 0, s.out + s.err)
       assert.ok(s.out.split("\n").includes(`voice memos: ${MISMATCH}`), s.out)
       assert.ok(status(m).out.split("\n").includes(MISMATCH), status(m).out)
+      const su = await setupOf(m)
+      assert.ok(su.out.split("\n").includes(MISMATCH), su.out)
       const again = await on(m)
       assert.equal(again.code, 0, again.out + again.err)
       const t2 = await tickOf(m, { storeMtime: () => Math.random() })

@@ -1,7 +1,8 @@
 // CONNECTORS-MACOS 0.3.0, acceptance line 25 (amendment A, spec 23.4, last bullet): automatic intake is off by
-// default. A fresh install, a reinstall over an installed copy, `dt compile` and `dt doctor` (and, from Task 5,
-// `setup` and `setup` over a 0.2.0 helper) leave no agent loaded and no agent plist, and `auto status` reads `off on
-// this Mac`, until a person runs `auto on`.
+// default. A fresh install, `dt compile`, `dt doctor`, `setup`, `setup` over a 0.2.0 helper and a reinstall over an
+// installed copy leave no agent loaded and no agent plist, and `auto status` reads `off on this Mac`, until a person
+// runs `auto on`. (`setup` runs in this process, with the user database's home injected: run as a child it would
+// refuse the temporary home, as it must.)
 //
 // The test asserts on the agent's real label, imported from auto.ts, AND on the literal prefix `dev.dreamteamer.`:
 // no plist whose name starts with it under the temporary home's Library/LaunchAgents, and no `bootstrap` of a label
@@ -15,9 +16,11 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
 import { spawnSync } from "node:child_process"
-import { macOnly, sandbox, sandboxed, cleanupSandboxes, syntheticStore, type Sandbox } from "./helpers.ts"
+import { macOnly, sandbox, sandboxed, cleanupSandboxes, syntheticStore, FROZEN, type Sandbox } from "./helpers.ts"
 import { agentLabel, AGENT_LABEL_PREFIX } from "../lib/voiceMemos/auto.ts"
-import { launchAgents, workspaceKey } from "../lib/voiceMemos/paths.ts"
+import { setup } from "../lib/voiceMemos/setup.ts"
+import { pinnedSha256 } from "../lib/voiceMemos/engine.ts"
+import { launchAgents, layout, workspaceKey, LEGACY } from "../lib/voiceMemos/paths.ts"
 import { virginWorkspace, installPacked, closure, run, cleanup } from "../../../tests/helpers/workspace.ts"
 
 after(cleanupSandboxes)
@@ -106,8 +109,29 @@ function assertOff(sb: Sandbox, ctl: Standin, root: string, env: Record<string, 
   assert.match(st.stdout, /^automatic intake: off on this Mac; the agent is not loaded$/m, `${when}: ${st.stdout}`)
 }
 
+/** `setup` as a person runs it in a terminal, every word refused, on the temporary home. */
+async function setupHere(sb: Sandbox, root: string, env: Record<string, string>) {
+  let text = ""
+  const sinkOf = { write: (c: unknown) => ((text += String(c)), true) }
+  const code = await setup({
+    root,
+    home: sb.home,
+    env,
+    platform: "darwin",
+    tty: { in: true, out: true },
+    ask: async () => "no",
+    out: sinkOf,
+    err: sinkOf,
+    userHome: () => sb.home,
+    pinned: pinnedSha256(),
+    shipped: FROZEN.binary,
+    retireNow: true,
+  })
+  return { code, text }
+}
+
 describe("line 25: automatic intake is off until a person runs auto on", { skip: macOnly }, () => {
-  test("line 25: a fresh install, dt compile and dt doctor, then a reinstall over the installed copy: no agent plist, no bootstrap, auto status off", () => {
+  test("line 25: a fresh install, dt compile, dt doctor, setup, setup over a 0.2.0 helper, then a reinstall over the installed copy: no agent plist, no bootstrap, auto status off", async () => {
     const sb = sandbox()
     syntheticStore(sb.home)
     const ctl = recordingLaunchctl(sb)
@@ -119,6 +143,17 @@ describe("line 25: automatic intake is off until a person runs auto on", { skip:
       assert.ok(r.status === 0 || args[0] === "doctor", `dt ${args.join(" ")}: ${r.stdout}\n${r.stderr}`)
     }
     assertOff(sb, ctl, root, env, "after the install")
+    const first = await setupHere(sb, root, env)
+    assert.equal(first.code, 0, first.text)
+    assert.ok(fs.existsSync(layout(sb.home).helper), "setup placed no helper")
+    assertOff(sb, ctl, root, env, "after setup")
+    // a 0.2.0 helper at its default path: setup over it, every word refused
+    fs.mkdirSync(path.dirname(LEGACY.helper(sb.home)), { recursive: true })
+    fs.writeFileSync(LEGACY.helper(sb.home), "#!/bin/sh\nexit 0\n", { mode: 0o755 })
+    const over = await setupHere(sb, root, env)
+    assert.equal(over.code, 0, over.text)
+    assert.match(over.text, /an earlier helper/)
+    assertOff(sb, ctl, root, env, "after setup over a 0.2.0 helper")
     installPacked(root, [...closure("connectors-macos")])
     const again = run(root, ["compile"], env)
     assert.equal(again.status, 0, `${again.stdout}\n${again.stderr}`)
