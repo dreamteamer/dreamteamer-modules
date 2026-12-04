@@ -52,7 +52,7 @@ or machine change waits for its own `--allow`. [SETUP.md](SETUP.md) lists the in
 what each status means, and the `ingesting-recordings` and `transcribing-recordings` skills carry the
 procedures behind the three slash commands of the flow.
 
-## 0.6.3 — a Metal run survives a raw control character in whisper-cli's JSON (cr-modules-027)
+## 0.6.4 — a Metal run survives a raw control character in whisper-cli's JSON (cr-modules-027)
 
 Nothing to do but update. whisper.cpp (1.9.5 measured) can decode a token to a control character, a newline most
 often, and write it into its `-oj` JSON unescaped; the Metal pass parsed that JSON strictly, so `Invalid control
