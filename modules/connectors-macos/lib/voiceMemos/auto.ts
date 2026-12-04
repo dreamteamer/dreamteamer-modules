@@ -592,9 +592,12 @@ export function autoStatus(o: AutoOptions): number {
   })()
   out.write(
     [
-      a?.on
-        ? `automatic intake: on here; the agent is ${loaded ? "loaded" : "not loaded"}`
-        : `automatic intake: off on this Mac; the agent is ${loaded ? "loaded (auto off takes it away)" : "not loaded"}`,
+      a?.on && (!a.node || !fs.existsSync(a.node))
+        ? // the doctor's row says the same (test-stage finding: status said "on" while the tick could not start)
+          `automatic intake: on here, but the agent's node is missing (${a.node || "none recorded"}); the agent is ${loaded ? "loaded" : "not loaded"} and its tick cannot start: a person, in a terminal of their own: npx dt-voice-memos auto on`
+        : a?.on
+          ? `automatic intake: on here; the agent is ${loaded ? "loaded" : "not loaded"}`
+          : `automatic intake: off on this Mac; the agent is ${loaded ? "loaded (auto off takes it away)" : "not loaded"}`,
       `folder: ${describeFolder(a?.on ? a.folder : setting)}`,
       ...(mismatch ? [mismatch] : []),
       ...(markerDiffers ? [markerDiffers] : []),

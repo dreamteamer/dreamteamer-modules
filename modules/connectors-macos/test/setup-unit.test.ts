@@ -18,7 +18,7 @@ import { macOnly, sandbox, sandboxed, cleanupSandboxes, sha256, buildMarkerHelpe
 import { mac, placeShipped, firstRead, HW_A, HW_B, type Mac } from "./fakeMac.ts"
 import { UNIT_ID, SETUP_UNIT, inspect, plan, type Options } from "../lib/voiceMemosSetup.ts"
 import { CSRUTIL, spawnRun, systemProtection, type Run } from "../lib/helper.ts"
-import { agentLabel } from "../lib/voiceMemos/auto.ts"
+import { agentLabel, autoStatus } from "../lib/voiceMemos/auto.ts"
 import { machineState } from "../lib/voiceMemos/machine.ts"
 import { pinnedSha256 } from "../lib/voiceMemos/engine.ts"
 import { layout, storeFolder, LEGACY, workspaceFiles, workspaceKey } from "../lib/voiceMemos/paths.ts"
@@ -403,6 +403,30 @@ describe("line 16: each row in each state", { skip: macOnly }, () => {
     const node = auto({ loaded: true })
     assert.equal(node.status, "blocked")
     assert.equal(node.detail, "the agent's node is missing")
+  })
+
+  test("line 16: auto status agrees with the doctor's row when the agent's node is gone: it names the missing node and the fix", () => {
+    const m = mac()
+    autoOn(m, { node: path.join(m.sb.dir, "no-node") })
+    let text = ""
+    const code = autoStatus({
+      root: m.ws,
+      home: m.sb.home,
+      env: m.env,
+      out: { write: (s: string) => ((text += s), true) } as unknown as NodeJS.WritableStream,
+    })
+    assert.equal(code, 0)
+    assert.match(text, /^automatic intake: on here, but the agent's node is missing \(.*no-node\)/m, text)
+    assert.match(text, /npx dt-voice-memos auto on/, text)
+    autoOn(m)
+    text = ""
+    autoStatus({
+      root: m.ws,
+      home: m.sb.home,
+      env: m.env,
+      out: { write: (s: string) => ((text += s), true) } as unknown as NodeJS.WritableStream,
+    })
+    assert.doesNotMatch(text, /node is missing/, text)
   })
 
   test("line 16: the intake Mac: none named; this Mac (ready, or unverified while not committed); another Mac; unreadable", () => {
