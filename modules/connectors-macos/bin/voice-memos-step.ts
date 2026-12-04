@@ -174,6 +174,8 @@ export interface MainOptions {
   now?: () => number
   /** how long the step waits for a live lock (120 s) */
   waitMs?: number
+  /** called at each named point of the copy run (a test's failure points) */
+  at?: (point: string) => void
 }
 
 export async function main(o: MainOptions = {}): Promise<number> {
@@ -283,6 +285,7 @@ export async function main(o: MainOptions = {}): Promise<number> {
       pinned,
       previousUntil: (read.state === "ok" && read.intake.previous?.until) || undefined,
       waitMs: o.waitMs,
+      at: o.at,
       legacyList: findLegacy({ env, root, home }).lists.map(f => f.path),
     })
   } catch (e) {
@@ -318,7 +321,12 @@ export async function main(o: MainOptions = {}): Promise<number> {
       }
     }
   }
-  if (note.outcome !== "bad-folder" && note.outcome !== "no-helper") writeStepNote(files.lastRun, note, filing, code)
+  if (note.outcome !== "bad-folder" && note.outcome !== "no-helper")
+    try {
+      writeStepNote(files.lastRun, note, filing, code)
+    } catch {
+      // a note that cannot be written (a full disk) does not stop the counts line
+    }
   if (filing) {
     const again = c.disagreed + filing.disagreed
     out.write(
@@ -370,7 +378,11 @@ function explain(err: Sink, note: RunNote, home: string, code: number, autoLine:
       )
       break
     case "failed":
-      err.write(`voice memos: the copy failed (${note.reason ?? "unknown"}). ${goesOn}\n`)
+      err.write(
+        /ENOSPC/.test(note.reason ?? "")
+          ? `voice memos: the copy stopped (${note.reason}): the volume that holds ${layout(home).c} is full; a person makes free space on it and runs again, and what was not copied is copied then. ${goesOn}\n`
+          : `voice memos: the copy failed (${note.reason ?? "unknown"}). ${goesOn}\n`
+      )
       break
     case "no-folder":
       err.write(

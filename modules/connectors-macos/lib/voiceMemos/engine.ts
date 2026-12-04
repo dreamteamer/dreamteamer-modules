@@ -16,6 +16,7 @@ import { launchdLauncher, type Launcher } from "./launcher.ts"
 import { isPersonal, personalMarker } from "./personal.ts"
 import { afinfoDuration } from "./parse.ts"
 import { chosenFolder, helperFolderArgs, isEveryFolder, sameFolder, validFolderName } from "./folder.ts"
+import { errorLine } from "./errors.ts"
 
 type Env = Record<string, string | undefined>
 type Files = ReturnType<typeof workspaceFiles>
@@ -478,8 +479,13 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
     ...extra,
   })
   const writeNote = (n: RunNote) => {
-    ensureDir(files.dir)
-    writeWhole(files.lastRun, JSON.stringify(n, null, 2) + "\n")
+    try {
+      ensureDir(files.dir)
+      writeWhole(files.lastRun, JSON.stringify(n, null, 2) + "\n")
+    } catch (e) {
+      // a note that cannot be written (a full disk) does not hide the run's outcome from its caller
+      if (!isFsError(e)) throw e
+    }
     return n
   }
   const stampTick = (outcome: string, listInstant: number, settleAt: number | null = null) => {
@@ -683,16 +689,24 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
           disagree()
           continue
         }
-        spoolOne(
-          files,
-          m,
-          file,
-          r.sha256,
-          length === null || expected === null ? "unchecked" : "checked",
-          now,
-          at,
-          copied
-        )
+        try {
+          spoolOne(
+            files,
+            m,
+            file,
+            r.sha256,
+            length === null || expected === null ? "unchecked" : "checked",
+            now,
+            at,
+            copied
+          )
+        } catch (e) {
+          // the spool cannot be written (its volume is full, say): the run stops here, said by the error's code;
+          // a half-written item is removed by the next run's recovery, and its memo copied then
+          if (!isFsError(e)) throw e
+          failed = `spool ${errorLine(e)}`
+          break
+        }
         delete retry[m.id]
         counts.copied++
       }
@@ -703,7 +717,11 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
     counts.in_spool = inSpool(files)
     stampTick("ok", listInstant, settle.at)
     const settled = { settle_at: settle.at === null ? null : iso(settle.at), ...seen, ...(widened ? { widened } : {}) }
-    return writeNote(failed ? note("failed", { reason: `export ${failed}`, ...settled }) : note("ok", settled))
+    return writeNote(
+      failed
+        ? note("failed", { reason: failed.startsWith("spool ") ? failed : `export ${failed}`, ...settled })
+        : note("ok", settled)
+    )
   } finally {
     lock.release()
   }
@@ -741,6 +759,13 @@ function spoolOne(
   at("appended")
   fs.rmSync(exportFile, { force: true })
 }
+
+/** An error of the file system (it carries an errno code), as opposed to a fault of the package. */
+const isFsError = (e: unknown) =>
+  !!e &&
+  typeof e === "object" &&
+  typeof (e as { code?: unknown }).code === "string" &&
+  /^E[A-Z0-9]+$/.test((e as { code: string }).code)
 
 // ── the baseline file: its scopes, then its ids ───────────────────────────────────────────────────
 

@@ -886,3 +886,51 @@ describe("line 10: an error while filing prints no title", { skip: macOnly }, ()
     }
   })
 })
+
+// ── line 6, test-stage fix pass: a spool on a full volume ──────────────────────────────────────────────
+
+describe("line 6: a spool on a full volume", { skip: macOnly }, () => {
+  test("line 6: a write into the spool that fails for want of space: the step says so with its counts line (exit 3), and the next run files every memo once", async () => {
+    const m = mac()
+    const stepWith = async (at?: (point: string) => void) => {
+      const out = fakeSink()
+      const err = fakeSink()
+      const code = await step({
+        argv: [],
+        platform: "darwin",
+        env: m.env,
+        home: m.sb.home,
+        cwd: m.ws,
+        out,
+        err,
+        launcher: launcherOf(m),
+        pinned: m.pinned,
+        hardware: () => m.hw,
+        at,
+      })
+      return { code, out: out.text(), err: err.text() }
+    }
+    assert.equal((await stepWith()).code, 0) // the baseline
+    const added: SyntheticMemo[] = [
+      { id: "F-ONE", folder: 1, title: "full one", started: 900 },
+      { id: "F-TWO", folder: 1, title: "full two", started: 800 },
+      { id: "F-THREE", folder: 1, title: "full three", started: 700 },
+    ]
+    for (const x of added) addMemo(m.sb.home, x)
+    let sidecars = 0
+    const full = await stepWith(point => {
+      if (point === "sidecar" && ++sidecars === 2)
+        throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC", syscall: "write" })
+    })
+    assert.equal(full.code, 3, full.out + full.err)
+    assert.match(full.out, /^voice memos: 1 filed into the inbox, /m, "no counts line")
+    assert.match(full.err, /ENOSPC/)
+    assert.match(full.err, /free space/)
+    assert.doesNotMatch(full.err, /^voice-memos-step: ENOSPC/m, "a bare error line")
+    const again = await stepWith()
+    assert.equal(again.code, 0, again.out + again.err)
+    const inbox = fs.readdirSync(path.join(m.sb.inbox, "meeting-recordings"))
+    for (const x of added) assert.equal(inbox.filter(n => n.endsWith(`${x.title}.m4a`)).length, 1, x.id)
+    assert.deepEqual(fakeSpool(m), [])
+  })
+})
