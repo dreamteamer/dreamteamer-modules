@@ -225,6 +225,7 @@ def run_whisper_cli(cli, model, wav, language=None, keep_dir=None):
     kept in `keep_dir` (default: the transcription cache's `asr/`). A run that parses keeps nothing."""
     tmp = tempfile.mkdtemp(prefix="whisper-cpp-")
     out_base = os.path.join(tmp, "asr")
+    leave_tmp = False
     try:
         p = subprocess.run(whisper_cli_args(cli, model, wav, out_base, language), capture_output=True)
         if p.returncode != 0 or not os.path.exists(out_base + ".json"):
@@ -235,10 +236,17 @@ def run_whisper_cli(cli, model, wav, language=None, keep_dir=None):
         try:
             doc = parse_whisper_json(raw)
         except ValueError as e:
-            kept = keep_raw_output(out_base + ".json", keep_dir)
+            try:
+                kept = keep_raw_output(out_base + ".json", keep_dir)
+            except OSError as copy_error:
+                # The copy failed too: the temporary folder stays, so the pass is still not lost.
+                leave_tmp, kept = True, out_base + ".json"
+                raise SystemExit(f"✖ whisper-cli's JSON could not be read ({e}), nor copied ({copy_error}); "
+                                 f"its raw output is left at {kept}")
             raise SystemExit(f"✖ whisper-cli's JSON could not be read ({e}); its raw output is kept at {kept}")
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        if not leave_tmp:
+            shutil.rmtree(tmp, ignore_errors=True)
     return words_from_whisper_json(doc)
 
 

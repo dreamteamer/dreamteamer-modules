@@ -236,6 +236,25 @@ class WhisperCli(unittest.TestCase):
             with open(kept[0], "rb") as f:
                 self.assertEqual(f.read(), b'{"transcription": [{"text": " cut off')
 
+    def test_when_the_copy_fails_too_the_raw_output_is_left_where_whisper_wrote_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            cli = self._fake_cli(d, """
+                import sys
+                a = sys.argv
+                open(a[a.index("-of") + 1] + ".json", "wb").write(b'not json')
+            """)
+            not_a_dir = os.path.join(d, "a-file")
+            open(not_a_dir, "w").close()
+            with self.assertRaises(SystemExit) as cm:
+                E.run_whisper_cli(cli, "model.bin", "audio.wav", keep_dir=not_a_dir)
+            msg = str(cm.exception)
+            left = msg.rsplit(" left at ", 1)[-1]
+            self.assertIn("nor copied", msg)
+            with open(left, "rb") as f:
+                self.assertEqual(f.read(), b"not json")
+            import shutil
+            shutil.rmtree(os.path.dirname(left))
+
     def test_the_raw_output_is_kept_in_the_asr_cache_by_default(self):
         with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as home:
             cli = self._fake_cli(d, """
