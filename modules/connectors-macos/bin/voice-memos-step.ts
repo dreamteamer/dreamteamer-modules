@@ -14,7 +14,9 @@
 // 5. Prints one line of counts, the folder (`folder: Meetings`, `folder: <name>`, `folder: every folder`) and the
 //    state of the automatic intake, never a title; when the agent reads another folder than the setting says, the
 //    mismatch line of spec 23.4; when the scope widened, how many earlier memos were left for --since; and, when the
-//    baseline holds memos nobody copied, how a person copies those. The mismatch lines come before the counts.
+//    baseline holds memos nobody copied, how a person copies those; after intake moved here, how many it leaves to
+//    the previous intake Mac (started before its `until`, not copied here), that Mac's name and both ways to file
+//    them. The mismatch lines come before the counts.
 //    The filing judges each spool item's title against the marker this step reads (process, then .env), not the
 //    one the agent was given: a memo the agent spooled under an older marker is removed unfiled and counted
 //    `personal left out` (9.7, acceptance line 8).
@@ -273,6 +275,10 @@ export async function main(o: MainOptions = {}): Promise<number> {
     return 2
   }
 
+  const previous = read.state === "ok" ? read.intake.previous : null
+  const previousMac = previous
+    ? `${previous.name || previous.mac}${machine && previous.mac === machine.id ? " (this Mac)" : ""}`
+    : null
   let note: RunNote
   try {
     note = await runCopy({
@@ -306,7 +312,7 @@ export async function main(o: MainOptions = {}): Promise<number> {
     out.write(
       `voice memos (dry run): ${c.copied} to copy, ${would.to_file} to file, ${notYet} still being recorded or not synced, ${c.personal + would.personal} personal left out · ${autoLine}\n`
     )
-    beforeIntake(out, note)
+    beforeIntake(out, note, previousMac)
     return code
   }
 
@@ -336,7 +342,7 @@ export async function main(o: MainOptions = {}): Promise<number> {
         (again > 0 ? `, ${again} to copy again` : "") +
         ` · ${autoLine}\n`
     )
-    beforeIntake(out, note)
+    beforeIntake(out, note, previousMac)
     if (filing.waiting_ffmpeg > 0)
       out.write(
         `voice memos: ${filing.waiting_ffmpeg} wait in this Mac's spool for ffmpeg and ffprobe, which filing needs and this step cannot start (not on its PATH): install them (brew install ffmpeg) and run again; nothing is copied again\n`
@@ -357,7 +363,7 @@ export async function main(o: MainOptions = {}): Promise<number> {
   return code
 }
 
-function beforeIntake(out: Sink, note: RunNote) {
+function beforeIntake(out: Sink, note: RunNote, previousMac: string | null) {
   const skipped = note.legacy_skipped ?? 0
   if (skipped > 0)
     out.write(
@@ -371,6 +377,13 @@ function beforeIntake(out: Sink, note: RunNote) {
   if (n > 0)
     out.write(
       `voice memos: ${n} in ${describeFolder(note.folder)} from before intake started here: npx dt-voice-memos --since <YYYY-MM-DD> copies those started on or after that day\n`
+    )
+  // 9.4: those started before the previous holder's `until` are left to that Mac, which may have filed them; a count,
+  // never a title, while this workspace's copied list does not hold them
+  const left = note.left_to_previous ?? 0
+  if (left > 0)
+    out.write(
+      `voice memos: ${left} in ${describeFolder(note.folder)} from before intake moved here ${left === 1 ? "is" : "are"} left to the previous intake Mac ${previousMac || "(unnamed)"}, which may have filed ${left === 1 ? "it" : "them"}: to file what it copied, run /fetch-voice-memos there, which names what waits in its spool and how to file it; if that Mac is gone, npx dt-voice-memos --since <YYYY-MM-DD> here copies those started on or after that day\n`
     )
 }
 

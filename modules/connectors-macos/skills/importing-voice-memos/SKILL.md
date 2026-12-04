@@ -33,6 +33,7 @@ are the person's, in a terminal of their own. You run the step, read what it pri
 |---|---|---|
 | `voice memos: <n> filed into the inbox, … · folder: … · automatic intake: …`, **exit 0** | the helper read the store; copies were made and the spool was filed (none on a dry run) | go on |
 | `voice memos: <n> in <folder> from before intake started here: …` | the first run noted the memos already in the folder and left them | say it; `npx dt-voice-memos --since <YYYY-MM-DD>` copies them, and reaching back past memos already imported through the inbox is the person's call |
+| `voice memos: <n> in <folder> from before intake moved here … left to the previous intake Mac <name> …` | intake moved here; memos started before it moved were the other Mac's, which may have filed them, and none of them is copied here | say it; give the person the two fixes it printed: `/fetch-voice-memos` on that Mac, or, if it is gone, `npx dt-voice-memos --since <YYYY-MM-DD>` here |
 | `voice memos: folder changed: <n> earlier memos left for --since` | `VOICE_MEMOS_FOLDER` widened; memos older than the change are left | say it, as above |
 | `voice memos: automatic intake reads <folder>; .env says <folder>: …` | the agent was switched on with another folder | give the person the line: `npx dt-voice-memos auto on` again, theirs |
 | `voice memos: intake is held by <name>; this Mac copies nothing` | another Mac holds intake for this workspace | say it; if copies wait here, give the person the two fixes it printed |
@@ -164,8 +165,11 @@ When the old Mac is gone, lost or wiped, steps 1 to 3 are skipped, and step 5 st
 file names the old Mac, the first read (`--dry-run`) on the new Mac reads nothing and says that intake is held
 there. Step 6 is then `npx dt-voice-memos auto on --take-over` with the word `TAKE OVER`: its own read is the first
 read, and when that read is refused (the grant is not on yet) it switches nothing on and says so. A memo the old Mac
-filed is never copied again. If the old Mac comes back, it copies nothing once it has pulled and run
-`/fetch-voice-memos`; run `npx dt-voice-memos auto off` there.
+filed is never copied again. The new Mac's step then says, while any are left, how many memos of the folder from
+before intake moved it leaves to the old Mac, by that Mac's intake name and never a title: the old Mac may have filed
+them. If the old Mac comes back, it copies nothing once it has pulled and run `/fetch-voice-memos`, which says what
+waits in its spool and how to file it; run `npx dt-voice-memos auto off` there. If it is gone,
+`npx dt-voice-memos --since <YYYY-MM-DD>` on the new Mac copies those started on or after that day.
 
 ### From 0.2.0 (or 0.1.x)
 

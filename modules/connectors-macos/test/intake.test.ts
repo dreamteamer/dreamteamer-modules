@@ -338,6 +338,53 @@ describe("the step files the spool into the inbox", { skip: macOnly }, () => {
     assert.equal(landed(b.sb).length, 1)
   })
 
+  test("line 4: after a take-over, the new holder's step counts what it leaves to the previous Mac, names it and both fixes, never a title", async () => {
+    const a = mac([
+      { id: "M-SPOOLED", folder: 1, title: "spooled standup", started: 900 },
+      { id: "M-PRIVATE", folder: 1, title: "Personal call", started: 800 },
+      { id: "N-ELSEWHERE", folder: 2, title: "northwind board", started: 700 },
+    ])
+    writeIntake(a.ws, { mac: a.id, name: "Mac15,3 aaaa" }, "taken over")
+    // A's agent copied M-SPOOLED into A's spool; no step on A has filed it
+    const copied = await tick(a)
+    assert.equal(copied.counts.copied, 1, JSON.stringify(copied))
+    assert.equal(spool(a).length, 2)
+    // a memo A never copied (A was gone before its next tick)
+    addMemo(a.sb.home, { id: "M-NEVER", folder: 1, title: "never copied sync", started: 300 })
+    // Mac B, the same store, takes intake over while A holds the unfiled copy
+    const b = mac([], { hw: HW_B, storeOfMac: a, baseline: false })
+    fs.writeFileSync(path.join(b.ws, INTAKE_FILE), fs.readFileSync(path.join(a.ws, INTAKE_FILE)))
+    writeIntake(b.ws, { mac: b.id, name: "Mac14,2 bbbb" }, "taken over")
+    const r = await step(b)
+    assert.equal(r.code, 0, r.out + r.err)
+    assert.deepEqual(landed(b.sb), [])
+    assert.equal(readJSON(b.files.lastRun).counts.before_intake, 0)
+    const line = r.out.split("\n").filter(l => l.includes("previous intake Mac"))
+    assert.equal(line.length, 1, r.out)
+    assert.match(
+      line[0],
+      /^voice memos: 2 in Meetings /,
+      "the count: M-SPOOLED and M-NEVER, not personal, not elsewhere"
+    )
+    assert.match(line[0], /previous intake Mac Mac15,3 aaaa/)
+    assert.match(line[0], /\/fetch-voice-memos there/)
+    assert.match(line[0], /npx dt-voice-memos --since <YYYY-MM-DD> here/)
+    assert.doesNotMatch(r.out + r.err, /spooled|standup|never copied|Personal call|northwind|M-SPOOLED|M-NEVER/i)
+    // a dry run says the same
+    const dry = await step(b, ["--dry-run"])
+    assert.match(dry.out, /^voice memos: 2 in Meetings .*previous intake Mac Mac15,3 aaaa/m)
+    // copied here with --since, they are no longer left, and the line stops
+    const t = new Date(Date.now() - 3600_000)
+    const day = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`
+    const since = await step(b, ["--since", day])
+    assert.equal(since.code, 0, since.out + since.err)
+    assert.deepEqual(copiedIds(b).sort(), ["M-NEVER", "M-SPOOLED"])
+    assert.doesNotMatch(since.out, /previous intake Mac/)
+    const again = await step(b)
+    assert.equal(again.code, 0)
+    assert.doesNotMatch(again.out, /previous intake Mac/)
+  })
+
   test("line 7: a copy whose ffprobe length is 5 s short at filing is removed with its line, then copied again after 30 fake minutes", async () => {
     const m = mac()
     await tick(m)

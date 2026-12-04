@@ -74,6 +74,11 @@ export interface RunNote {
   widened?: { from: string[]; left: number }
   /** how many lines of 0.2.0's lists could not be read when this run seeded copied.tsv from them (13 step 3) */
   legacy_skipped?: number
+  /**
+   * the memos `before intake` leaves out because they started before the previous holder's `until` (9.4): in the
+   * folder scope, not personal, not in this workspace's copied list; that Mac may have filed them, and the step says so
+   */
+  left_to_previous?: number
   /** the Mac's lock folder, when it cannot be read (lock-unreadable) */
   lock?: string
   /** the sha256 of the helper this run would start (the pin): the doctor's access row vouches only for that helper */
@@ -482,6 +487,7 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
   const counts = zero()
   const helperSha = o.pinned === undefined ? pinnedSha256() : o.pinned
   let legacySkipped = 0
+  let leftToPrevious = 0
   const note = (outcome: Outcome, extra: Partial<RunNote> = {}): RunNote => ({
     instant: iso(now()),
     role: o.role,
@@ -491,6 +497,7 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
     helper_sha256: helperSha ?? null,
     ...(o.dryRun ? { dry_run: true } : {}),
     ...(legacySkipped > 0 ? { legacy_skipped: legacySkipped } : {}),
+    ...(leftToPrevious > 0 ? { left_to_previous: leftToPrevious } : {}),
     ...extra,
   })
   const writeNote = (n: RunNote) => {
@@ -638,6 +645,7 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
       if (baseline.has(m.id) && !(sinceMs !== null && started >= sinceMs)) {
         if (personal) counts.personal++
         else if (untilMs === null || !(started < untilMs)) counts.before_intake++
+        else leftToPrevious++
         continue
       }
       if (personal) {

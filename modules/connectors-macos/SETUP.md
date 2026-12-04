@@ -121,8 +121,11 @@ When the old Mac is gone, lost or wiped, steps 1 to 3 are skipped, and step 5 st
 file names the old Mac, the first read (`--dry-run`) on the new Mac reads nothing and says that intake is held
 there. Step 6 is then `npx dt-voice-memos auto on --take-over` with the word `TAKE OVER`: its own read is the first
 read, and when that read is refused (the grant is not on yet) it switches nothing on and says so. A memo the old Mac
-filed is never copied again. If the old Mac comes back, it copies nothing once it has pulled and run
-`/fetch-voice-memos`; run `npx dt-voice-memos auto off` there.
+filed is never copied again. The new Mac's step then says, while any are left, how many memos of the folder from
+before intake moved it leaves to the old Mac, by that Mac's intake name and never a title: the old Mac may have filed
+them. If the old Mac comes back, it copies nothing once it has pulled and run `/fetch-voice-memos`, which says what
+waits in its spool and how to file it; run `npx dt-voice-memos auto off` there. If it is gone,
+`npx dt-voice-memos --since <YYYY-MM-DD>` on the new Mac copies those started on or after that day.
 
 ## From 0.2.0 (or 0.1.x)
 
