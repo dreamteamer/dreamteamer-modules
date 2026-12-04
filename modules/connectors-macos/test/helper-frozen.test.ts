@@ -259,6 +259,61 @@ describe("line 11: the shipped binary, as a file", { skip: macOnly }, () => {
     const pkg = readJSON(path.join(FROZEN.dir, "..", "package.json"))
     assert.ok(pkg.files.includes("helper"), `files: ${pkg.files.join(", ")}`)
   })
+
+  // line 20: what a push can change is the committed slices; the macOS job's `npm run build` (no continue-on-error,
+  // tests/workflow-contexts.test.ts) assembles them and must fail, leaving no helper, when one is off its pin, was
+  // signed again without the hardened runtime, or is missing: the job is then red, and so is the `ci` context.
+  test("line 20: the job's build fails and leaves no helper for a slice off its pin, signed without the hardened runtime, or missing", () => {
+    const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "dt-voice-memos-pushed-"))
+    try {
+      const repo = path.join(FROZEN.dir, "..", "..", "..")
+      fs.symlinkSync(path.join(repo, "node_modules"), path.join(root, "node_modules"), "dir")
+      const mod = path.join(root, "modules", "connectors-macos")
+      const slice = (arch: string) => path.join(mod, "helper", "slices", `dt-voice-memos-helper.${arch}`)
+      const fresh = () => {
+        fs.rmSync(mod, { recursive: true, force: true })
+        fs.cpSync(path.join(FROZEN.dir, ".."), mod, {
+          recursive: true,
+          filter: src => !/node_modules|[/]dist$/.test(src) && src !== FROZEN.binary,
+        })
+      }
+      const build = () =>
+        spawnSync(
+          process.execPath,
+          [path.join(repo, "scripts", "build.ts"), `--root=${root}`, "--module=connectors-macos"],
+          {
+            env: { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: root },
+            encoding: "utf8",
+            timeout: 300_000,
+          }
+        )
+      const assembled = path.join(mod, "helper", "dt-voice-memos-helper")
+
+      fresh()
+      const good = build()
+      assert.equal(good.status, 0, `the unchanged slices do not build: ${good.stderr}`)
+      assert.equal(sha256(assembled), lock().sha256)
+
+      const pushes: Record<string, () => void> = {
+        "a slice with one byte changed": () => fs.appendFileSync(slice("arm64"), "x"),
+        "a slice signed again without the hardened runtime": () => {
+          const r = spawnSync("codesign", ["-s", "-", "-f", slice("x86_64")], { encoding: "utf8" })
+          assert.equal(r.status, 0, r.stderr)
+          assert.doesNotMatch(flags(slice("x86_64")) ?? "", /runtime/)
+        },
+        "an architecture missing": () => fs.rmSync(slice("x86_64")),
+      }
+      for (const [push, make] of Object.entries(pushes)) {
+        fresh()
+        make()
+        const r = build()
+        assert.notEqual(r.status, 0, `${push}: the build passed`)
+        assert.ok(!fs.existsSync(assembled), `${push}: a helper was left behind`)
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
 })
 
 test("line 11: main.swift takes no path from the environment, and holds #if DT_HELPER_TEST exactly once", () => {
