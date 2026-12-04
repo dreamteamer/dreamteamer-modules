@@ -11,7 +11,7 @@ import path from "node:path"
 import { spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { home as homeOf, layout, workspaceFiles, workspaceKey } from "./paths.ts"
-import { acquire, type AcquireOptions, type Lock } from "./lock.ts"
+import { acquire, unreadableLock, type AcquireOptions, type Lock } from "./lock.ts"
 import { launchdLauncher, type Launcher } from "./launcher.ts"
 import { isPersonal, personalMarker } from "./personal.ts"
 import { afinfoDuration } from "./parse.ts"
@@ -32,7 +32,16 @@ export const SETTLE_MS = 120_000
 
 export type Role = "tick" | "step" | "manual"
 export type Outcome =
-  "ok" | "busy" | "refused" | "failed" | "no-folder" | "bad-folder" | "folder-held" | "no-helper" | "helper-differs"
+  | "ok"
+  | "busy"
+  | "refused"
+  | "failed"
+  | "no-folder"
+  | "bad-folder"
+  | "folder-held"
+  | "no-helper"
+  | "helper-differs"
+  | "lock-unreadable"
 
 export interface Counts {
   copied: number
@@ -63,6 +72,8 @@ export interface RunNote {
   star_folder?: boolean
   /** the scope widened (spec 23.4, 9.4): how many memos the new scope held before the change, left for --since */
   widened?: { from: string[]; left: number }
+  /** the Mac's lock folder, when it cannot be read (lock-unreadable) */
+  lock?: string
   /** the sha256 of the helper this run would start (the pin): the doctor's access row vouches only for that helper */
   helper_sha256?: string | null
 }
@@ -522,7 +533,10 @@ export async function runCopy(o: RunOptions): Promise<RunNote> {
     waitMs: o.waitMs ?? (o.role === "tick" ? 0 : 120_000),
     home: h,
   })
-  if (!lock) return writeNote(note("busy"))
+  if (!lock) {
+    const unreadable = unreadableLock(h)
+    return writeNote(unreadable ? note("lock-unreadable", { lock: unreadable }) : note("busy"))
+  }
   try {
     ensureDir(files.dir)
     const agent = readJSON<{ on?: unknown; folder?: unknown }>(files.auto, {})

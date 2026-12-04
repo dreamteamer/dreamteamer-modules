@@ -986,3 +986,64 @@ describe("line 7: filing without ffmpeg", { skip: macOnly }, () => {
     assert.deepEqual(fakeSpool(m), [])
   })
 })
+
+// ── line 6, test-stage fix pass: a lock folder that cannot be read ─────────────────────────────────────
+
+describe("line 6: a lock folder that cannot be read", { skip: macOnly }, () => {
+  test("line 6: (c) an unreadable lock folder is said at once, naming the folder, not taken for another copy after the wait", async () => {
+    const m = mac()
+    const lock = layout(m.sb.home).lock
+    fs.mkdirSync(lock, { recursive: true })
+    const dead = spawnSync("/usr/bin/true").pid
+    fs.writeFileSync(
+      path.join(lock, "owner.json"),
+      JSON.stringify({ pid: dead, role: "step", key: m.key, instant: new Date().toISOString(), token: "x" })
+    )
+    fs.chmodSync(lock, 0o000)
+    const out = fakeSink()
+    const err = fakeSink()
+    const launcher = launcherOf(m)
+    const t0 = Date.now()
+    let code: number
+    try {
+      code = await step({
+        argv: [],
+        platform: "darwin",
+        env: m.env,
+        home: m.sb.home,
+        cwd: m.ws,
+        out,
+        err,
+        launcher,
+        pinned: m.pinned,
+        hardware: () => m.hw,
+        waitMs: 6000,
+      })
+    } finally {
+      fs.chmodSync(lock, 0o755)
+    }
+    const said = out.text() + err.text()
+    assert.ok(Date.now() - t0 < 4000, `waited ${Date.now() - t0} ms for a lock that cannot be read`)
+    assert.doesNotMatch(said, /another copy holds/)
+    assert.ok(said.includes(lock), "the line does not name the lock folder")
+    assert.match(said, /cannot be read/)
+    assert.equal(code, 3, said)
+    assert.equal(launcher.calls.length, 0)
+    // repaired (the folder removed, as a person would): the run goes on
+    fs.rmSync(lock, { recursive: true, force: true })
+    const again = await step({
+      argv: [],
+      platform: "darwin",
+      env: m.env,
+      home: m.sb.home,
+      cwd: m.ws,
+      out: fakeSink(),
+      err: fakeSink(),
+      launcher: launcherOf(m),
+      pinned: m.pinned,
+      hardware: () => m.hw,
+      waitMs: 0,
+    })
+    assert.equal(again, 0)
+  })
+})

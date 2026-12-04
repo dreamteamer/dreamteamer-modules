@@ -160,6 +160,22 @@ function takeOver(state: string, lock: string, staleMs: number, take: () => Lock
   }
 }
 
+/**
+ * The lock folder, when it is there and cannot be read (its mode changed, say): no holder can be judged, so waiting
+ * for it is pointless, and it is said as itself rather than as another copy holding the lock (test-stage finding).
+ * null when the folder is absent or readable.
+ */
+export function unreadableLock(h: string = homeOf()): string | null {
+  const { lock } = layout(h)
+  try {
+    fs.readdirSync(lock)
+    return null
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code
+    return code === "EACCES" || code === "EPERM" ? lock : null
+  }
+}
+
 /** Take the Mac's lock for `role` and workspace `key`, waiting up to waitMs for a live one; null when it stays held. */
 export async function acquire(role: string, key: string, options: AcquireOptions = {}): Promise<Lock | null> {
   const h = options.home ?? homeOf()
@@ -171,6 +187,7 @@ export async function acquire(role: string, key: string, options: AcquireOptions
   for (;;) {
     const taken = tryTake(lock, role, key, h, heartbeatMs)
     if (taken) return taken
+    if (unreadableLock(h)) return null
     if (judge(lock, staleMs) === "stale") {
       const again = takeOver(state, lock, staleMs, () => tryTake(lock, role, key, h, heartbeatMs))
       if (again) return again

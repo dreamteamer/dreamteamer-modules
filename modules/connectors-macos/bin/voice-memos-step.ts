@@ -87,6 +87,7 @@ export function exitFor(outcome: Outcome): number {
       return 0
     case "refused":
     case "failed":
+    case "lock-unreadable":
       return 3
     case "no-helper":
     case "helper-differs":
@@ -374,6 +375,11 @@ function explain(err: Sink, note: RunNote, home: string, code: number, autoLine:
     case "busy":
       err.write(
         `voice memos: another copy holds this Mac's lock; nothing was copied or filed this time · ${autoLine}\n`
+      )
+      break
+    case "lock-unreadable":
+      err.write(
+        `voice memos: this Mac's lock folder ${note.lock ?? layout(home).lock} cannot be read (its permissions were changed?), so nothing was copied or filed; a person removes that folder (no run is using it: none can read it) and runs again. ${goesOn}\n`
       )
       break
     case "refused":
