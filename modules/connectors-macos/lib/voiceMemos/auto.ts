@@ -17,7 +17,10 @@
 // the engine) only when this Mac holds intake as far as the last step saw, the last list was not refused or failed
 // in the last 30 minutes, the spool is not full, and something it can see changed: the store folder's mtime, a
 // counted memo's settle instant, or an hour since the last list (where `stat` of the folder is refused, at most once
-// every 10 minutes). A memo settling within three minutes is come back for in the same tick.
+// every 10 minutes). A memo settling within three minutes is come back for in the same tick. A run that meets the
+// Mac's lock held (another workspace's run, a step filing) lists nothing: the tick leaves the store's mtime unseen,
+// so a later tick still starts the helper for it, and comes back itself once a minute, up to three times, so the memo
+// that fired it still reaches the spool within five minutes when no further change fires the watch.
 //
 // This file imports only node: builtins and lib/voiceMemos/ (the agent's installed copy carries this folder).
 // Nothing here prints a title.
@@ -72,6 +75,9 @@ export const NO_STAT_WAIT_MS = 10 * 60_000
 export const NET_MS = 60 * 60_000
 export const SETTLE_LOOK_MS = 3 * 60_000
 export const SETTLE_MARGIN_MS = 5_000
+/** A tick that meets the Mac's lock held comes back this often, at most BUSY_RETURNS times (12.3, line 1). */
+export const BUSY_RETRY_MS = 60_000
+export const BUSY_RETURNS = 3
 export const SPOOL_MAX_ITEMS = 200
 export const SPOOL_MAX_BYTES = 2 * 1024 ** 3
 /** Where an agent's `node` would meet a consent prompt (spec 3), under the home. */
@@ -632,7 +638,10 @@ function spoolSize(dir: string): { items: number; bytes: number } {
   return { items, bytes }
 }
 
-/** One tick of the agent: whether to start the helper, then at most two runs of the engine (12.3). */
+/** The engine's outcomes of a run that listed the folder (the helper answered); every other one saw nothing. */
+const LISTED = new Set<string>(["ok", "no-folder", "refused", "failed"])
+
+/** One tick of the agent: whether to start the helper, then the engine's runs (12.3). */
 export async function tick(o: TickOptions): Promise<TickResult> {
   const env = o.env ?? process.env
   const h = o.home ?? homeOf(env)
@@ -700,17 +709,28 @@ export async function tick(o: TickOptions): Promise<TickResult> {
     const t = readJSON<Record<string, unknown>>(files.tick, {})
     writeWhole(files.tick, JSON.stringify({ ...t, store_mtime: m }, null, 2) + "\n")
   }
+  // the store's mtime is taken as seen only by a run that listed: one that met the lock held, or stopped before the
+  // helper, leaves it for the next tick
+  const listed = (n: RunNote) => LISTED.has(n.outcome)
   let note = await once()
-  stampMtime(mtime)
+  if (listed(note)) stampMtime(mtime)
   let runs = 1
+  // a run that met the lock held is come back for, at most three times a minute apart
+  for (let i = 0; note.outcome === "busy" && i < BUSY_RETURNS; i++) {
+    await sleep(BUSY_RETRY_MS)
+    const m = statStore()
+    note = await once()
+    if (listed(note)) stampMtime(m)
+    runs++
+  }
   // a memo settling soon is come back for, once
   const next = note.settle_at ? Date.parse(note.settle_at) : NaN
   if (note.outcome === "ok" && Number.isFinite(next) && next - now() <= SETTLE_LOOK_MS) {
     await sleep(Math.max(0, next + SETTLE_MARGIN_MS - now()))
     const m2 = statStore()
     note = await once()
-    stampMtime(m2)
-    runs = 2
+    if (listed(note)) stampMtime(m2)
+    runs++
   }
   return done(note.outcome, runs, note)
 }

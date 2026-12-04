@@ -63,6 +63,7 @@ import {
 import { readIntake, writeIntake, writeSeen, INTAKE_FILE } from "../lib/voiceMemos/intake.ts"
 import { ensureMachineId, readHardwareId } from "../lib/voiceMemos/machine.ts"
 import { layout, storeFolder, workspaceFiles, workspaceKey } from "../lib/voiceMemos/paths.ts"
+import { acquire } from "../lib/voiceMemos/lock.ts"
 
 after(cleanupSandboxes)
 
@@ -129,6 +130,70 @@ describe("line 1: the agent copies on its own; the step files", { skip: macOnly 
     assert.ok(slept[0] >= 110_000 && slept[0] <= 130_000, `slept ${slept[0]} ms`)
     assert.ok(offset <= 5 * MIN)
     assert.ok(spool(m).includes("M-SOON.m4a"), spool(m).join(" "))
+  })
+
+  test("line 1: a tick that meets the Mac's lock held does not take the store's change as seen: ok, busy, then the store unchanged → the next tick still lists and spools the memo", async () => {
+    const m = mac()
+    await firstRead(m)
+    assert.equal((await on(m)).code, 0)
+    const t0 = Date.now()
+    let clock = t0
+    const first = await tickOf(m, { now: () => clock, storeMtime: () => 1000 })
+    assert.equal(first.outcome, "ok")
+    // a memo lands (the store's mtime moves) while another run on this Mac holds the lock, for the whole busy tick
+    addMemo(m.sb.home, { id: "M-NEW", folder: 1, title: "new meeting" })
+    const other = await acquire("step", "another-workspace", { home: m.sb.home })
+    assert.ok(other, "the test could not take the Mac's lock")
+    let busy
+    try {
+      busy = await tickOf(m, {
+        now: () => clock,
+        storeMtime: () => 2000,
+        sleep: async ms => {
+          clock += ms
+        },
+      })
+    } finally {
+      other.release()
+    }
+    assert.equal(busy.outcome, "busy")
+    assert.deepEqual(spool(m), [])
+    // the lock is free; nothing changes in the store any more: the next tick still lists, and the memo is spooled
+    clock += MIN
+    const next = await tickOf(m, { now: () => clock, storeMtime: () => 2000 })
+    assert.equal(next.outcome, "ok", "the tick after the busy one was quiet: the change was taken as seen")
+    assert.equal(next.launcher.calls.filter((c: any) => c.verb === "list").length, 1)
+    assert.deepEqual(spool(m), ["M-NEW.json", "M-NEW.m4a"])
+    assert.ok(clock - t0 <= 5 * MIN, `${clock - t0} ms`)
+  })
+
+  test("line 1: a tick that meets the Mac's lock held comes back on its own, and the memo is in the spool within five fake minutes", async () => {
+    const m = mac()
+    await firstRead(m)
+    assert.equal((await on(m)).code, 0)
+    addMemo(m.sb.home, { id: "M-NEW", folder: 1, title: "new meeting" })
+    const other = await acquire("step", "another-workspace", { home: m.sb.home })
+    assert.ok(other, "the test could not take the Mac's lock")
+    let offset = 0
+    const slept: number[] = []
+    let t
+    try {
+      t = await tickOf(m, {
+        now: () => Date.now() + offset,
+        storeMtime: () => 2000,
+        sleep: async ms => {
+          slept.push(ms)
+          offset += ms
+          other.release() // the other run ends while the tick waits
+        },
+      })
+    } finally {
+      other.release()
+    }
+    assert.equal(t.outcome, "ok")
+    assert.equal(slept.length, 1, "the busy tick did not come back for the memo")
+    assert.ok(offset <= 5 * MIN, `slept ${offset} ms`)
+    assert.deepEqual(spool(m), ["M-NEW.json", "M-NEW.m4a"])
   })
 
   test(
