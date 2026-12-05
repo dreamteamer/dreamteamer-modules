@@ -29,7 +29,7 @@ test("cr-dt-011 p-pin-refused: each fetch takes only the pinned bytes, and a ref
     "test_another_commit_is_refused_and_leaves_nothing",
     "test_a_file_with_another_sha256_is_refused_and_leaves_nothing",
     "test_an_archive_of_another_size_is_refused_and_leaves_nothing",
-    "test_an_asset_id_that_is_gone_is_refused",
+    "test_an_archive_the_source_does_not_serve_is_refused",
   ]) {
     // a case's own lines run from its header to the next case's; the fetch's progress lines sit between
     const own = r.stderr.split(/\n(?=test_\w+ \()/).find(s => s.startsWith(`${name} (`))

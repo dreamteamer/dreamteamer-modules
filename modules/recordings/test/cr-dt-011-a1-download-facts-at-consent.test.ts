@@ -45,8 +45,8 @@ async function servedSize(d: Record<string, any>): Promise<number> {
     for (const f of d.files) assert.ok(sizes.has(f), `${d.source} at ${d.revision} has no ${f}`)
     return d.files.reduce((sum: number, f: string) => sum + (sizes.get(f) ?? 0), 0)
   }
-  // a release asset: a HEAD on the source's own download URL, redirects followed, reads the Content-Length of
-  // what it serves; no body is requested. (GitHub's API would give the same size, but allows a machine with no
+  // a release asset: a HEAD on the source's own download URL, the one downloads.py fetches (cr1), redirects
+  // followed, reads the Content-Length of what it serves; no body is requested. (GitHub's API would give the same size, but allows a machine with no
   // account sixty calls an hour, which a shared network spends.)
   assert.match(d.source, /^github\.com\/[^/]+\/[^/]+\/releases\/download\/[^/]+\/.+$/, `an unknown source: ${d.source}`)
   const r = await fetch(`https://${d.source}`, {

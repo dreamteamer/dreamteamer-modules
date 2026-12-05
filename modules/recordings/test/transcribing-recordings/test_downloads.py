@@ -1,5 +1,5 @@
 """Each download fetches what its item pins (cr-dt-011): a model at its revision, a file against its sha256,
-an archive by its release asset id and byte count. Anything else is refused and leaves nothing at the model
+an archive from its printed source by its byte count. Anything else is refused and leaves nothing at the model
 path, not even a part file. Every byte here comes from a local fixture server on 127.0.0.1 serving tiny
 synthetic files: never the network, never a real model. Standard library only, so a bare python3 runs it
 (cr-dt-011-p-pin-refused.test.ts)."""
@@ -153,7 +153,8 @@ class HfSnapshot(Server):
 EMB_PIN = {"source": "github.com/synthetic-org/synthetic-repo/releases/download/models/embedding+one.onnx",
            "size": len(EMB), "checksum": f"sha256:{sha(EMB)}", "licence": "Apache-2.0"}
 SEG_PIN = {"source": "github.com/synthetic-org/synthetic-repo/releases/download/models/seg.tar.bz2",
-           "size": len(SEG), "revision": "release asset 4242", "licence": "MIT"}
+           "size": len(SEG), "revision": "release models, by its byte count", "licence": "MIT"}
+SEG_PATH = "/synthetic-org/synthetic-repo/releases/download/models/seg.tar.bz2"
 
 
 class Checksummed(Server):
@@ -188,34 +189,38 @@ class Checksummed(Server):
         self.assertFalse(D.pin_matches(dst, EMB_PIN), "a file fetched before the pin proves nothing")
 
 
-class ReleaseAsset(Server):
-    def test_the_archive_is_fetched_by_its_asset_id(self):
-        self.assertEqual(D.asset_url(SEG_PIN, api=self.base),
-                         f"{self.base}/repos/synthetic-org/synthetic-repo/releases/assets/4242")
-        Fixture.routes["/repos/synthetic-org/synthetic-repo/releases/assets/4242"] = (200, {}, SEG)
+class SegmentationArchive(Server):
+    def test_the_archive_is_fetched_from_its_source(self):
+        Fixture.routes[SEG_PATH] = (200, {}, SEG)
         dst = os.path.join(self.tmp, "diarization", "segmentation.onnx")
-        D.fetch_segmentation(SEG_PIN, dst, api=self.base)
+        D.fetch_segmentation(SEG_PIN, dst, base=self.base)
         with open(dst, "rb") as f:
             self.assertEqual(f.read(), b"synthetic segmentation")
         self.assertTrue(D.pin_matches(dst, SEG_PIN))
-        accept = [h for p, h in Fixture.seen if p.endswith("/assets/4242")][0].get("Accept")
-        self.assertEqual(accept, "application/octet-stream")
+        self.assertEqual([p for p, _ in Fixture.seen], [SEG_PATH], "one request, at the printed source's path")
         self.assertEqual(sorted(os.listdir(os.path.dirname(dst))), ["segmentation.onnx", "segmentation.onnx.pin"],
                          "the archive is gone once unpacked")
 
-    def test_an_asset_id_that_is_gone_is_refused(self):
+    def test_an_archive_the_source_does_not_serve_is_refused(self):
         dst = os.path.join(self.tmp, "diarization", "segmentation.onnx")
         with self.assertRaises(SystemExit):
-            D.fetch_segmentation(SEG_PIN, dst, api=self.base)
+            D.fetch_segmentation(SEG_PIN, dst, base=self.base)
         self.assertEqual(self.tree(), [])
 
     def test_an_archive_of_another_size_is_refused_and_leaves_nothing(self):
-        Fixture.routes["/repos/synthetic-org/synthetic-repo/releases/assets/4242"] = (
-            200, {}, archive(payload=b"another model entirely, longer"))
+        Fixture.routes[SEG_PATH] = (200, {}, archive(payload=b"another model entirely, longer"))
         dst = os.path.join(self.tmp, "diarization", "segmentation.onnx")
         with self.assertRaises(SystemExit) as cm:
-            D.fetch_segmentation(SEG_PIN, dst, api=self.base)
+            D.fetch_segmentation(SEG_PIN, dst, base=self.base)
         self.assertIn("bytes", str(cm.exception))
+        self.assertEqual(self.tree(), [])
+
+    def test_an_archive_with_another_sha256_is_refused_once_one_is_pinned(self):
+        Fixture.routes[SEG_PATH] = (200, {}, SEG)
+        dst = os.path.join(self.tmp, "diarization", "segmentation.onnx")
+        with self.assertRaises(SystemExit) as cm:
+            D.fetch_segmentation({**SEG_PIN, "checksum": "sha256:" + "0" * 64}, dst, base=self.base)
+        self.assertIn("sha256", str(cm.exception))
         self.assertEqual(self.tree(), [])
 
 

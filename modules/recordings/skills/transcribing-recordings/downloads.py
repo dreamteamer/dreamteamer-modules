@@ -2,13 +2,15 @@
 
 The item is the one source of a download's facts (cr-dt-011, ESI D11): the package's build writes them into
 `pins.json` beside this file, keyed by item name, and nothing here holds a source, revision or checksum of
-its own. Three ways a pin is held:
+its own. Two ways a pin is held, and every file is fetched from the URL its item prints as `source`:
 
   revision   a Hugging Face repository at one commit: each file asked for at `/resolve/<commit>/`, and a
              response that names another commit (`X-Repo-Commit`) refused
   checksum   `sha256:<hex>`: the bytes hashed as they arrive and refused on a mismatch
-  asset id   a GitHub release asset by its id (`release asset <id>`): a re-upload gets a new id, so the old
-             one answers 404 rather than other bytes
+
+The segmentation archive has neither: its source publishes no checksum, and its release download URL proves
+no asset id. It is fetched from that URL (never GitHub's API, which allows sixty calls an hour with no account),
+checked against its byte count, and a sha256 is checked too once its item pins one.
 
 Every fetch writes beside its target first (`<file>.part`, `<folder>.part`), checks the byte count against
 the item's `size`, and only then moves the result into place, so a refusal or a dropped connection leaves
@@ -31,7 +33,6 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 PINS_FILE = os.path.join(HERE, "pins.json")
 HF_ENDPOINT = "https://huggingface.co"
-GITHUB_API = "https://api.github.com"
 _CHUNK = 1 << 20
 
 
@@ -97,15 +98,6 @@ def source_url(p, base="https://"):
         return f"https://{host}/{urllib.parse.quote(rest)}"
     # a fixture server stands for the host
     return f"{base}/{urllib.parse.quote(rest)}"
-
-
-def asset_url(p, api=GITHUB_API):
-    """A GitHub release asset by the id its revision names."""
-    m = re.fullmatch(r"github\.com/([^/]+/[^/]+)/releases/download/.+", str(p.get("source", "")))
-    rid = re.fullmatch(r"release asset (\d+)", str(p.get("revision", "")))
-    if not (m and rid):
-        raise ValueError(f"not a release asset pinned by id: {p.get('source')} at {p.get('revision')}")
-    return f"{api}/repos/{m.group(1)}/releases/assets/{rid.group(1)}"
 
 
 class _Commits(urllib.request.HTTPRedirectHandler):
@@ -218,12 +210,13 @@ def fetch_pinned_file(p, dst, base="https://", headers=None, url=None):
     return dst
 
 
-def fetch_segmentation(p, dst, api=GITHUB_API):
-    """The segmentation archive by its asset id and byte count, unpacked to `dst` (its model.onnx)."""
+def fetch_segmentation(p, dst, base="https://"):
+    """The segmentation archive from its printed source, checked by its byte count (and its sha256, once the item
+    pins one) before it is unpacked to `dst` (its model.onnx)."""
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     archive = dst + ".tar.bz2.part"
-    url = asset_url(p, api)
-    got, digest, _ = _fetch(url, archive, {"Accept": "application/octet-stream"})
+    url = source_url(p, base)
+    got, digest, _ = _fetch(url, archive)
     if got != p["size"]:
         _refuse([archive], f"{url}: got {got} bytes, the item pins {p['size']}")
     want = checksum_hex(p)
