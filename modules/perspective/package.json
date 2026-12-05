@@ -31,7 +31,11 @@
 			"perspective"
 		],
 		"env": [
-			"ASANA_PAT"
+			{
+				"name": "ASANA_PAT",
+				"description": "An Asana personal access token, for the tickets the perspective reads (optional; tickets are left out without it)",
+				"secret": true
+			}
 		],
 		"engine": ">=0.50.0",
 		"description": "Reads someone's past work — git, agent sessions, tickets, mail, notes — into an operating model: /run-retrospective.",

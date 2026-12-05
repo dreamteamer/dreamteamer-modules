@@ -17,12 +17,15 @@ source is optional and a run says which it could not reach. Chain the record gua
 
 ## setup
 
-Optional, and one input: an Asana personal access token, so tickets can be read. The module's setup
-unit, `perspective`, has the engine write it into `.env` as `ASANA_PAT`; the value is never shown or
-committed.
+Optional, and one input: an Asana personal access token, so tickets can be read, kept as `ASANA_PAT`. The
+token is declared a secret, so it is never on a command line: a person types it in a terminal, where it is
+asked for and never echoed. `dt env set` keeps it in the user file, which every workspace on this computer
+reads; `dt setup perspective`, run in a terminal, asks for it and has the engine write it into this
+workspace's `.env`. The value is never shown or committed, and a token one of those files already holds is
+never copied into the other.
 
 ```bash
-npx dreamteamer setup perspective --input asana_pat=<token>
+npx dreamteamer env set ASANA_PAT
 ```
 
 Without it tickets stay out of the perspective and everything else runs.
