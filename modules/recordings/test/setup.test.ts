@@ -127,7 +127,9 @@ describe("the unit, pure", () => {
       ],
       "off Apple Silicon the GPU pass's weights have no row: their item reads not needed here"
     )
-    assert.equal(statusOf(inspect(ctx, SILICON).checks)["recordings.gpu-weights"], "missing")
+    // on Apple Silicon the two optional GPU-pass rows read configured, never missing: they never hold the fold
+    assert.equal(statusOf(inspect(ctx, SILICON).checks)["recordings.whisper-cli"], "configured")
+    assert.equal(statusOf(inspect(ctx, SILICON).checks)["recordings.gpu-weights"], "configured")
   })
 
   test("uv missing reads missing on its own row only; ffmpeg reads on its own", () => {
@@ -208,18 +210,20 @@ describe("the unit, pure", () => {
     assert.equal(waiting.state, "blocked", "no whisper-cli: the weights would never be used")
     assert.match(waiting.reason, /whisper-cli must be on PATH first/)
     const row = inspect(noCli, SILICON).checks.find(c => c.id === "recordings.gpu-weights")
-    assert.equal(row.status, "missing", "an optional item with no default reads missing (ESI)")
+    assert.equal(row.status, "configured", "an optional item never counts as missing in the unit's fold")
+    assert.match(row.detail, /^not downloaded; optional/)
     assert.match(row.fix, /^brew install whisper-cpp, then dt setup recordings --item gpu-weights --allow download$/)
     const gpu = actionsOf(plan(ctx, {}, SILICON))["download-gpu-weights"]
     assert.equal(gpu.state, "ready")
     assert.deepEqual(gpu.command.slice(-2), ["setup", "gpu-weights"])
-    const gpuRow = () => statusOf(inspect(ctx, SILICON).checks)["recordings.gpu-weights"]
-    assert.equal(gpuRow(), "missing")
+    const gpuRow = () => inspect(ctx, SILICON).checks.find(c => c.id === "recordings.gpu-weights").detail
+    assert.match(gpuRow(), /^not downloaded/)
     fs.mkdirSync(path.dirname(path.join(home, at.ggml)), { recursive: true })
     fs.writeFileSync(path.join(home, at.ggml), "truncated")
-    assert.equal(gpuRow(), "missing", "a file at another size is not the pinned weights")
+    assert.match(gpuRow(), /^not downloaded/, "a file at another size is not the pinned weights")
+    assert.equal(actionsOf(plan(ctx, {}, SILICON))["download-gpu-weights"].state, "ready")
     fs.truncateSync(path.join(home, at.ggml), PINS["gpu-weights"].size)
-    assert.equal(gpuRow(), "configured")
+    assert.equal(gpuRow(), "the pinned weights are on disk")
     assert.equal(actionsOf(plan(ctx, {}, SILICON))["download-gpu-weights"].state, "done")
   })
 
@@ -349,8 +353,8 @@ describe(
         `TRANSCRIPTION_HOME=${home}\nFILES_FOLDER=${path.join(root, "files")}\nINBOX_FOLDERS=${tmp("dtm-inbox-")}\n`
       )
       // HOME is a temp dir, and the GPU pass's weights already sit at their pinned size (a sparse stand-in):
-      // no default home and no GPU download on any machine, and on Apple Silicon the optional GPU row reads
-      // configured rather than missing — an optional item with no default counts as missing in the fold (ESI)
+      // no default home and no GPU download on any machine (`--allow download` would otherwise fetch them on
+      // Apple Silicon, where whisper-cli's stand-in is on PATH)
       fs.mkdirSync(path.dirname(path.join(home, at.ggml)), { recursive: true })
       fs.writeFileSync(path.join(home, at.ggml), "")
       fs.truncateSync(path.join(home, at.ggml), PINS["gpu-weights"].size)

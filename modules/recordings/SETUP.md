@@ -30,9 +30,10 @@ dt doctor                                           # every requirement on its o
 - **The proof:** `verify-cpu` transcribes `lib/clip.wav` (generated speech, nobody's voice) on the CPU and
   keeps a dated receipt (machine).
 - **Reading `dt status`:** `configured` with "CPU run unverified" means the models are on disk and never ran;
-  `ready · verified <date>` means they did, on this computer, that day. An optional item with no default
-  that is not there yet also keeps the line at `configured`: `INBOX_FOLDERS` unset, and on Apple Silicon
-  `whisper-cli` and the GPU weights.
+  `ready · verified <date>` means they did, on this computer, that day. `INBOX_FOLDERS` unset (optional, no
+  default) also keeps the line at `configured`. On Apple Silicon, `whisper-cli` and the GPU weights not there
+  never hold the line back: their rows read `configured`, saying they are optional and that transcription takes
+  the CPU pass without them, and each still names its fix.
 
 Every command runs through `bin/transcribe.ts` (built to `dist/bin/transcribe.js`), which reads `.env` and
 sets `UV_PROJECT_ENVIRONMENT` before spawning uv; the skill's commands go through the same entry.
