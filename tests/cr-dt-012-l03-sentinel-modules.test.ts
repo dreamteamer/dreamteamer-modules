@@ -1,14 +1,14 @@
 // cr-dt-012 l03-sentinel-modules (acceptance line 3, the module details). The three sentinels of plan 1's
 // l03-sentinel-engine — a secret's value (S3KRET-n), a secret file's path (SPATH-n) and an ordinary path
-// (OPATH-n) — are put in the user file, then in the workspace's .env, with the eight changed packages installed in
-// a throwaway workspace. Over dt doctor, dt status and dt setup (each unit with --json, and a refused input),
+// (OPATH-n) — are put in the user file, then in the workspace's .env, then in the shell (the process environment
+// every command runs with), with the eight changed packages installed in a throwaway workspace. Over dt doctor, dt status and dt setup (each unit with --json, and a refused input),
 // neither the secret's nor the secret file's sentinel appears, and no ordinary path's sentinel appears in any
 // setup or doctor detail. Over the module tools — dt files status, dt-wiki, dt-voice-memos, the transcriber,
 // gcal.mjs and li.mjs, in their dry or listing modes, with every program they start stood in — neither the secret's
 // nor the secret file's sentinel appears (a tool may print an ordinary path where listing it is its job).
 //
 // The secret: ASANA_PAT (perspective's token) and a workspace var declared secret, SENTINEL_TOKEN. The secret
-// file: GOOGLE_CLIENT_SECRET_PATH (secret-path), absent in one pass and a folder in the other. The ordinary paths:
+// file: GOOGLE_CLIENT_SECRET_PATH (secret-path), absent or a folder (the shell layer runs both). The ordinary paths:
 // every path key the packages declare. No network, browser, Voice Memos helper or Python runs.
 import { test, describe, after } from "node:test"
 import assert from "node:assert/strict"
@@ -101,8 +101,13 @@ describe("cr-dt-012 l03-sentinel-modules: no module output prints a secret or a 
   for (const [layer, spathKind] of [
     ["user", "absent"],
     ["workspace", "folder"],
+    // code review round 1, finding l03-modules-omits-shell-layer: line 3 names the shell as the third layer, so a
+    // detail that renders a value only when it comes from the process (a unit reading ctx.env flat, a tool's own
+    // process.env read) is caught here too
+    ["shell", "absent"],
+    ["shell", "folder"],
   ] as const) {
-    test(`${layer} file, the secret file ${spathKind}: no output prints a secret or a secret file's path`, () => {
+    test(`${layer} layer, the secret file ${spathKind}: no output prints a secret or a secret file's path`, () => {
       n++
       const base = tempHome(`l03-${n}-`)
       const secret = `S3KRET-${n}`
@@ -123,7 +128,16 @@ describe("cr-dt-012 l03-sentinel-modules: no module output prints a secret or a 
         path.join(root, ".env"),
         layer === "workspace" ? lines.join("\n") + "\n" : `WORK_CALENDARS="${ROW}"\n`
       )
-      const env = spawnEnv(home, { PATH })
+      const shell =
+        layer === "shell"
+          ? Object.fromEntries(
+              lines
+                .filter(l => !l.startsWith("WORK_CALENDARS"))
+                .map(l => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)])
+            )
+          : {}
+      const env = spawnEnv(home, { ...shell, PATH })
+      if (layer === "shell") assert.equal(env.SENTINEL_TOKEN, secret, "the sentinels are in the process environment")
 
       // ── engine outputs over the modules: no secret, no secret file, and no ordinary path in a detail ──
       const outs: [string, string][] = []
