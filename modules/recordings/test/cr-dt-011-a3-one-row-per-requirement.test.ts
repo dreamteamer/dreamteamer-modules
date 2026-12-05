@@ -113,9 +113,17 @@ describe(
         return rows.map(r => r.mark)
       }
       assert.deepEqual(states(p), ["✔", "✔"], "the folder exists: both ok")
-      // unset: both read missing. (Set to a folder that is not there, files reads blocked where the item reads
-      // missing: the files module's own judgment, outside this change.)
+      // set to a folder that is not there: both blocked (recordings' item reads its unit's check, which judges
+      // the folder as files does; code review round 1, cr-dt-011-cr1-files-folder-same-state)
       const envFile = path.join(p.root, ".env")
+      const original = fs.readFileSync(envFile, "utf8")
+      fs.writeFileSync(
+        envFile,
+        original.replace(/^FILES_FOLDER=.*$/m, `FILES_FOLDER=${path.join(p.home, "no-such-folder")}`)
+      )
+      assert.deepEqual(states(p), ["✖", "✖"], "set, but not there: both blocked")
+      fs.writeFileSync(envFile, original)
+      // unset: both read missing
       fs.writeFileSync(envFile, fs.readFileSync(envFile, "utf8").replace(/^FILES_FOLDER=.*\n/m, ""))
       assert.deepEqual(states(p), ["⚠", "⚠"], "unset: both missing")
     })

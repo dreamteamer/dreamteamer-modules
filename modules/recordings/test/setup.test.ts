@@ -117,6 +117,8 @@ describe("the unit, pure", () => {
       [
         ["recordings.ffmpeg", "ready"],
         ["recordings.uv", "ready"],
+        // the archive folder's item names this check, which judges FILES_FOLDER as the files unit does
+        ["recordings.files-folder", "missing"],
         ["recordings.venv", "missing"],
         ["recordings.whisper-model", "missing"],
         ["recordings.diarization-segmentation", "missing"],
@@ -269,7 +271,7 @@ describe("the unit, pure", () => {
   test("the receipt makes the CPU run ready, unless it predates the models", () => {
     const root = repo(),
       home = tmp("dtm-home-")
-    const ctx = ctxFor(root, { PATH: fakeBins(["uv", "ffmpeg"]), TRANSCRIPTION_HOME: home })
+    const ctx = ctxFor(root, { PATH: fakeBins(["uv", "ffmpeg"]), TRANSCRIPTION_HOME: home, FILES_FOLDER: home })
     for (const m of ["venv", "whisper", "seg", "emb"] as const) place(home, m)
     fs.mkdirSync(ctx.receiptDir, { recursive: true })
     fs.writeFileSync(

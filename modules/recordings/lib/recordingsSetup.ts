@@ -228,11 +228,40 @@ function pinnedFileCheck(id: string, title: string, file: string, p: Pin | undef
   return { id, status: "configured", title, detail: "the pinned file is on disk" }
 }
 
+/** FILES_FOLDER, which the files module's own unit still checks: read with that unit's own judgment, so the two
+ *  rows read the same state (design, clarification 2). The engine's path probe would read a set folder that is
+ *  not there as missing, where files reads it blocked. The value is never printed. */
+function filesFolderCheck(env: NodeJS.ProcessEnv): Check {
+  const base = { id: "recordings.files-folder", title: "Recordings archive folder" }
+  const v = env.FILES_FOLDER
+  if (!v || !v.trim())
+    return {
+      ...base,
+      status: "missing",
+      detail: "FILES_FOLDER is unset",
+      fix: "dt setup recordings --item files-folder --input FILES_FOLDER=<folder>",
+    }
+  let there = false
+  try {
+    there = fs.statSync(expand(v)).isDirectory()
+  } catch {
+    /* not there */
+  }
+  return there
+    ? { ...base, status: "configured", detail: "set, and the folder exists" }
+    : {
+        ...base,
+        status: "blocked",
+        detail: "set, but the folder is not there (a drive not mounted, a path mistyped)",
+        fix: "mount it, or dt setup recordings --item files-folder --input FILES_FOLDER=<folder>",
+      }
+}
+
 export function inspect(ctx: SetupContext, machine: Machine = {}): { checks: Check[] } {
   const env = ctx.env ?? {}
   const home = homeOf(ctx)
   const pins = readPins()
-  const checks: Check[] = [toolCheck(env, "ffmpeg"), toolCheck(env, "uv")]
+  const checks: Check[] = [toolCheck(env, "ffmpeg"), toolCheck(env, "uv"), filesFolderCheck(env)]
   checks.push(
     exists(path.join(home, "venv", "bin", "python"))
       ? {
