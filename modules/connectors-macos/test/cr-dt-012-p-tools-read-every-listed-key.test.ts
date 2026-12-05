@@ -9,6 +9,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
 import { spawnSync } from "node:child_process"
+import { createRequire } from "node:module"
 import { cleanup, run } from "../../../tests/helpers/workspace.ts"
 import { tempHome } from "../../../tests/helpers/tempHome.ts"
 import { layeredWorkspace, userHome, spawnEnv, standIn } from "../../../tests/helpers/layered.ts"
@@ -109,7 +110,11 @@ describe("cr-dt-012 p-tools-read-every-listed-key", () => {
       assert.match(direct.stdout, /to copy/, "without the key a named readable store is copied directly")
       const fromUser = runWith(userHome([...keys, "VOICE_MEMOS_VIA_HELPER=1"]))
       assert.equal(fromUser.status, 4, fromUser.stderr + fromUser.stdout)
-      assert.match(fromUser.stderr, /helper is there but not executable/, "the user file's key sent the run to the helper")
+      assert.match(
+        fromUser.stderr,
+        /helper is there but not executable/,
+        "the user file's key sent the run to the helper"
+      )
       const envFile = path.join(root, ".env")
       const before = fs.readFileSync(envFile, "utf8")
       try {
@@ -213,6 +218,64 @@ describe("cr-dt-012 p-tools-read-every-listed-key", () => {
       const code = ask(k).status
       if (marked) assert.equal(code, 2, `${k} is marked secret or secretPath, and envValue answered ${code}`)
       else assert.ok(code === 0 || code === 1, `${k} is not secret, and envValue refused it (${code})`)
+    }
+  })
+
+  // Task 8 (ENV D30): the keys envValue's declared-key check finds for the shell tool are env records, each
+  // `env-items/<KEY>.item.yaml` with its key as its id (ESI D17): the six VOICE_MEMOS_* records connectors-macos
+  // ships and recordings' INBOX_FOLDERS. dt env --json names each row's record `env/<KEY>`, the engine's
+  // declaration of the key is `env/<KEY>` under the shipping package, and envValue answers each from the user file.
+  test("envValue's declared-key check reads the env records: each key the shell tool reads is declared by env/<KEY>", async () => {
+    const keyIds = (m: string) =>
+      fs
+        .readdirSync(path.join(pkg(m), "env-items"))
+        .filter(f => f.endsWith(".item.yaml"))
+        .map(f => f.slice(0, -".item.yaml".length))
+        .filter(id => /^[A-Z][A-Z0-9_]*$/.test(id))
+        .sort()
+    const own = keyIds("connectors-macos")
+    assert.deepEqual(own, [
+      "VOICE_MEMOS_FOLDER",
+      "VOICE_MEMOS_HELPER_DIR",
+      "VOICE_MEMOS_INBOX",
+      "VOICE_MEMOS_STATE",
+      "VOICE_MEMOS_STORE",
+      "VOICE_MEMOS_VIA_HELPER",
+    ])
+    assert.ok(keyIds("recordings").includes("INBOX_FOLDERS"), "recordings ships env-items/INBOX_FOLDERS.item.yaml")
+    const shipper: Record<string, string> = Object.fromEntries([
+      ...own.map(k => [k, "@dreamteamer/connectors-macos"]),
+      ["INBOX_FOLDERS", "@dreamteamer/recordings"],
+    ])
+    const base = tempHome("records-")
+    const held = Object.fromEntries(
+      Object.keys(shipper).map(k => [
+        k,
+        k === "VOICE_MEMOS_FOLDER"
+          ? "Meetings"
+          : k === "VOICE_MEMOS_VIA_HELPER"
+            ? "0"
+            : path.join(base, k.toLowerCase()),
+      ])
+    )
+    const home = userHome(Object.entries(held).map(([k, v]) => `${k}=${v}`))
+    const listed = run(root, ["env", "--json"], spawnEnv(home))
+    assert.equal(listed.status, 0, listed.stderr)
+    const rows: { key: string; module: string; item?: string; source: string | null }[] = JSON.parse(listed.stdout).rows
+    const dt = createRequire(path.join(root, "package.json"))("dreamteamer")
+    const decls: Map<string, { from: string; module?: string }[]> = dt.envDeclarations(await dt.openWorkspace(root))
+    for (const [key, m] of Object.entries(shipper)) {
+      const row = rows.find(x => x.key === key && x.module === m)
+      assert.ok(row, `dt env --json lists ${key} under ${m}`)
+      assert.equal(row.item, `env/${key}`, `${key}'s row names its env record`)
+      assert.equal(row.source, "user", `${key} is read from the user file`)
+      assert.ok(
+        (decls.get(key) ?? []).some(d => d.from === `env/${key}` && d.module === m),
+        `the engine declares ${key} by env/${key} under ${m}: ${JSON.stringify(decls.get(key))}`
+      )
+      const r = spawnSync(process.execPath, [envValue, key, root], { cwd: root, encoding: "utf8", env: spawnEnv(home) })
+      assert.equal(r.status, 0, `${key}: ${r.stderr}`)
+      assert.equal(r.stdout, `${held[key]}\n`)
     }
   })
 

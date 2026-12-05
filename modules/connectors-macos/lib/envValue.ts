@@ -1,11 +1,12 @@
 // One env key's value for the shell tool (`dt-voice-memos`), read by the engine (cr-dt-012): the shell, then this
 // workspace's .env, then the user file. It replaces the tool's own `sed` over .env, and `dt resolve`, which renders
-// only the workspace's own `dreamteamer.vars` (INBOX_FOLDERS is declared by the recordings item, not there).
+// only the workspace's own `dreamteamer.vars` (INBOX_FOLDERS is declared by its env record, recordings'
+// `env-items/INBOX_FOLDERS.item.yaml`, ref `env/INBOX_FOLDERS`, not there).
 //
 //   node envValue.js <KEY> [<workspace root>]
 //
 // Exit 0: the value and a newline · 1: no layer holds it (the tool takes its default) · 2: refused — a key no
-// installed package declares, or one whose value is a secret or names a secret file (the engine's isSecret and
+// installed package declares (by an env record, `env/<KEY>`, or a package.json entry), or one whose value is a secret or names a secret file (the engine's isSecret and
 // isSecretPath answer, never a copy of them here) · 4: no engine could be loaded, or no workspace opened: the
 // tool stops and copies nothing, never falls back to a default it cannot know is right.
 import fs from "node:fs"

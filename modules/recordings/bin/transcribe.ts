@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// The transcriber's node entry: reads the keys its items declare (TRANSCRIPTION_HOME, TRANSCRIPTION_LANGUAGE,
-// HF_HUB_OFFLINE) — each a non-empty process value first, then the engine's layered value (this workspace's .env,
-// then the user file: cr-dt-012), never by opening .env here — sets UV_PROJECT_ENVIRONMENT from them and only then
-// spawns uv in the compiled skill folder — uv picks its
-// environment before Python starts, so the variable cannot be set from inside the Python code. The
+// The transcriber's node entry: reads the keys its env records declare (env/TRANSCRIPTION_HOME,
+// env/TRANSCRIPTION_LANGUAGE), and HF_HUB_OFFLINE, which no record declares — each a non-empty process value
+// first, then the engine's layered value (this workspace's .env, then the user file: cr-dt-012), never by opening
+// .env here — sets UV_PROJECT_ENVIRONMENT from them and only then spawns uv in the compiled skill folder — uv picks
+// its environment before Python starts, so the variable cannot be set from inside the Python code. The
 // skill's own SKILL.md used to ask every shell for an export line; this file is that line.
 //
 //   node <this> sync                      uv sync (the venv)
@@ -27,7 +27,8 @@ if (!root) {
   )
   process.exit(2)
 }
-/** The keys the transcriber's Python reads, each passed to uv from the first layer that holds it. */
+/** The keys the transcriber's Python reads, each passed to uv from the first layer that holds it: every key record
+ *  of recordings' `env-items/` the transcribing skill needs (the record's id is its key), and HF_HUB_OFFLINE. */
 const KEYS = ["TRANSCRIPTION_HOME", "TRANSCRIPTION_LANGUAGE", "HF_HUB_OFFLINE"]
 const env: NodeJS.ProcessEnv = { ...process.env }
 try {

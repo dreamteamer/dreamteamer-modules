@@ -74,3 +74,31 @@ test("an empty export does not hide the layered value, and no layer leaves the k
   const none = uvEnv(userHome(null))
   assert.equal(none.TRANSCRIPTION_LANGUAGE, undefined)
 })
+
+// Task 8 (ENV D30): the transcriber's keys are its env records — every `env-items/<id>.item.yaml` of recordings
+// that is an env-var or a path needed by the transcribing skill, the record's id being its key (ESI D17) — plus
+// HF_HUB_OFFLINE, which no record declares. Each one held only in the user file reaches uv.
+test("every key record of the transcriber, read from env-items/<KEY>.item.yaml, reaches uv from the user file", () => {
+  const items = path.join(root, "node_modules", "@dreamteamer", "recordings", "env-items")
+  const keys = fs
+    .readdirSync(items)
+    .filter(f => f.endsWith(".item.yaml"))
+    .map(f => ({ id: f.slice(0, -".item.yaml".length), text: fs.readFileSync(path.join(items, f), "utf8") }))
+    .filter(
+      ({ id, text }) =>
+        /^[A-Z][A-Z0-9_]*$/.test(id) &&
+        /^kind: (env-var|path)$/m.test(text) &&
+        /^needed_by: \[.*skills\/transcribing-recordings.*\]$/m.test(text)
+    )
+    .map(({ id }) => id)
+    .sort()
+  assert.deepEqual(keys, ["TRANSCRIPTION_HOME", "TRANSCRIPTION_LANGUAGE"])
+  fs.writeFileSync(path.join(root, ".env"), "")
+  const held: Record<string, string> = {
+    TRANSCRIPTION_HOME: path.join(tempHome("th-"), "transcription home"),
+    TRANSCRIPTION_LANGUAGE: "he",
+    HF_HUB_OFFLINE: "1",
+  }
+  const env = uvEnv(userHome(Object.entries(held).map(([k, v]) => `${k}=${v}`)))
+  for (const key of [...keys, "HF_HUB_OFFLINE"]) assert.equal(env[key], held[key], `${key} from the user file`)
+})
