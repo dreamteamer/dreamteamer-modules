@@ -267,11 +267,11 @@ describe("on a Mac, each row and each of its states", () => {
     assert.match(hardening?.fix ?? "", /npx dt-voice-memos harden --resign/)
   })
 
-  test("tools: one row each; all there is configured; a missing one blocks its own row; swiftc counts only while no helper is built", () => {
+  test("tools: one row each; each one on PATH is ready; a missing one blocks its own row; swiftc counts only while no helper is built", () => {
     const sb = sandbox()
     const all = rowsOf(sb)
     for (const tool of ["sqlite3", "launchctl", "codesign", "swiftc"]) {
-      assert.equal(row(all, `macos.${tool}`)?.status, "configured", tool)
+      assert.equal(row(all, `macos.${tool}`)?.status, "ready", tool)
       assert.equal(row(all, `macos.${tool}`)?.detail, "on PATH")
     }
     assert.ok(!all.some(r => /ffmpeg/.test(r.detail)), "ffmpeg is the recordings module's requirement, not a row here")
@@ -285,7 +285,7 @@ describe("on a Mac, each row and each of its states", () => {
     assert.match(row(none, "macos.codesign")?.fix ?? "", /ships with macOS/)
     const noSwift = rowsOf(sb, HARDENED, { PATH: pathWith(sb, ["sqlite3", "launchctl", "codesign"], "no-swiftc") })
     assert.equal(row(noSwift, "macos.swiftc")?.status, "blocked", "swiftc builds the helper")
-    assert.equal(row(noSwift, "macos.sqlite3")?.status, "configured", "one missing tool blocks only its own row")
+    assert.equal(row(noSwift, "macos.sqlite3")?.status, "ready", "one missing tool blocks only its own row")
     fakeHelper(sb)
     const built = row(
       rowsOf(sb, HARDENED, { PATH: pathWith(sb, ["sqlite3", "launchctl", "codesign"], "no-swiftc") }),

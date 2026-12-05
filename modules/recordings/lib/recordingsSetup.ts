@@ -190,12 +190,13 @@ const appleSilicon = (m: Machine) =>
   (m.platform ?? process.platform) === "darwin" && (m.arch ?? process.arch) === "arm64"
 const fetchFix = (item: string) => `dt setup recordings --item ${item} --allow download`
 
+/** A tool reads as the engine's own tool probe reads one (ffprobe, whisper-cli): ready on PATH, else missing. */
 function toolCheck(env: NodeJS.ProcessEnv, bin: string): Check {
   return onPath(env, bin)
-    ? { id: `recordings.${bin}`, status: "configured", title: bin, detail: "on PATH" }
+    ? { id: `recordings.${bin}`, status: "ready", title: bin, detail: "on PATH" }
     : {
         id: `recordings.${bin}`,
-        status: "blocked",
+        status: "missing",
         title: bin,
         detail: `${bin} is not on PATH`,
         fix: `install ${bin} (macOS: brew install ${bin})`,

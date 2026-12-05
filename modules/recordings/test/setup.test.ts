@@ -115,8 +115,8 @@ describe("the unit, pure", () => {
     assert.deepEqual(
       inspect(ctx, INTEL).checks.map(c => [c.id, c.status]),
       [
-        ["recordings.ffmpeg", "configured"],
-        ["recordings.uv", "configured"],
+        ["recordings.ffmpeg", "ready"],
+        ["recordings.uv", "ready"],
         ["recordings.venv", "missing"],
         ["recordings.whisper-model", "missing"],
         ["recordings.diarization-segmentation", "missing"],
@@ -128,16 +128,16 @@ describe("the unit, pure", () => {
     assert.equal(statusOf(inspect(ctx, SILICON).checks)["recordings.gpu-weights"], "missing")
   })
 
-  test("uv missing blocks its own row only; ffmpeg reads on its own", () => {
+  test("uv missing reads missing on its own row only; ffmpeg reads on its own", () => {
     const root = repo()
     const s = statusOf(
       inspect(ctxFor(root, { PATH: fakeBins(["ffmpeg"]), TRANSCRIPTION_HOME: tmp("dtm-home-") }), INTEL).checks
     )
-    assert.equal(s["recordings.uv"], "blocked")
-    assert.equal(s["recordings.ffmpeg"], "configured")
+    assert.equal(s["recordings.uv"], "missing")
+    assert.equal(s["recordings.ffmpeg"], "ready")
     const rows = inspect(ctxFor(root, { PATH: fakeBins(["uv"]), TRANSCRIPTION_HOME: tmp("dtm-home-") }), INTEL).checks
     const ffmpeg = rows.find(c => c.id === "recordings.ffmpeg")
-    assert.equal(ffmpeg.status, "blocked")
+    assert.equal(ffmpeg.status, "missing")
     assert.match(ffmpeg.detail, /ffmpeg is not on PATH/)
     assert.match(ffmpeg.fix, /brew install ffmpeg/)
     assert.doesNotMatch(ffmpeg.detail, /\buv\b/)
@@ -335,7 +335,7 @@ describe(
       `needs engine ${JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).dreamteamer.engine}, this is ${ENGINE_VERSION}`,
   },
   () => {
-    test("install with --allow download --allow machine provisions through the stand-ins, one file per download; --verify writes the receipt; status reads ready · verified; blocked without ffmpeg", () => {
+    test("install with --allow download --allow machine provisions through the stand-ins, one file per download; --verify writes the receipt; status reads ready · verified; ffmpeg missing without it", () => {
       const root = virginWorkspace()
       const from = packedInto(fs.mkdtempSync(path.join(os.tmpdir(), "dtm-from-")), ...closure("recordings"))
       const home = tmp("dtm-home-")
@@ -385,7 +385,7 @@ describe(
       assert.match(run(root, ["status"], env).stdout, /recordings\s+ready · verified/)
       assert.match(
         run(root, ["status"], { ...env, PATH: fakeBins(["uv", "whisper-cli"]) }).stdout,
-        /recordings\s+blocked\s+ffmpeg — ffmpeg is not on PATH/
+        /recordings\s+configured\s+ffmpeg missing · ffprobe missing\s+→ install ffmpeg/
       )
     })
   }

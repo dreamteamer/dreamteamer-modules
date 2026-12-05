@@ -47,7 +47,7 @@ npx dreamteamer setup recordings --verify --allow machine    # one CPU transcrip
 npx dreamteamer status                                       # the unit's line: configured, blocked or ready
 ```
 
-`ffmpeg` and `uv` have to be on PATH first; the unit reads `blocked` until they are. The first command
+`ffmpeg` and `uv` have to be on PATH first; each reads `missing` on its own row until it is. The first command
 writes `FILES_FOLDER` into `.env` (and `TRANSCRIPTION_HOME`, `INBOX_FOLDERS` or `TRANSCRIPTION_LANGUAGE`,
 each given as `--input <KEY>=…`), provisions the Python environment and downloads each model, one action
 per file; each download or machine change waits for its own `--allow`, and the consent prompt prints the

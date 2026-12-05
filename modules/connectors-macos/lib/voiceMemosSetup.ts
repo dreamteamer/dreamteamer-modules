@@ -97,7 +97,7 @@ export function inspect(ctx: SetupContext, options: Options = {}): { checks: Che
   // ── the tools a copy runs, one row each: swiftc only while there is no helper to build ──────────
   for (const bin of TOOLS) {
     const id = `macos.${bin}`
-    if (onPath(env, bin)) checks.push({ id, status: "configured", title: bin, detail: "on PATH" })
+    if (onPath(env, bin)) checks.push({ id, status: "ready", title: bin, detail: "on PATH" })
     else if (bin === "swiftc" && state.present)
       checks.push({ id, status: "configured", title: bin, detail: "not on PATH, and not needed: the helper is built" })
     else
