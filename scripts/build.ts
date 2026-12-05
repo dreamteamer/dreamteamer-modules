@@ -14,11 +14,15 @@
 //   • a module whose skills hold TypeScript is built whole into dist/skills (x.mts → x.mjs, every other file
 //     copied), and its manifest's `dreamteamer.skills: "dist/skills"` has `dt compile` stage its skills from
 //     there — to the same .dreamteamer/skills/<name>/ paths their SKILL.md runs.
+//   • a skill that an env-setup-item with a `download` block names in `needed_by` gets dist/skills/<skill>/pins.json:
+//     each such item's name mapped to its download block, verbatim. The item is the one source of a download's facts
+//     (cr-dt-011, ESI D11); the skill's scripts and the module's setup unit read this file and hold none of their own.
 // Each code .ts emits its .d.ts beside its .js (skills, which nothing imports, emit none), generated from the source's own types, so the declarations a consumer
 // compiles against cannot drift from the code. Files beside the code that are not TypeScript (assets) are copied.
 // Types are not checked here (`npm run typecheck` does that); a file tsc cannot emit fails the build.
 import { execFileSync } from "node:child_process"
 import fs from "node:fs"
+import yaml from "js-yaml"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -92,6 +96,29 @@ function keepRunnable(file: string) {
   if (head.toString() === "#!") fs.chmodSync(file, 0o755)
 }
 
+/** The pins each skill's downloads take, from the module's env-setup-items: skill → { item name → its download block }. */
+export function pinsBySkill(dir: string): Map<string, Record<string, unknown>> {
+  const out = new Map<string, Record<string, unknown>>()
+  const items = path.join(dir, "env-setup-items")
+  if (!fs.existsSync(items)) return out
+  for (const f of fs.readdirSync(items).sort()) {
+    if (!f.endsWith(".env-setup-item.yaml")) continue
+    const doc = yaml.load(fs.readFileSync(path.join(items, f), "utf8")) as {
+      download?: unknown
+      needed_by?: unknown
+    } | null
+    if (!doc?.download) continue
+    for (const by of Array.isArray(doc.needed_by) ? doc.needed_by : []) {
+      const m = /^skills\/(.+)$/.exec(String(by))
+      if (!m) continue
+      const pins = out.get(m[1]) ?? {}
+      pins[f.replace(/\.env-setup-item\.yaml$/, "")] = doc.download
+      out.set(m[1], pins)
+    }
+  }
+  return out
+}
+
 export function buildModule(id: string): { code: number; skills: number } {
   const dir = path.join(MODULES, id)
   const dist = path.join(dir, "dist")
@@ -130,6 +157,15 @@ export function buildModule(id: string): { code: number; skills: number } {
       fs.chmodSync(to, fs.statSync(f).mode)
     }
     for (const f of skills) keepRunnable(path.join(out, path.relative(skillsDir, f)).replace(/\.mts$/, ".mjs"))
+  }
+  for (const [skill, pins] of pinsBySkill(dir)) {
+    const to = path.join(dist, "skills", skill)
+    if (!fs.existsSync(path.join(dir, "skills", skill)))
+      throw new Error(`${id}: an env-setup-item's needed_by names skills/${skill}, which the module does not ship`)
+    if (!skills.length)
+      throw new Error(`${id}: skills/${skill} takes pins.json, but its skills are not built into dist/skills`)
+    fs.mkdirSync(to, { recursive: true })
+    fs.writeFileSync(path.join(to, "pins.json"), JSON.stringify(pins, null, 2) + "\n")
   }
   return { code: code.length, skills: skills.length }
 }

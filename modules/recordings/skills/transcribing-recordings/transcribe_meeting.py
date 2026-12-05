@@ -10,14 +10,13 @@ import os
 import shutil
 import sys
 import subprocess
-import tarfile
 import tempfile
 import time
-import urllib.request
 
 from render import align_words_to_speakers, render_transcript_body, fmt_ts
 from meeting_io import read_meeting, write_meeting, count_attendees, asr_cache_path_for, replace_transcript_section
 from text_source import parse_labeled, log as log_text_source
+import downloads
 import engines
 import locations
 
@@ -28,20 +27,20 @@ DIARIZATION_DIR = locations.diarization_dir()
 SEG_MODEL = os.path.join(DIARIZATION_DIR, "segmentation.onnx")
 EMB_MODEL = os.path.join(DIARIZATION_DIR, "embedding.onnx")
 WHISPER_DIR = locations.whisper_ct2_dir()
-WHISPER_ID = "ivrit-ai/whisper-large-v3-turbo-ct2"
 GGML_MODEL = engines.ggml_path(MODELS_DIR)
-
-_SEG_TAR_URL = ("https://github.com/k2-fsa/sherpa-onnx/releases/download/"
-                "speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2")
-_EMB_URL = ("https://github.com/k2-fsa/sherpa-onnx/releases/download/"
-            "speaker-recongition-models/wespeaker_en_voxceleb_CAM++_LM.onnx")
 
 DIARIZATION = "sherpa-onnx · pyannote-seg-3.0 + cam++"
 
+# The four downloads, by the env-setup-item that pins each (pins.json, written by the package's build from the
+# items). `setup <item>` fetches one; `setup` alone fetches the CPU pass's three, and the GPU pass's weights
+# where the GPU pass can run.
+CPU_PASS = ("whisper-model", "diarization-segmentation", "diarization-embedding")
+DOWNLOADS = CPU_PASS + (engines.GPU_ITEM,)
 
-def _download(url, dst):
-    print(f"  downloading {url} -> {dst}", file=sys.stderr)
-    urllib.request.urlretrieve(url, dst)
+
+def whisper_model_dir(whisper_dir=None, pins=None):
+    """The CPU pass's weights at their pinned revision: a snapshot folder of the hub cache, loaded by path."""
+    return downloads.hf_snapshot_dir(whisper_dir or WHISPER_DIR, downloads.pin(engines.CPU_ITEM, pins))
 
 
 def warn_if_venv_in_skill(prefix=None):
@@ -59,15 +58,12 @@ def warn_if_venv_in_skill(prefix=None):
     return True
 
 
-def ct2_ready(whisper_dir=None):
-    """The faster-whisper weights are on disk: a `model.bin` somewhere in the hub cache under the folder."""
-    for _, _, files in os.walk(whisper_dir or WHISPER_DIR):
-        if "model.bin" in files:
-            return True
-    return False
+def ct2_ready(whisper_dir=None, pins=None):
+    """The faster-whisper weights are on disk at their pinned revision (weights at another revision are not)."""
+    return downloads.hf_ready(whisper_dir or WHISPER_DIR, downloads.pin(engines.CPU_ITEM, pins))
 
 
-def missing_models(engine, num_speakers, seg=None, emb=None, whisper_dir=None):
+def missing_models(engine, num_speakers, seg=None, emb=None, whisper_dir=None, pins=None):
     """What a run needs and does not have. Diarization needs both onnx files unless the run is solo; the
     cpu engine needs the ct2 weights (metal's ggml file is checked by engine selection). A run that went
     ahead without them would diarize nothing and fall back to one speaker, or pull 1.5 GB mid-run."""
@@ -75,38 +71,45 @@ def missing_models(engine, num_speakers, seg=None, emb=None, whisper_dir=None):
     missing = []
     if num_speakers != 1:
         missing += [p for p in (seg, emb) if not (os.path.isfile(p) and os.path.getsize(p) > 0)]
-    if engine == "cpu" and not ct2_ready(whisper_dir):
-        missing.append(whisper_dir or WHISPER_DIR)
+    if engine == "cpu" and not ct2_ready(whisper_dir, pins):
+        missing.append(whisper_model_dir(whisper_dir, pins))
     return missing
 
 
-def setup():
-    warn_if_venv_in_skill()
-    os.makedirs(DIARIZATION_DIR, exist_ok=True)
-    if not os.path.exists(SEG_MODEL):
-        tar_path = os.path.join(DIARIZATION_DIR, "seg.tar.bz2")
-        try:
-            _download(_SEG_TAR_URL, tar_path)
-            with tarfile.open(tar_path, "r:bz2") as tf:
-                member = next(m for m in tf.getmembers() if m.name.endswith("model.onnx"))
-                member.name = os.path.basename(SEG_MODEL)
-                tf.extract(member, DIARIZATION_DIR)
-        finally:
-            if os.path.exists(tar_path):
-                os.remove(tar_path)
-    if not os.path.exists(EMB_MODEL):
-        _download(_EMB_URL, EMB_MODEL)
-    # Prefetch the whisper weights.
-    from faster_whisper import WhisperModel
-    WhisperModel(WHISPER_ID, device="cpu", compute_type="int8", download_root=WHISPER_DIR)
-    # The GPU pass's weights, only where the GPU pass can run: 1.6 GB is not worth fetching for a
-    # machine whose `auto` would never pick it.
-    if engines.apple_silicon() and engines.find_whisper_cli():
-        if not engines.ggml_ready(MODELS_DIR):
-            engines.download_verified(engines.ggml_url(), GGML_MODEL, engines.GGML_SIZE, engines.GGML_SHA256)
+def fetch(item, pins=None):
+    """One download, exactly as its item pins it; a file already verified against that pin is left alone."""
+    pins = downloads.load() if pins is None else pins
+    p = downloads.pin(item, pins)
+    if item == "whisper-model":
+        downloads.fetch_hf_snapshot(p, WHISPER_DIR)
+    elif item == "diarization-segmentation":
+        if not downloads.pin_matches(SEG_MODEL, p):
+            downloads.fetch_segmentation(p, SEG_MODEL)
+    elif item == "diarization-embedding":
+        if not downloads.pin_matches(EMB_MODEL, p):
+            downloads.fetch_pinned_file(p, EMB_MODEL)
+    elif item == engines.GPU_ITEM:
+        if not engines.ggml_ready(MODELS_DIR, p):
+            engines.download_gpu_weights(MODELS_DIR, p)
     else:
-        print("setup: no whisper-cli on Apple Silicon — skipping the ggml weights; the CPU pass runs",
-              file=sys.stderr)
+        raise SystemExit(f"✖ setup takes one of {' | '.join(DOWNLOADS)}, got {item!r}")
+
+
+def setup(item=None):
+    warn_if_venv_in_skill()
+    if item:
+        fetch(item)
+    else:
+        pins = downloads.load()
+        for name in CPU_PASS:
+            fetch(name, pins)
+        # The GPU pass's weights, only where the GPU pass can run: 1.6 GB is not worth fetching for a
+        # machine whose `auto` would never pick it.
+        if engines.apple_silicon() and engines.find_whisper_cli():
+            fetch(engines.GPU_ITEM, pins)
+        else:
+            print("setup: no whisper-cli on Apple Silicon — skipping the ggml weights; the CPU pass runs",
+                  file=sys.stderr)
     print("setup: models ready in", MODELS_DIR, file=sys.stderr)
     print("setup: venv", sys.prefix, "· ASR cache", locations.asr_cache_dir(), file=sys.stderr)
 
@@ -222,7 +225,8 @@ def transcribe(wav, language=None, engine="cpu"):
             "language_forced": language,
         }
     from faster_whisper import WhisperModel
-    model = WhisperModel(WHISPER_ID, device="cpu", compute_type="int8", download_root=WHISPER_DIR)
+    # the pinned snapshot, by path: a run never asks the network which revision is current
+    model = WhisperModel(whisper_model_dir(), device="cpu", compute_type="int8")
     segments, info = model.transcribe(
         wav,
         word_timestamps=True,
@@ -298,7 +302,7 @@ def run(meeting_md, audio, generated, num_speakers=None, language=None, engine="
     fm, body = read_meeting(meeting_md)
     fm["transcription"] = {
         "generated": generated,
-        "engine": engines.LABELS[engine],
+        "engine": engines.label(engine),
         **({"engine_fallback": fallback} if fallback else {}),
         "diarization": DIARIZATION,
         "language": asr["language"],
@@ -330,7 +334,7 @@ def run(meeting_md, audio, generated, num_speakers=None, language=None, engine="
 if __name__ == "__main__":
     args = sys.argv[1:]
     if args and args[0] == "setup":
-        setup()
+        setup(args[1] if len(args) > 1 else None)
     elif len(args) == 3 and args[0] == "_diarize-worker":
         # Internal. Runs in a child so a sherpa-onnx SIGBUS is an exit code, not a dead pipeline.
         n = int(args[2]) or None
@@ -362,7 +366,8 @@ if __name__ == "__main__":
         print(json.dumps(parse_labeled(_text), ensure_ascii=False, indent=2))
     else:
         sys.exit(
-            "usage: transcribe_meeting.py setup"
+            "usage: transcribe_meeting.py setup [whisper-model | diarization-segmentation | diarization-embedding"
+            " | gpu-weights]"
             " | run <meeting.md> <audio> [--date YYYY-MM-DD] [--speakers N] [--language en|he]"
             " [--engine auto|metal|cpu]"
             " | log <meeting.md> <turns.json> [--date YYYY-MM-DD]"

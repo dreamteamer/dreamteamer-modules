@@ -19,7 +19,16 @@ import {
   fieldsOf,
 } from "./helpers/descriptors.ts"
 
-const KINDS = new Set(["collections", "skills", "agents", "commands", "command-bindings", "ui-views", "mixins"])
+const KINDS = new Set([
+  "collections",
+  "skills",
+  "agents",
+  "commands",
+  "command-bindings",
+  "ui-views",
+  "mixins",
+  "env-setup-items",
+])
 const NON_SOURCE = new Set(["bin", "src", "lib", "data", "test", "docs", "scripts", "dist", "node_modules"])
 
 const modules = moduleIds()

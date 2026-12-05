@@ -5,7 +5,9 @@
 // skill's own SKILL.md used to ask every shell for an export line; this file is that line.
 //
 //   node <this> sync                      uv sync (the venv)
-//   node <this> setup                     uv run python transcribe_meeting.py setup (the models)
+//   node <this> setup [<item>]            uv run python transcribe_meeting.py setup [<item>]: one model, as its
+//                                         env-setup-item pins it (whisper-model, diarization-segmentation,
+//                                         diarization-embedding, gpu-weights), or the CPU pass's three
 //   node <this> verify                    transcribe lib/clip.wav on the CPU; prints the transcript
 //   node <this> run <record.md> <audio> … uv run python transcribe_meeting.py run …
 import fs from "node:fs"
@@ -48,11 +50,14 @@ if (!fs.existsSync(path.join(skill, "transcribe_meeting.py"))) {
   console.error(`✖ the transcribing-recordings skill is not compiled at ${path.relative(root, skill)} — dt compile`)
   process.exit(1)
 }
+/** The downloads the skill makes, each named by the env-setup-item that pins it. */
+const DOWNLOADS = ["whisper-model", "diarization-segmentation", "diarization-embedding", "gpu-weights"]
 const uv = (args: string[]) => spawnSync("uv", args, { cwd: skill, env, stdio: "inherit" })
 const [verb, ...rest] = process.argv.slice(2)
 let r
 if (verb === "sync") r = uv(["sync"])
-else if (verb === "setup") r = uv(["run", "python", "transcribe_meeting.py", "setup"])
+else if (verb === "setup" && rest.length <= 1 && (!rest[0] || DOWNLOADS.includes(rest[0])))
+  r = uv(["run", "python", "transcribe_meeting.py", "setup", ...rest])
 else if (verb === "run") r = uv(["run", "python", "transcribe_meeting.py", "run", ...rest])
 else if (verb === "verify") {
   // a throwaway recording record in a temp folder, the shipped clip, the CPU engine; the transcript is
@@ -95,7 +100,7 @@ else if (verb === "verify") {
   r = { status: 0 }
 } else {
   console.error(
-    "usage: dreamteamer run @dreamteamer/recordings transcribe sync | setup | verify | run <record.md> <audio> [--engine …] [--language …] [--speakers N]"
+    `usage: dreamteamer run @dreamteamer/recordings transcribe sync | setup [${DOWNLOADS.join(" | ")}] | verify | run <record.md> <audio> [--engine …] [--language …] [--speakers N]`
   )
   process.exit(2)
 }
