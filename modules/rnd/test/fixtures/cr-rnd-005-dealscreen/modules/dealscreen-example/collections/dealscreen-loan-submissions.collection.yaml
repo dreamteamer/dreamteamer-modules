@@ -1,0 +1,19 @@
+name: dealscreen-loan-submissions
+description: >-
+  A commercial real estate loan submission in the DealScreen example: the case its workflow walks. It is the worked
+  example of a journey linked to a workflow; nothing runs on it and it holds no records.
+use_when: never for real work; it is the DealScreen design example
+fields:
+  name:
+    type: string
+    required: true
+    description: The submission, as the broker names it.
+  status:
+    type: string
+    default: received
+    enum: [received, intake-confirmed, screened, decided]
+    description: Where the submission stands in the example's pipeline.
+  decision:
+    type: string
+    enum: [pursue, decline]
+    description: The credit team's decision, once made.
