@@ -195,7 +195,11 @@ describe("the unit, pure", () => {
     const create: any = p.actions.find(a => a.id === "create-credential-store")
     const r = apply(ctx, create, { credentials_dir: store })
     assert.equal(r.ok, true, r.message)
-    assert.deepEqual(r.changed, [store])
+    // the key, never the path (cr-dt-012, line 3): dt setup --json prints `changed` whole, and the store is outside
+    // the workspace, so nothing in it is a path the engine would stage
+    assert.deepEqual(r.changed, [])
+    assert.match(r.message, /WORKSPACE_MCP_CREDENTIALS_DIR/)
+    assert.ok(!r.message.includes(store))
     assert.equal(fs.statSync(store).mode & 0o777, 0o700)
     const again = apply(
       ctx,
