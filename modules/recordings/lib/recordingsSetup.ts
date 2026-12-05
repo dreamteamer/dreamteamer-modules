@@ -3,11 +3,11 @@
 // the Python venv, each model it fetches, and the one live proof that counts: a CPU transcription of a
 // shipped synthetic clip (`lib/clip.wav`, generated speech, nobody's voice) that leaves a dated receipt.
 //
-// ONE CHECK PER REQUIREMENT, ONE ACTION PER FILE (cr-dt-011, ESI D8). Each of the module's env-setup-items that
+// ONE CHECK PER REQUIREMENT, ONE ACTION PER FILE (cr-dt-011, ESI D8). Each of the module's env items that
 // the unit performs names exactly one check and one action here: `recordings.ffmpeg` and `recordings.uv` (the
 // venv waits on both), `recordings.venv` and `provision-venv`, and one check and one download per model —
 // `whisper-model`, `diarization-segmentation`, `diarization-embedding` and, where the GPU pass can run,
-// `gpu-weights` and the `recordings.whisper-cli` it waits on. Those two GPU-pass rows are optional: not there,
+// `recordings.gpu-weights` (the transcription-gpu-weights item) and the `recordings.whisper-cli` it waits on. Those two GPU-pass rows are optional: not there,
 // they read configured with the reason, so they never hold the unit's line back. The keys TRANSCRIPTION_HOME, FILES_FOLDER and INBOX_FOLDERS are items the engine probes and
 // writes into .env itself, so the unit asks for no input and writes no key; it only judges a home the person
 // names (`--input TRANSCRIPTION_HOME=…`) before the engine writes it, so nothing is provisioned inside the
@@ -79,8 +79,25 @@ const DEFAULT_HOME = path.join(os.homedir(), ".cache", "dreamteamer", "transcrip
 const RECEIPT = "cpu-run.verified.json"
 const SKILL = "transcribing-recordings"
 const CPU_MODELS = ["whisper-model", "diarization-segmentation", "diarization-embedding"] as const
+/** A download as the unit names it: its own check and action, and the id of the env item that pins it, by which
+ *  the setup verb fetches it and pins.json keys it. A CPU-pass model's three names agree; the GPU pass's do not. */
+interface Download {
+  check: string
+  action: string
+  item: string
+}
+const cpuDownload = (m: (typeof CPU_MODELS)[number]): Download => ({
+  check: `recordings.${m}`,
+  action: `download-${m}`,
+  item: m,
+})
+const GPU: Download = {
+  check: "recordings.gpu-weights",
+  action: "download-gpu-weights",
+  item: "transcription-gpu-weights",
+}
 
-/** The download pins the build wrote from this module's env-setup-items; {} when the package was not built. */
+/** The download pins the build wrote from this module's env items, keyed by item id; {} when the package was not built. */
 export function readPins(): Record<string, Pin> {
   try {
     return JSON.parse(
@@ -232,7 +249,7 @@ function pinnedFileCheck(id: string, title: string, file: string, p: Pin | undef
 /** The GPU pass's weights, whole at their pinned size: the one thing that makes download-gpu-weights done. Not there,
  *  their row still reads configured (optional), so the plan reads this, never the row's status. */
 function gpuWeightsWhole(home: string, pins: Record<string, Pin>): boolean {
-  const gpu = pins["gpu-weights"]
+  const gpu = pins[GPU.item]
   return Boolean(gpu) && sizeAt(where.ggml(home)) === gpu.size
 }
 
@@ -247,7 +264,7 @@ function filesFolderCheck(env: NodeJS.ProcessEnv): Check {
       ...base,
       status: "missing",
       detail: "FILES_FOLDER is unset",
-      fix: "dt setup recordings --item files-folder --input FILES_FOLDER=<folder>",
+      fix: "dt setup recordings --item FILES_FOLDER --input FILES_FOLDER=<folder>",
     }
   let there = false
   try {
@@ -261,7 +278,7 @@ function filesFolderCheck(env: NodeJS.ProcessEnv): Check {
         ...base,
         status: "blocked",
         detail: "set, but the folder is not there (a drive not mounted, a path mistyped)",
-        fix: "mount it, or dt setup recordings --item files-folder --input FILES_FOLDER=<folder>",
+        fix: "mount it, or dt setup recordings --item FILES_FOLDER --input FILES_FOLDER=<folder>",
       }
 }
 
@@ -283,7 +300,7 @@ export function inspect(ctx: SetupContext, machine: Machine = {}): { checks: Che
           status: "missing",
           title: "python venv",
           detail: "not provisioned",
-          fix: "dt setup recordings --item python-env --allow machine",
+          fix: "dt setup recordings --item transcription-python-env --allow machine",
         }
   )
   const cpu = pins["whisper-model"]
@@ -363,7 +380,7 @@ export function inspect(ctx: SetupContext, machine: Machine = {}): { checks: Che
               ? "not downloaded; optional: without it transcription takes the CPU pass"
               : "not downloaded; optional: without it transcription takes the CPU pass, and the GPU pass also needs whisper-cli",
             // the download waits on whisper-cli, so the fix says so
-            fix: cli ? fetchFix("gpu-weights") : `brew install whisper-cpp, then ${fetchFix("gpu-weights")}`,
+            fix: cli ? fetchFix(GPU.item) : `brew install whisper-cpp, then ${fetchFix(GPU.item)}`,
           }
     )
   }
@@ -448,7 +465,7 @@ export function plan(ctx: SetupContext, inputs: Inputs = {}, machine: Machine = 
   const tools = ok("recordings.ffmpeg") && ok("recordings.uv")
   const venv = tools && ok("recordings.venv")
   const inside = homeInsideWorkspace(ctx, home)
-  // A home the person gives now is written into .env by the engine (the transcription-home item), and that
+  // A home the person gives now is written into .env by the engine (the TRANSCRIPTION_HOME item), and that
   // write does not wait on this unit's actions. Refusing the plan is the one way to keep an inside home out of
   // .env, where every other reader of TRANSCRIPTION_HOME (the transcriber's own entry) would build inside the
   // workspace. The engine fills the input from the unit's env too, so a home .env already holds arrives here
@@ -459,15 +476,15 @@ export function plan(ctx: SetupContext, inputs: Inputs = {}, machine: Machine = 
   const gate = (pass: boolean, reason: string) =>
     inside ? { state: "blocked", reason: inside } : pass ? {} : { state: "blocked", reason }
   // the optional GPU weights read configured whether or not they are there: only their size makes the download done
-  const have = (item: string) => (item === "gpu-weights" ? gpuWeightsWhole(home, readPins()) : ok(`recordings.${item}`))
-  const download = (item: string, title: string, detail: string, pass = venv, reason = "the venv first") => ({
-    id: `download-${item}`,
+  const have = (d: Download) => (d === GPU ? gpuWeightsWhole(home, readPins()) : ok(d.check))
+  const download = (d: Download, title: string, detail: string, pass = venv, reason = "the venv first") => ({
+    id: d.action,
     title,
     effects: [{ kind: "download", detail }],
     runBy: "engine",
-    command: bin ? ["node", bin, "setup", item] : null,
-    state: have(item) ? "done" : "ready",
-    ...(have(item) && !inside ? {} : gate(pass, reason)),
+    command: bin ? ["node", bin, "setup", d.item] : null,
+    state: have(d) ? "done" : "ready",
+    ...(have(d) && !inside ? {} : gate(pass, reason)),
   })
   const cli = onPath(ctx.env ?? {}, "whisper-cli")
   const actions = [
@@ -480,14 +497,18 @@ export function plan(ctx: SetupContext, inputs: Inputs = {}, machine: Machine = 
       state: ok("recordings.venv") ? "done" : "ready",
       ...gate(tools, "ffmpeg and uv must be on PATH first"),
     },
-    download("whisper-model", "download the CPU pass's transcription model", "TRANSCRIPTION_HOME/models/whisper-ct2"),
     download(
-      "diarization-segmentation",
+      cpuDownload("whisper-model"),
+      "download the CPU pass's transcription model",
+      "TRANSCRIPTION_HOME/models/whisper-ct2"
+    ),
+    download(
+      cpuDownload("diarization-segmentation"),
       "download the speaker segmentation model",
       "TRANSCRIPTION_HOME/models/diarization/segmentation.onnx"
     ),
     download(
-      "diarization-embedding",
+      cpuDownload("diarization-embedding"),
       "download the speaker embedding model",
       "TRANSCRIPTION_HOME/models/diarization/embedding.onnx"
     ),
@@ -496,7 +517,7 @@ export function plan(ctx: SetupContext, inputs: Inputs = {}, machine: Machine = 
     ...(appleSilicon(machine)
       ? [
           download(
-            "gpu-weights",
+            GPU,
             "download the GPU pass's transcription model",
             "TRANSCRIPTION_HOME/models/whisper-ggml",
             venv && cli,

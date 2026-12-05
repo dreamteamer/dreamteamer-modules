@@ -203,7 +203,10 @@ describe("on a Mac, each row and each of its states", () => {
     ])
     assert.equal(row(rows, "macos.platform")?.status, "ready")
     assert.equal(row(rows, "macos.helper")?.status, "missing")
-    assert.match(row(rows, "macos.helper")?.fix ?? "", /dt setup macos-voice-memos --item helper-build --allow machine/)
+    assert.match(
+      row(rows, "macos.helper")?.fix ?? "",
+      /dt setup macos-voice-memos --item voice-memos-helper --allow machine/
+    )
     assert.match(row(rows, "macos.helper")?.fix ?? "", /Full Disk Access/)
     assert.equal(row(rows, "macos.voice-memos-access")?.status, "unverified")
     assert.ok(!fs.existsSync(sb.helperDir), "inspect made the helper folder")

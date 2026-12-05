@@ -6,8 +6,8 @@
 //
 //   node <this> sync                      uv sync (the venv)
 //   node <this> setup [<item>]            uv run python transcribe_meeting.py setup [<item>]: one model, as its
-//                                         env-setup-item pins it (whisper-model, diarization-segmentation,
-//                                         diarization-embedding, gpu-weights), or the CPU pass's three
+//                                         env item pins it (whisper-model, diarization-segmentation,
+//                                         diarization-embedding, transcription-gpu-weights), or the CPU pass's three
 //   node <this> verify                    transcribe lib/clip.wav on the CPU; prints the transcript
 //   node <this> run <record.md> <audio> … uv run python transcribe_meeting.py run …
 import fs from "node:fs"
@@ -50,8 +50,8 @@ if (!fs.existsSync(path.join(skill, "transcribe_meeting.py"))) {
   console.error(`✖ the transcribing-recordings skill is not compiled at ${path.relative(root, skill)} — dt compile`)
   process.exit(1)
 }
-/** The downloads the skill makes, each named by the env-setup-item that pins it. */
-const DOWNLOADS = ["whisper-model", "diarization-segmentation", "diarization-embedding", "gpu-weights"]
+/** The downloads the skill makes, each named by the id of the env item that pins it. */
+const DOWNLOADS = ["whisper-model", "diarization-segmentation", "diarization-embedding", "transcription-gpu-weights"]
 const uv = (args: string[]) => spawnSync("uv", args, { cwd: skill, env, stdio: "inherit" })
 const [verb, ...rest] = process.argv.slice(2)
 let r

@@ -56,9 +56,9 @@ export function pipeline(
 
 export const dt = (p: Pipeline, args: string[]) => run(p.root, args, p.env)
 
-/** `dt list env-setup-items --json`, by id. */
+/** `dt list env --json`, by the bare id within `env` (`FILES_FOLDER`, `ffmpeg`). */
 export function items(p: Pipeline): Map<string, Record<string, any>> {
-  const r = dt(p, ["list", "env-setup-items", "--json"])
+  const r = dt(p, ["list", "env", "--json"])
   if (r.status !== 0) throw new Error(r.stderr)
   return new Map(JSON.parse(r.stdout).map((i: Record<string, any>) => [i.id, i]))
 }

@@ -1,5 +1,5 @@
 // cr-dt-011 code review round 1, finding helper-path-prints-the-helper-dir-value: with VOICE_MEMOS_HELPER_DIR
-// set, no output of dt status, dt doctor, dt list env-setup-items or dt get, --json included, carries its value.
+// set, no output of dt status, dt doctor, dt list env or dt get, --json included, carries its value.
 // The helper's rows name the key and the file, and point at `npx dt-voice-memos harden`, which prints the exact
 // path the grant needs. Unset, the rows name the item's declared default in its ~ form. A failed build's message
 // names the key too.
@@ -50,11 +50,11 @@ describe(
         ["doctor"],
         ["status"],
         ["status", "--json"],
-        ["list", "env-setup-items"],
-        ["list", "env-setup-items", "--json"],
-        ["get", "env-setup-items/connectors-macos/helper-build"],
-        ["get", "env-setup-items/connectors-macos/helper-build", "--json"],
-        ["get", "env-setup-items/connectors-macos/helper-disk-access", "--json"],
+        ["list", "env"],
+        ["list", "env", "--json"],
+        ["get", "env/voice-memos-helper"],
+        ["get", "env/voice-memos-helper", "--json"],
+        ["get", "env/voice-memos-helper-disk-access", "--json"],
       ]
         .map(args => {
           const r = run(root, args, env)

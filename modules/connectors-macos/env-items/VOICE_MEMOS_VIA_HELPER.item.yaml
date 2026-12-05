@@ -4,6 +4,5 @@ kind: env-var
 needed: optional
 needed_by: [skills/importing-voice-memos]
 os: [darwin]
-env: VOICE_MEMOS_VIA_HELPER
 values: ["0", "1"]
 default: "0"

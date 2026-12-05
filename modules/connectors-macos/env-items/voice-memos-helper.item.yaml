@@ -7,8 +7,8 @@ needed: required
 needed_by: [skills/importing-voice-memos]
 os: [darwin]
 depends_on:
-  - env-setup-items/connectors-macos/swiftc
-  - env-setup-items/connectors-macos/codesign
+  - env/swiftc
+  - env/codesign
 check: macos.helper
 action: build-helper
 builds: voice-memos-helper

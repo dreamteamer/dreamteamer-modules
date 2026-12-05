@@ -10,15 +10,15 @@ import yaml from "js-yaml"
 import { packedFiles } from "../../../tests/helpers/workspace.ts"
 
 const MOD = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
-const ITEMS = path.join(MOD, "env-setup-items")
+const ITEMS = path.join(MOD, "env-items")
 const SKILL = path.join(MOD, "skills", "transcribing-recordings")
 
 const downloadItems = () =>
   fs
     .readdirSync(ITEMS)
-    .filter(f => f.endsWith(".env-setup-item.yaml"))
+    .filter(f => f.endsWith(".item.yaml"))
     .map(f => ({
-      name: f.replace(/\.env-setup-item\.yaml$/, ""),
+      name: f.replace(/\.item\.yaml$/, ""),
       doc: yaml.load(fs.readFileSync(path.join(ITEMS, f), "utf8")) as any,
     }))
     .filter(i => i.doc.download && (i.doc.needed_by ?? []).includes("skills/transcribing-recordings"))
@@ -27,7 +27,7 @@ test("cr-dt-011 p-pins-one-source: the built pins.json equals the items' downloa
   const items = downloadItems()
   assert.deepEqual(
     items.map(i => i.name).sort(),
-    ["diarization-embedding", "diarization-segmentation", "gpu-weights", "whisper-model"],
+    ["diarization-embedding", "diarization-segmentation", "transcription-gpu-weights", "whisper-model"],
     "the four downloads the transcription skill makes"
   )
   const pins = JSON.parse(
@@ -51,7 +51,7 @@ test("cr-dt-011 p-pins-one-source: the package ships the items and the built pin
   const files = packedFiles("recordings")
   assert.ok(files.includes("dist/skills/transcribing-recordings/pins.json"), "pins.json is not in the tarball")
   for (const i of downloadItems())
-    assert.ok(files.includes(`env-setup-items/${i.name}.env-setup-item.yaml`), `${i.name} is not in the tarball`)
+    assert.ok(files.includes(`env-items/${i.name}.item.yaml`), `${i.name} is not in the tarball`)
 })
 
 test("cr-dt-011 p-pins-one-source: no script holds a revision, checksum or source of its own", () => {

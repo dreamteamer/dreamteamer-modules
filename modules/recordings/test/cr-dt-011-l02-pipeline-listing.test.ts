@@ -13,8 +13,8 @@ import { pipeline, standIns, dt, cleanupPipeline } from "./pipeline.ts"
 after(cleanupPipeline)
 after(cleanup)
 
-const DOWNLOADS = ["whisper-model", "diarization-segmentation", "diarization-embedding", "gpu-weights"]
-const GRANT = "connectors-macos/helper-disk-access"
+const DOWNLOADS = ["whisper-model", "diarization-segmentation", "diarization-embedding", "transcription-gpu-weights"]
+const GRANT = "voice-memos-helper-disk-access"
 
 describe(
   "cr-dt-011 line 2: the pipeline's requirements, listed",
@@ -24,18 +24,15 @@ describe(
       path: `${standIns(["uv", "ffmpeg", "ffprobe", "sqlite3", "launchctl", "codesign"])}:/usr/bin:/bin`,
     })
     const listing = () => {
-      const r = dt(p, ["list", "env-setup-items"])
+      const r = dt(p, ["list", "env"])
       assert.equal(r.status, 0, r.stderr)
       return r.stdout.split("\n")
     }
     const line = (id: string) => listing().find(l => l.startsWith(`${id} `))
 
     test("dt list names each model download, the language setting, and the grant with performer owner", () => {
-      for (const d of DOWNLOADS) assert.match(line(`recordings/${d}`) ?? "", /\scache\s/, `recordings/${d}`)
-      assert.match(
-        line("recordings/transcription-language") ?? "",
-        /Transcription language\s.*\senv-var\s.*\soptional\s/
-      )
+      for (const d of DOWNLOADS) assert.match(line(d) ?? "", /\scache\s/, `env/${d}`)
+      assert.match(line("TRANSCRIPTION_LANGUAGE") ?? "", /Transcription language\s.*\senv-var\s.*\soptional\s/)
       const grant = line(GRANT) ?? ""
       assert.match(grant, /\spermission\s/, grant)
       assert.match(grant, /\sowner\s*$/, `the grant's performer is the owner: ${grant}`)
@@ -43,7 +40,7 @@ describe(
 
     test("dt get shows each download's source, size, revision or checksum, and licence", () => {
       for (const d of DOWNLOADS) {
-        const r = dt(p, ["get", `env-setup-items/recordings/${d}`])
+        const r = dt(p, ["get", `env/${d}`])
         assert.equal(r.status, 0, r.stderr)
         const block = r.stdout.slice(r.stdout.indexOf("download:"))
         assert.ok(r.stdout.includes("download:"), `${d}: no download block`)
@@ -51,7 +48,7 @@ describe(
           assert.match(block, new RegExp(`^\\s+${fact}:`, "m"), `${d}: ${fact}`)
         assert.match(block, /^\s+(revision|checksum):/m, `${d}: revision or checksum`)
         // the same facts, read as data: the values are well formed
-        const json = dt(p, ["get", `env-setup-items/recordings/${d}`, "--json"])
+        const json = dt(p, ["get", `env/${d}`, "--json"])
         assert.equal(json.status, 0, json.stderr)
         const facts = JSON.parse(json.stdout).download
         assert.match(facts.source, /^(huggingface\.co|github\.com)\/\S+$/, `${d}: source`)
@@ -64,13 +61,13 @@ describe(
     })
 
     test("the grant names voice-memos-helper as the one program to switch on, and is not performed", () => {
-      const r = dt(p, ["setup", "macos-voice-memos", "--item", "helper-disk-access", "--no-input"])
+      const r = dt(p, ["setup", "macos-voice-memos", "--item", GRANT, "--no-input"])
       const out = r.stdout + r.stderr
       assert.equal(r.status, 0, out)
-      const said = out.split("\n").find(l => l.includes("item:helper-disk-access"))
+      const said = out.split("\n").find(l => l.includes(`item:${GRANT}`))
       assert.ok(said, `the grant is not shown:\n${out}`)
       assert.match(said, /\(the owner's act\)/)
-      assert.doesNotMatch(out, /✔ item:helper-disk-access/, "nothing was performed")
+      assert.doesNotMatch(out, new RegExp(`✔ item:${GRANT}`), "nothing was performed")
       // every program the grant tells the owner to add or switch on is the helper's file, by its name
       const named = [...said.matchAll(/(?:switch on|add the file)\s+([\w.-]+)/g)].map(m => m[1])
       assert.ok(named.length >= 2, `the grant names its program: ${said}`)

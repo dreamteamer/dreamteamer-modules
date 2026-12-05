@@ -36,11 +36,11 @@ const REQUIREMENT: Record<string, string> = {
   uv: "uv",
   ffprobe: "ffprobe",
   "whisper-cli": "whisper-cli",
-  "python venv": "python-env",
+  "python venv": "transcription-python-env",
   "CPU model": "whisper-model",
   "segmentation model": "diarization-segmentation",
   "embedding model": "diarization-embedding",
-  "GPU model": "gpu-weights",
+  "GPU model": "transcription-gpu-weights",
   "CPU run": "the CPU proof",
   "Recordings archive folder": "FILES_FOLDER",
   "Recordings inbox folders": "INBOX_FOLDERS",
@@ -92,8 +92,8 @@ describe(
       assert.equal(ffmpeg.length, 1)
       assert.equal(ffmpeg[0].mark, "✔")
       const listed = items(p)
-      assert.equal(listed.get("recordings/uv")?.state, "missing")
-      assert.equal(listed.get("recordings/ffmpeg")?.state, "ready")
+      assert.equal(listed.get("uv")?.state, "missing")
+      assert.equal(listed.get("ffmpeg")?.state, "ready")
       const modules = ours.filter(r => r.unit !== "files")
       const twice = [...new Set(modules.map(r => r.requirement))].filter(
         q => modules.filter(r => r.requirement === q).length > 1

@@ -43,7 +43,7 @@ Through core 0.11 a composed `@dreamteamer/core` named the entry `bin/recordings
 setup provisions a pinned Python 3.12 venv and downloads the models (~1.6 GB, plus 1.6 GB more for the
 GPU pass on a Mac with `whisper-cli`) — only what is missing, so it is safe to re-run; it needs system
 `ffmpeg`. text routes need only `uv sync`. Every command below goes through that entry. Each model is an
-env-setup-item of the module, and the item is the one place its pin is written: the build copies the
+env item of the module, and the item is the one place its pin is written: the build copies the
 four items' `download` facts into `pins.json` beside the scripts, and every fetch takes exactly those bytes
 (the revision or the sha256, and the byte count) or refuses and leaves nothing.
 
@@ -74,8 +74,8 @@ Only `ffmpeg` + `uv` + outbound network for the first `setup`.
 ### where the models come from
 
 `setup` fetches these into `models/`. The sources, so nobody has to read the code to find them; the
-exact pins (revision or checksum, size, licence) are in the module's `env-setup-items/` and
-`dt get env-setup-items/recordings/<name>` prints them:
+exact pins (revision or checksum, size, licence) are in the module's `env-items/` and
+`dt get env/<id>` prints them:
 
 | file | size | source |
 |---|---|---|

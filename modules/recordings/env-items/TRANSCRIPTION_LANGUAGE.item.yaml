@@ -5,6 +5,5 @@ description: The language a transcription run assumes when it names none; auto d
 kind: env-var
 needed: optional
 needed_by: [skills/transcribing-recordings]
-env: TRANSCRIPTION_LANGUAGE
 values: [auto, he, en]
 default: auto

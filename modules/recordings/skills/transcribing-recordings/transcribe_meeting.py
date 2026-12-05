@@ -31,7 +31,7 @@ GGML_MODEL = engines.ggml_path(MODELS_DIR)
 
 DIARIZATION = "sherpa-onnx · pyannote-seg-3.0 + cam++"
 
-# The four downloads, by the env-setup-item that pins each (pins.json, written by the package's build from the
+# The four downloads, by the id of the env item that pins each (pins.json, written by the package's build from the
 # items). `setup <item>` fetches one; `setup` alone fetches the CPU pass's three, and the GPU pass's weights
 # where the GPU pass can run.
 CPU_PASS = ("whisper-model", "diarization-segmentation", "diarization-embedding")
@@ -365,7 +365,7 @@ def main(args, env=None):
     else:
         sys.exit(
             "usage: transcribe_meeting.py setup [whisper-model | diarization-segmentation | diarization-embedding"
-            " | gpu-weights]"
+            " | transcription-gpu-weights]"
             " | run <meeting.md> <audio> [--date YYYY-MM-DD] [--speakers N] [--language auto|he|en|<code>]"
             " [--engine auto|metal|cpu]"
             " | log <meeting.md> <turns.json> [--date YYYY-MM-DD]"

@@ -116,12 +116,12 @@ describe(
       fs.writeFileSync(envFile, [...kept, ...lines].join("\n") + "\n")
     }
     const read = () => {
-      const listed = run(root, ["list", "env-setup-items", "--json"], env)
+      const listed = run(root, ["list", "env", "--json"], env)
       assert.equal(listed.status, 0, listed.stderr)
       const all = new Map(JSON.parse(listed.stdout).map((i: any) => [i.id, i]))
       return (["inbox", "state"] as const).map(k => {
-        const id = `connectors-macos/voice-memos-${k}`
-        const got = run(root, ["get", `env-setup-items/${id}`, "--json"], env)
+        const id = `VOICE_MEMOS_${k.toUpperCase()}`
+        const got = run(root, ["get", `env/${id}`, "--json"], env)
         assert.equal(got.status, 0, got.stderr)
         return { k, get: JSON.parse(got.stdout), list: all.get(id) as any, out: listed.stdout + got.stdout }
       })

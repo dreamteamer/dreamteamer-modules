@@ -17,10 +17,12 @@ import { pipeline, standIns, onTerminal, dt, items, appleSilicon, cleanupPipelin
 after(cleanupPipeline)
 after(cleanup)
 
-const DOWNLOADS = ["whisper-model", "diarization-segmentation", "diarization-embedding", "gpu-weights"]
-const ACTION = (name: string) => `download-${name}`
+/** Each download by the id of its env item; the unit's action is `download-<name>` (the GPU pass's keeps its own name). */
+const DOWNLOADS = ["whisper-model", "diarization-segmentation", "diarization-embedding", "transcription-gpu-weights"]
+const GPU_ITEM = "transcription-gpu-weights"
+const ACTION = (item: string) => (item === GPU_ITEM ? "download-gpu-weights" : `download-${item}`)
 /** The downloads this machine plans: the GPU pass's weights only where the GPU pass runs. */
-const PLANNED = DOWNLOADS.filter(d => d !== "gpu-weights" || appleSilicon)
+const PLANNED = DOWNLOADS.filter(d => d !== GPU_ITEM || appleSilicon)
 
 /** GET a metadata URL as JSON, no credentials, with a timer. */
 async function meta(url: string) {
@@ -82,7 +84,7 @@ describe("cr-dt-011 a1: each model download's four facts, at consent and in --js
     const r = onTerminal(p, ["setup", "recordings"])
     assert.equal(r.status, 0, r.out + r.stderr)
     for (const name of PLANNED) {
-      const d = declared.get(`recordings/${name}`)?.download
+      const d = declared.get(name)?.download
       fourFacts(d, name)
       // `<title> — download\n    download from <source> · size <n> · licence <l> · revision <r> · checksum <c>`
       const block = r.out.split(/\n(?=\S)/).find(b => b.includes(`download from ${d.source} ·`))
@@ -108,13 +110,13 @@ describe("cr-dt-011 a1: each model download's four facts, at consent and in --js
       const action = pending.find((a: any) => a.id === ACTION(name))
       assert.ok(action, `${ACTION(name)} is not pending`)
       fourFacts(action.download, ACTION(name))
-      assert.deepEqual(action.download, declared.get(`recordings/${name}`)?.download, `${name}: one source of truth`)
+      assert.deepEqual(action.download, declared.get(name)?.download, `${name}: one source of truth`)
     }
   })
 
   test("each item's size is within 10% of what its source serves at the pin, read from metadata", async () => {
     for (const name of DOWNLOADS) {
-      const d = declared.get(`recordings/${name}`)?.download
+      const d = declared.get(name)?.download
       fourFacts(d, name)
       const served = await servedSize(d)
       assert.ok(served > 0, `${name}: the source reports no size`)

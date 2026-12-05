@@ -1,8 +1,8 @@
 # Setting up recordings
 
 Recording records, inbox ingestion and matching work with no setup. Offline transcription needs this
-machine prepared. The module declares each thing it needs as an **env-setup-item** (`dt list env-setup-items`
-lists them with their state), and its **setup unit** (`dt status` lists it as `recordings`) provisions the
+machine prepared. The module declares each thing it needs as an **env item** (`dt list env`
+lists them with their state, one record per id: `env/FILES_FOLDER`, `env/whisper-model`), and its **setup unit** (`dt status` lists it as `recordings`) provisions the
 ones that are files on this machine. The engine drives both; these are the only commands to type:
 
 ```bash
@@ -11,7 +11,7 @@ dt setup recordings --verify --allow machine        # one CPU transcription of t
 dt doctor                                           # every requirement on its own row, with its state
 ```
 
-- **Keys** (env-setup-items the engine probes and writes into `.env`, each given by its key):
+- **Keys** (env items the engine probes and writes into `.env`, each named and given by its key):
   `FILES_FOLDER` (required, an existing folder: where recordings are archived), `INBOX_FOLDERS` (optional,
   one root or several separated by commas: where new audio arrives), `TRANSCRIPTION_HOME` (optional, default
   `~/.cache/dreamteamer/transcription`: the venv and the models, outside the workspace and outside
@@ -25,7 +25,8 @@ dt doctor                                           # every requirement on its o
   (`download-whisper-model`, `download-diarization-segmentation`, `download-diarization-embedding`,
   `download-gpu-weights`, each a download). Each item states its source, size, revision or checksum and
   licence, printed at the consent prompt; each fetch takes exactly those bytes and refuses anything else,
-  leaving nothing at the model path. `dt setup recordings --item <name>` runs one of them. The GPU weights
+  leaving nothing at the model path. `dt setup recordings --item <id>` runs one of them, by its item's id (`transcription-python-env`,
+  `whisper-model`, `diarization-segmentation`, `diarization-embedding`, `transcription-gpu-weights`). The GPU weights
   wait for `whisper-cli`.
 - **The proof:** `verify-cpu` transcribes `lib/clip.wav` (generated speech, nobody's voice) on the CPU and
   keeps a dated receipt (machine).

@@ -31,7 +31,7 @@ describe("cr-dt-011 a10: an optional setting with a default is never missing", (
   })
 
   test("its item reads ready, unset, falling back to auto", () => {
-    const r = dt(p, ["get", "env-setup-items/recordings/transcription-language", "--json"])
+    const r = dt(p, ["get", "env/TRANSCRIPTION_LANGUAGE", "--json"])
     assert.equal(r.status, 0, r.stderr)
     const item = JSON.parse(r.stdout)
     assert.equal(item.needed, "optional")

@@ -7,7 +7,6 @@ kind: env-var
 needed: optional
 needed_by: [skills/importing-voice-memos]
 os: [darwin]
-env: VOICE_MEMOS_STATE
 input: path
 default: ~/.local/state/dreamteamer/voice-memos-copied.tsv
 check: macos.voice-memos-state

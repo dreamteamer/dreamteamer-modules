@@ -7,6 +7,5 @@ kind: env-var
 needed: optional
 needed_by: [skills/importing-voice-memos]
 os: [darwin]
-env: VOICE_MEMOS_FOLDER
 default: every folder
 check: macos.voice-memos-folder

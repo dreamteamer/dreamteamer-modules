@@ -78,7 +78,7 @@ describe("cr-dt-011 ts1 optional-gpu: the unit's optional GPU-pass rows never co
     assert.equal(action(ctx, SILICON, "download-gpu-weights").state, "ready", "not there: the download is offered")
     fs.mkdirSync(path.dirname(path.join(home, GGML)), { recursive: true })
     fs.writeFileSync(path.join(home, GGML), "")
-    fs.truncateSync(path.join(home, GGML), readPins()["gpu-weights"].size)
+    fs.truncateSync(path.join(home, GGML), readPins()["transcription-gpu-weights"].size)
     assert.equal(rows(ctx, SILICON)["recordings.gpu-weights"].detail, "the pinned weights are on disk")
     assert.equal(action(ctx, SILICON, "download-gpu-weights").state, "done", "whole at its size: done")
   })
@@ -109,16 +109,12 @@ describe(
 
     test("cr-dt-011 ts1 optional-gpu: their items read neither ready nor counted, and dt doctor shows each once", () => {
       const all = items(p)
-      for (const id of ["recordings/whisper-cli", "recordings/gpu-weights"]) {
+      for (const id of ["whisper-cli", "transcription-gpu-weights"]) {
         const it = all.get(id)
         assert.ok(it, id)
         assert.notEqual(it.state, "ready", `${id}: ${it.state} — ${it.detail}`)
         assert.ok(!COUNTED.includes(it.state), `${id}: ${it.state} — ${it.detail}`)
-        assert.match(
-          it.next,
-          new RegExp(`dt setup recordings --item ${id.split("/")[1]}`),
-          "/setup:run is still offered"
-        )
+        assert.match(it.next, new RegExp(`dt setup recordings --item ${id}`), "/setup:run is still offered")
       }
       const { rows: shown, out } = doctorRows(p)
       for (const title of ["whisper-cli", "GPU model"])

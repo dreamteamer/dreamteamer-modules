@@ -14,7 +14,7 @@
 // refuses when anything is: a helper that is there is never rebuilt, because a new build voids its grant. It runs
 // the tool's `build` verb, which builds with swiftc and signs with the hardened runtime, under the machine
 // consent. Granting the helper Full Disk Access and signing a 0.1.x one again stay a person's acts: the grant is
-// an env-setup-item of kind permission, performed by its owner, and this unit ships no action for it.
+// an env item of kind permission, performed by its owner, and this unit ships no action for it.
 //
 // No row reads the privacy database, so none can say an entry exists or is on: `ready` on the access row means
 // that THIS helper (by checksum) read the store at the time shown. No row prints a memo's title or a path under
@@ -101,7 +101,7 @@ const PATH_SETTINGS = [
   {
     id: "macos.voice-memos-inbox",
     key: "VOICE_MEMOS_INBOX",
-    item: "voice-memos-inbox",
+    item: "VOICE_MEMOS_INBOX",
     title: "Voice Memos inbox",
     fallback: "the first INBOX_FOLDERS root",
     file: false,
@@ -109,7 +109,7 @@ const PATH_SETTINGS = [
   {
     id: "macos.voice-memos-state",
     key: "VOICE_MEMOS_STATE",
-    item: "voice-memos-state",
+    item: "VOICE_MEMOS_STATE",
     title: "Voice Memos copy record",
     fallback: "~/.local/state/dreamteamer/voice-memos-copied.tsv",
     file: true,
@@ -194,7 +194,7 @@ export function inspect(ctx: SetupContext, options: Options = {}): { checks: Che
       status: "missing",
       title: "helper",
       detail: `not built on this Mac (${shown.name})`,
-      fix: `dt setup ${UNIT_ID} --item helper-build --allow machine   (builds it once, signed with the hardened runtime); then System Settings > Privacy & Security > Full Disk Access: add that one file, ${shown.grantee}, and switch it on`,
+      fix: `dt setup ${UNIT_ID} --item voice-memos-helper --allow machine   (builds it once, signed with the hardened runtime); then System Settings > Privacy & Security > Full Disk Access: add that one file, ${shown.grantee}, and switch it on`,
     })
   else if (!state.executable)
     checks.push({
@@ -450,7 +450,7 @@ export function apply(
     ok: true,
     changed: [],
     message:
-      "built the helper, signed with the hardened runtime; its Full Disk Access is the owner's act (dt setup macos-voice-memos --item helper-disk-access)",
+      "built the helper, signed with the hardened runtime; its Full Disk Access is the owner's act (dt setup macos-voice-memos --item voice-memos-helper-disk-access)",
   }
 }
 

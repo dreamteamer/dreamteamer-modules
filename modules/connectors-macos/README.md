@@ -24,7 +24,7 @@ npm install @dreamteamer/connectors-macos @dreamteamer/recordings @dreamteamer/m
 
 1. Install it (above) and `dt compile`. It needs `@dreamteamer/recordings` with `INBOX_FOLDERS` set, and
    Xcode's command-line tools (`xcode-select --install`) for the next step.
-2. From the workspace root: `dt setup macos-voice-memos --item helper-build --allow machine` (or
+2. From the workspace root: `dt setup macos-voice-memos --item voice-memos-helper --allow machine` (or
    `npx dt-voice-memos build`) builds the helper into
    `~/Library/Application Support/dreamteamer/voice-memos-helper/` and signs it with the hardened runtime.
    It is never built over a helper that is there. `npx dt-voice-memos --dry-run` builds it too on a first
@@ -36,7 +36,7 @@ npm install @dreamteamer/connectors-macos @dreamteamer/recordings @dreamteamer/m
 4. The first copy: `/fetch-voice-memos`, or `/process-new-meetings`, which runs it before it imports the
    inbox. Add `--dry-run` to see what would be copied first.
 5. `dt doctor` shows how it stands, under `macos-voice-memos`: each tool, the helper, its hardening, which
-   folders are copied, and whether the helper read the store on its last run; `dt list env-setup-items`
+   folders are copied, and whether the helper read the store on its last run; `dt list env`
    lists each requirement with its state. `SETUP.md` explains each row.
 6. Optional: `VOICE_MEMOS_FOLDER=<a Voice Memos folder>` in the workspace's `.env` narrows the copy to
    that one folder, for the pipeline and for `npx dt-voice-memos` run by hand alike. Without it every

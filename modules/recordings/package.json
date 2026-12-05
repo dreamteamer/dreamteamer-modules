@@ -24,7 +24,7 @@
 		"command-bindings",
 		"commands",
 		"dist",
-		"env-setup-items"
+		"env-items"
 	],
 	"dreamteamer": {
 		"title": "Recordings",

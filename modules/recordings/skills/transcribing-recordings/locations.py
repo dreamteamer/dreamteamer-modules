@@ -21,7 +21,7 @@ Standard library only.
 import os
 
 DEFAULT_HOME = os.path.join(".cache", "dreamteamer", "transcription")
-# The languages a run may be told, as the transcription-language env-setup-item lists them; `auto` detects.
+# The languages a run may be told, as the TRANSCRIPTION_LANGUAGE env item lists them; `auto` detects.
 LANGUAGES = ("auto", "he", "en")
 
 

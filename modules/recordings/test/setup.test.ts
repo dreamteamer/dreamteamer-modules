@@ -1,7 +1,7 @@
 // The recordings SETUP UNIT — pure, with a fake home and PATH; and through the engine under test with
 // stand-in uv and ffmpeg (no download, no venv, no network) in a virgin workspace, offline.
 //
-// cr-dt-011: one check per requirement and one action per file fetched, so each env-setup-item names exactly
+// cr-dt-011: one check per requirement and one action per file fetched, so each env item names exactly
 // the check and the action that cover it (ESI D8). The keys TRANSCRIPTION_HOME, FILES_FOLDER and INBOX_FOLDERS
 // are items the engine writes; the unit asks for none of them.
 import { test, describe, after } from "node:test"
@@ -212,17 +212,20 @@ describe("the unit, pure", () => {
     const row = inspect(noCli, SILICON).checks.find(c => c.id === "recordings.gpu-weights")
     assert.equal(row.status, "configured", "an optional item never counts as missing in the unit's fold")
     assert.match(row.detail, /^not downloaded; optional/)
-    assert.match(row.fix, /^brew install whisper-cpp, then dt setup recordings --item gpu-weights --allow download$/)
+    assert.match(
+      row.fix,
+      /^brew install whisper-cpp, then dt setup recordings --item transcription-gpu-weights --allow download$/
+    )
     const gpu = actionsOf(plan(ctx, {}, SILICON))["download-gpu-weights"]
     assert.equal(gpu.state, "ready")
-    assert.deepEqual(gpu.command.slice(-2), ["setup", "gpu-weights"])
+    assert.deepEqual(gpu.command.slice(-2), ["setup", "transcription-gpu-weights"])
     const gpuRow = () => inspect(ctx, SILICON).checks.find(c => c.id === "recordings.gpu-weights").detail
     assert.match(gpuRow(), /^not downloaded/)
     fs.mkdirSync(path.dirname(path.join(home, at.ggml)), { recursive: true })
     fs.writeFileSync(path.join(home, at.ggml), "truncated")
     assert.match(gpuRow(), /^not downloaded/, "a file at another size is not the pinned weights")
     assert.equal(actionsOf(plan(ctx, {}, SILICON))["download-gpu-weights"].state, "ready")
-    fs.truncateSync(path.join(home, at.ggml), PINS["gpu-weights"].size)
+    fs.truncateSync(path.join(home, at.ggml), PINS["transcription-gpu-weights"].size)
     assert.equal(gpuRow(), "the pinned weights are on disk")
     assert.equal(actionsOf(plan(ctx, {}, SILICON))["download-gpu-weights"].state, "done")
   })
@@ -357,7 +360,7 @@ describe(
       // Apple Silicon, where whisper-cli's stand-in is on PATH)
       fs.mkdirSync(path.dirname(path.join(home, at.ggml)), { recursive: true })
       fs.writeFileSync(path.join(home, at.ggml), "")
-      fs.truncateSync(path.join(home, at.ggml), PINS["gpu-weights"].size)
+      fs.truncateSync(path.join(home, at.ggml), PINS["transcription-gpu-weights"].size)
       const env = {
         PATH: `${fakeBins(["uv", "ffmpeg", "ffprobe", "whisper-cli"])}:/usr/bin:/bin`,
         HOME: tmp("dtm-HOME-"),

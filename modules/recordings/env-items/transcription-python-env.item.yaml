@@ -5,9 +5,9 @@ kind: cache
 needed: required
 needed_by: [skills/transcribing-recordings]
 depends_on:
-  - env-setup-items/recordings/ffmpeg
-  - env-setup-items/recordings/uv
-  - env-setup-items/recordings/transcription-home
+  - env/ffmpeg
+  - env/uv
+  - env/TRANSCRIPTION_HOME
 check: recordings.venv
 action: provision-venv
 effects:

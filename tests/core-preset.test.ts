@@ -83,21 +83,24 @@ describe("the preset map", () => {
     assert.deepEqual([...pkg.files].sort(), ["README.md", "UPDATING.md", "nav.yaml"])
   })
   test("the members declare TRANSCRIPTION_HOME and the three vars; no member declares LINKEDIN_USER_AGENT or WORK_CALENDARS, which the connectors do", () => {
-    // a key is declared in package.json or by one of the member's env-setup-items, which compile writes into
-    // env, or into vars when the item is `reference: true` (cr-dt-011)
-    const items = (m: string): { env?: string; reference?: boolean }[] => {
-      const dir = path.join(ROOT, "modules", m, "env-setup-items")
+    // a key is declared in package.json or by one of the member's env items, whose id is the key (cr-dt-011, ESI
+    // D17): compile writes it into env, or into vars when the item is `reference: true`
+    const items = (m: string): { id: string; reference?: boolean }[] => {
+      const dir = path.join(ROOT, "modules", m, "env-items")
       return fs.existsSync(dir)
         ? fs
             .readdirSync(dir)
-            .filter(f => f.endsWith(".env-setup-item.yaml"))
-            .map(f => yaml.load(fs.readFileSync(path.join(dir, f), "utf8")) as { env?: string; reference?: boolean })
+            .filter(f => f.endsWith(".item.yaml"))
+            .map(f => ({
+              id: f.replace(/\.item\.yaml$/, ""),
+              ...(yaml.load(fs.readFileSync(path.join(dir, f), "utf8")) as { reference?: boolean }),
+            }))
         : []
     }
     const keyed = (m: string, reference: boolean) =>
       items(m)
-        .filter(i => i.env && Boolean(i.reference) === reference)
-        .map(i => i.env)
+        .filter(i => /^[A-Z][A-Z0-9_]*$/.test(i.id) && Boolean(i.reference) === reference)
+        .map(i => i.id)
     const env = new Set(MEMBERS.flatMap(m => [...(pkgOf(m).dreamteamer.env ?? []), ...keyed(m, false)]))
     const vars = new Set(MEMBERS.flatMap(m => [...(pkgOf(m).dreamteamer.vars ?? []), ...keyed(m, true)]))
     for (const k of CORE_011.env.filter(k => !(k in LEFT_013))) assert.ok(env.has(k), `no member declares env ${k}`)

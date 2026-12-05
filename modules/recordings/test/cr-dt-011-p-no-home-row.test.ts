@@ -12,9 +12,9 @@ import { SETUP_UNIT } from "../lib/recordingsSetup.ts"
 import { pkgOf } from "../../../tests/helpers/workspace.ts"
 
 const KEYS = ["TRANSCRIPTION_HOME", "FILES_FOLDER", "INBOX_FOLDERS"]
-/** The check the files-folder item names (`check:`), read from the item itself. */
+/** The check the FILES_FOLDER item names (`check:`), read from the item itself. */
 const ITEM_CHECK = /^check: (\S+)$/m.exec(
-  fs.readFileSync(new URL("../env-setup-items/files-folder.env-setup-item.yaml", import.meta.url), "utf8")
+  fs.readFileSync(new URL("../env-items/FILES_FOLDER.item.yaml", import.meta.url), "utf8")
 )?.[1]
 const made: string[] = []
 after(() => made.forEach(d => fs.rmSync(d, { recursive: true, force: true })))
@@ -52,7 +52,7 @@ test("cr-dt-011 p-no-home-row: no check, input or action of the unit names the t
       assert.equal(a.env, undefined, `${a.id} writes .env: the items' keys are the engine's to write`)
     }
   }
-  assert.equal(ITEM_CHECK, "recordings.files-folder", "the files-folder item names its check")
+  assert.equal(ITEM_CHECK, "recordings.files-folder", "the FILES_FOLDER item names its check")
   assert.ok(seen >= 20, "the checks were read")
   assert.deepEqual(SETUP_UNIT.inputs, [], "the unit asks for no input: the items carry them")
 })

@@ -5,6 +5,5 @@ description: The folders, one or more, whose meeting-recordings subfolder new au
 kind: env-var
 needed: optional
 needed_by: [skills/ingesting-recordings]
-env: INBOX_FOLDERS
 reference: true
 instructions: Give one root, or several separated by commas; each root's meeting-recordings/ is scanned.

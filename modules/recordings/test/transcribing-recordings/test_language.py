@@ -1,5 +1,5 @@
 """A run that names no language uses TRANSCRIPTION_LANGUAGE, and `auto` (detect) when that is unset
-(cr-dt-011-p-language-default). The setting takes auto, he or en, as its env-setup-item lists them; any other
+(cr-dt-011-p-language-default). The setting takes auto, he or en, as its env item lists them; any other
 value is refused without being repeated. Standard library only: the run itself is replaced, so a bare python3
 runs it (cr-dt-011-p-language-default.test.ts)."""
 import contextlib
@@ -37,7 +37,7 @@ class Setting(unittest.TestCase):
             self.assertNotIn(bad, str(cm.exception))
 
     def test_the_list_is_the_items(self):
-        item = (SKILL.parents[1] / "env-setup-items" / "transcription-language.env-setup-item.yaml").read_text()
+        item = (SKILL.parents[1] / "env-items" / "TRANSCRIPTION_LANGUAGE.item.yaml").read_text()
         self.assertIn("values: [auto, he, en]", item)
         self.assertIn("default: auto", item)
         self.assertEqual(locations.LANGUAGES, ("auto", "he", "en"))

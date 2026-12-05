@@ -5,6 +5,5 @@ kind: env-var
 needed: optional
 needed_by: [skills/importing-voice-memos]
 os: [darwin]
-env: VOICE_MEMOS_STORE
 input: path
 default: ~/Library/Group Containers/group.com.apple.VoiceMemos.shared/Recordings

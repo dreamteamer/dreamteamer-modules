@@ -14,7 +14,7 @@ import { pipeline, standIns, items, doctorRows, cleanupPipeline } from "./pipeli
 after(cleanupPipeline)
 after(cleanup)
 
-describe("cr-dt-011 cr1 files-folder: files' row and recordings' row read the same state", () => {
+describe("cr-dt-011 cr1 FILES_FOLDER: files' row and recordings' row read the same state", () => {
   const p = pipeline(["recordings", "files"], { path: `${standIns(["uv", "ffmpeg", "ffprobe"])}:/usr/bin:/bin` })
   const envFile = path.join(p.root, ".env")
   const withFolder = (value: string | null) => {
@@ -30,10 +30,10 @@ describe("cr-dt-011 cr1 files-folder: files' row and recordings' row read the sa
     const recordings = rows.find(r => r.unit === "recordings" && r.title === "Recordings archive folder")
     assert.ok(files && recordings, `both rows are shown:\n${out}`)
     if (value) assert.ok(!out.includes(value), `the value is printed:\n${out}`)
-    return { marks: [files.mark, recordings.mark], item: items(p).get("recordings/files-folder"), out }
+    return { marks: [files.mark, recordings.mark], item: items(p).get("FILES_FOLDER"), out }
   }
 
-  test("cr-dt-011 cr1 files-folder: set to a folder that is not there, both rows read blocked", () => {
+  test("cr-dt-011 cr1 FILES_FOLDER: set to a folder that is not there, both rows read blocked", () => {
     const gone = path.join(p.home, "no-such-drive", "archive")
     withFolder(gone)
     const r = rows(gone)
@@ -42,7 +42,7 @@ describe("cr-dt-011 cr1 files-folder: files' row and recordings' row read the sa
     assert.ok(!JSON.stringify(r.item).includes(gone), "dt list --json carries the value")
   })
 
-  test("cr-dt-011 cr1 files-folder: an existing folder reads ok on both, and unset reads missing on both", () => {
+  test("cr-dt-011 cr1 FILES_FOLDER: an existing folder reads ok on both, and unset reads missing on both", () => {
     const there = path.join(p.home, "drive")
     fs.mkdirSync(there, { recursive: true })
     withFolder(there)

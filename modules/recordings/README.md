@@ -29,7 +29,7 @@ A file handed straight to a session, or a pasted transcript, skips the inbox: th
 | needs | for |
 |---|---|
 | `@dreamteamer/meetings` (and what it needs) | the meeting a recording belongs to |
-| `INBOX_FOLDERS` and `FILES_FOLDER`, declared by this module's env-setup-items (`reference: true` keeps them in `dreamteamer.vars`) | where recordings arrive (one root, or several separated by commas or newlines) and where they are archived (a local folder) |
+| `INBOX_FOLDERS` and `FILES_FOLDER`, declared by this module's env items (`reference: true` keeps them in `dreamteamer.vars`) | where recordings arrive (one root, or several separated by commas or newlines) and where they are archived (a local folder) |
 | `ffmpeg`, `ffprobe`, `uv` and about 1.6 GB of models, downloaded once | transcribing audio; a pasted transcript needs only `uv` |
 | optional: `TRANSCRIPTION_LANGUAGE` (`auto`, `he` or `en`), default `auto` | the language a run assumes when it names none; `auto` detects it, and a run's `--language` still wins |
 | optional: `TRANSCRIPTION_HOME`, default `~/.cache/dreamteamer/transcription` | the one folder the transcriber keeps outside the package: `models/` (`diarization/`, `whisper-ct2/`, `whisper-ggml/`), `venv/` (reaching uv as `UV_PROJECT_ENVIRONMENT`, which the skill's preamble exports) and `asr/`, the raw recognizer output of each run. Copy `models/` to bring a machine up; delete the folder to uninstall |
@@ -38,8 +38,8 @@ A file handed straight to a session, or a pasted transcript, skips the inbox: th
 ## setup
 
 Recording records, inbox ingestion and matching work with no setup. Transcribing audio needs this
-machine prepared once. The module declares each requirement as an env-setup-item (`npx dreamteamer list
-env-setup-items`), and its setup unit, `recordings`, provisions the files:
+machine prepared once. The module declares each requirement as an env item (`npx dreamteamer list env`, one
+record per id), and its setup unit, `recordings`, provisions the files:
 
 ```bash
 npx dreamteamer setup recordings --input FILES_FOLDER=<folder> --allow download --allow machine

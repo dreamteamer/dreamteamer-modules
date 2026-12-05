@@ -27,7 +27,7 @@ const KINDS = new Set([
   "command-bindings",
   "ui-views",
   "mixins",
-  "env-setup-items",
+  "env-items",
 ])
 const NON_SOURCE = new Set(["bin", "src", "lib", "data", "test", "docs", "scripts", "dist", "node_modules"])
 

@@ -1,4 +1,4 @@
-"""Each model download fetches exactly what its env-setup-item pins, and nothing else lands at a model path.
+"""Each model download fetches exactly what its env item pins, and nothing else lands at a model path.
 
 The item is the one source of a download's facts (cr-dt-011, ESI D11): the package's build writes them into
 `pins.json` beside this file, keyed by item name, and nothing here holds a source, revision or checksum of
@@ -43,7 +43,7 @@ def load(path=None):
         with open(path, encoding="utf-8") as f:
             return json.load(f)
     except FileNotFoundError:
-        raise SystemExit(f"✖ {path} is missing: the package's build writes it from its env-setup-items; "
+        raise SystemExit(f"✖ {path} is missing: the package's build writes it from its env items; "
                          "reinstall @dreamteamer/recordings")
 
 

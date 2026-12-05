@@ -6,7 +6,6 @@ description: The folder outside the workspace where the transcriber keeps its Py
 kind: env-var
 needed: optional
 needed_by: [skills/transcribing-recordings]
-env: TRANSCRIPTION_HOME
 input: path
 default: ~/.cache/dreamteamer/transcription
 instructions: Choose a folder outside the workspace and outside node_modules; a home inside the workspace blocks every recordings action.

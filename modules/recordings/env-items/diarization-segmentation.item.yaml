@@ -8,8 +8,8 @@ kind: cache
 needed: required
 needed_by: [skills/transcribing-recordings]
 depends_on:
-  - env-setup-items/recordings/python-env
-  - env-setup-items/recordings/transcription-home
+  - env/transcription-python-env
+  - env/TRANSCRIPTION_HOME
 check: recordings.diarization-segmentation
 action: download-diarization-segmentation
 effects:

@@ -237,7 +237,7 @@ class Pins(unittest.TestCase):
     def test_a_missing_pins_file_says_what_writes_it(self):
         with self.assertRaises(SystemExit) as cm:
             D.load(os.path.join(tempfile.gettempdir(), "no-such-dir-dtm", "pins.json"))
-        self.assertIn("env-setup-items", str(cm.exception))
+        self.assertIn("env items", str(cm.exception))
 
     def test_the_source_names_the_repository(self):
         self.assertEqual(D.hf_repo(HF_PIN), "synthetic-org/synthetic-model")

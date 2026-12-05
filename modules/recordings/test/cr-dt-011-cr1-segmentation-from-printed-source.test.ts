@@ -18,7 +18,7 @@ const SKILL = path.join(MOD, "skills", "transcribing-recordings")
 const CASES = path.join(MOD, "test", "transcribing-recordings")
 const PY = process.env.PYTHON || "python3"
 const item = yaml.load(
-  fs.readFileSync(path.join(MOD, "env-setup-items", "diarization-segmentation.env-setup-item.yaml"), "utf8")
+  fs.readFileSync(path.join(MOD, "env-items", "diarization-segmentation.item.yaml"), "utf8")
 ) as any
 
 /** The URL fetch_segmentation asks for, given the item's own download block, with the fetch stood in for. */

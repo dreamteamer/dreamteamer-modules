@@ -37,7 +37,7 @@ describe(
     }
     const envFile = () =>
       fs.existsSync(path.join(root, ".env")) ? fs.readFileSync(path.join(root, ".env"), "utf8") : ""
-    const ITEM = "env-setup-items/connectors-macos/voice-memos-inbox"
+    const ITEM = "env/VOICE_MEMOS_INBOX"
     const item = () => {
       const r = run(root, ["get", ITEM, "--json"], env)
       assert.equal(r.status, 0, r.stderr)
@@ -47,15 +47,15 @@ describe(
     test("compiled: the two items are listed, and neither key is in .env", () => {
       const compiled = run(root, ["compile"], env)
       assert.equal(compiled.status, 0, compiled.stdout + compiled.stderr)
-      const listed = run(root, ["list", "env-setup-items"], env)
+      const listed = run(root, ["list", "env"], env)
       assert.equal(listed.status, 0, listed.stderr)
-      assert.match(listed.stdout, /connectors-macos\/voice-memos-inbox/)
-      assert.match(listed.stdout, /connectors-macos\/voice-memos-state/)
+      assert.match(listed.stdout, /^VOICE_MEMOS_INBOX\s/m)
+      assert.match(listed.stdout, /^VOICE_MEMOS_STATE\s/m)
       assert.doesNotMatch(envFile(), /^VOICE_MEMOS_(INBOX|STATE)=/m)
       assert.match(item().detail, /^VOICE_MEMOS_INBOX unset; falls back to/)
     })
 
-    test("--item voice-memos-inbox --input VOICE_MEMOS_INBOX=… writes that key and not voice-memos-state's", () => {
+    test("--item VOICE_MEMOS_INBOX --input VOICE_MEMOS_INBOX=… writes that key and not VOICE_MEMOS_STATE", () => {
       const before = envFile()
       const r = run(
         root,
@@ -63,7 +63,7 @@ describe(
           "setup",
           "macos-voice-memos",
           "--item",
-          "voice-memos-inbox",
+          "VOICE_MEMOS_INBOX",
           "--input",
           `VOICE_MEMOS_INBOX=${sb.inbox}`,
           "--no-input",
@@ -72,7 +72,7 @@ describe(
       )
       assert.notEqual(r.status, null, r.stderr)
       const out = r.stdout + r.stderr
-      assert.match(out, /✔ item:voice-memos-inbox — wrote \.env \(VOICE_MEMOS_INBOX\)/)
+      assert.match(out, /✔ item:VOICE_MEMOS_INBOX — wrote \.env \(VOICE_MEMOS_INBOX\)/)
       assert.ok(!out.includes(sb.inbox), "the value is not printed")
       assert.doesNotMatch(out, /✔ build-helper/, "nothing else ran")
       const after = envFile()
@@ -108,7 +108,7 @@ describe(
         .find(f => fs.existsSync(f))
       assert.ok(body, "the compiled /setup:run command is not in the workspace")
       const text = fs.readFileSync(body, "utf8")
-      assert.match(text, /dt setup <unit> --item <name>/)
+      assert.match(text, /dt setup <unit> --item <id>/)
       assert.match(text, /--input <KEY>=<value>/)
     })
   }

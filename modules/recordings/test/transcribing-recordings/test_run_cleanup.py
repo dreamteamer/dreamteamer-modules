@@ -27,13 +27,13 @@ SKILL = pathlib.Path(__file__).resolve().parents[2] / "skills" / "transcribing-r
 sys.path.insert(0, str(SKILL))
 import transcribe_meeting as tm  # noqa: E402
 
-# The skill reads its pins from pins.json, which the package's build writes from the env-setup-items
+# The skill reads its pins from pins.json, which the package's build writes from the env items
 # (cr-dt-011); a source checkout has none, so the whole module runs on a synthetic one.
 CT2_REV = "e" * 40
 SYNTHETIC_PINS = {
     "whisper-model": {"source": "huggingface.co/synthetic-org/synthetic-ct2", "size": 64, "revision": CT2_REV,
                       "licence": "Apache-2.0", "files": ["model.bin"]},
-    "gpu-weights": {"source": "huggingface.co/synthetic-org/synthetic-ggml", "size": 32, "revision": "c" * 40,
+    "transcription-gpu-weights": {"source": "huggingface.co/synthetic-org/synthetic-ggml", "size": 32, "revision": "c" * 40,
                     "checksum": "sha256:" + "d" * 64, "licence": "Apache-2.0", "files": ["ggml-model.bin"]},
 }
 _PINS_DIR = tempfile.mkdtemp(prefix="dtm-pins-")

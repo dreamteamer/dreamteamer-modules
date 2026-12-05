@@ -8,7 +8,7 @@ needed: required
 needed_by: [skills/importing-voice-memos]
 os: [darwin]
 depends_on:
-  - env-setup-items/connectors-macos/helper-build
+  - env/voice-memos-helper
 grant: full-disk-access
 grants_to: voice-memos-helper
 check: macos.voice-memos-access

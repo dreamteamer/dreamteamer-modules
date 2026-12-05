@@ -281,12 +281,12 @@ class WhisperCli(unittest.TestCase):
         self.assertIn("failed to load model", str(cm.exception))
 
 
-# The pins come from the env-setup-items through pins.json (cr-dt-011); these are synthetic.
+# The pins come from the env items through pins.json (cr-dt-011); these are synthetic.
 GPU_PIN = {"source": "huggingface.co/synthetic-org/synthetic-ggml", "size": 32, "revision": "c" * 40,
            "checksum": "sha256:" + "d" * 64, "licence": "Apache-2.0", "files": ["ggml-model.bin"]}
 CPU_PIN = {"source": "huggingface.co/synthetic-org/synthetic-ct2", "size": 64, "revision": "e" * 40,
            "licence": "Apache-2.0", "files": ["model.bin"]}
-PINS = {"gpu-weights": GPU_PIN, "whisper-model": CPU_PIN}
+PINS = {"transcription-gpu-weights": GPU_PIN, "whisper-model": CPU_PIN}
 
 
 class Ggml(unittest.TestCase):

@@ -26,12 +26,12 @@ import downloads  # stdlib only, beside this file
 
 ENGINES = ("auto", "metal", "cpu")
 
-# The ivrit-ai turbo fine-tune in ggml. Its pin (repository, commit, byte count, sha256) is the env-setup-item
-# `gpu-weights`, read back through pins.json (downloads.py), so a re-upload never changes the weights under a
+# The ivrit-ai turbo fine-tune in ggml. Its pin (repository, commit, byte count, sha256) is the env item
+# `transcription-gpu-weights`, read back through pins.json (downloads.py), so a re-upload never changes the weights under a
 # running workspace and this file holds no pin of its own. Only where it lands is decided here.
 GGML_SUBDIR = "whisper-ggml"
 GGML_FILE = "ggml-ivrit-large-v3-turbo.bin"
-GPU_ITEM = "gpu-weights"
+GPU_ITEM = "transcription-gpu-weights"
 CPU_ITEM = "whisper-model"
 
 
@@ -93,7 +93,7 @@ def _metal_missing(whisper_cli, ggml_present, apple_gpu):
     if not whisper_cli:
         missing.append("whisper-cli on PATH (macOS: brew install whisper-cpp)")
     if not ggml_present:
-        missing.append(f"the ggml weights ({GGML_SUBDIR}/{GGML_FILE}; `transcribe_meeting.py setup gpu-weights` fetches them)")
+        missing.append(f"the ggml weights ({GGML_SUBDIR}/{GGML_FILE}; `transcribe_meeting.py setup transcription-gpu-weights` fetches them)")
     return missing
 
 
