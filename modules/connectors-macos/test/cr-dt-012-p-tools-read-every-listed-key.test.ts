@@ -71,6 +71,63 @@ describe("cr-dt-012 p-tools-read-every-listed-key", () => {
     }
   )
 
+  // code review round 1, finding via-helper-still-process-only (cr-dt-011's release condition 2): the tool reads
+  // VOICE_MEMOS_VIA_HELPER through the layers like every other VOICE_MEMOS_* key. With a readable store named by
+  // hand, the key held only in the user file, then only in this workspace's .env, sends the run to the helper. The
+  // helper at VOICE_MEMOS_HELPER_DIR is a plain file without its execute bit, so the start gate refuses it (exit 4):
+  // nothing is built, signed, started or copied. Without the key the same store is copied directly (exit 0).
+  test(
+    "VOICE_MEMOS_VIA_HELPER=1 held only in the user file, then only in this workspace's .env, sends dt-voice-memos to the helper",
+    { skip: process.platform !== "darwin" && "dt-voice-memos runs on macOS only" },
+    () => {
+      const base = tempHome("vm-via-")
+      const store = path.join(base, "store")
+      const inbox = path.join(base, "inbox")
+      const helperDir = path.join(base, "helper")
+      fixtureStore(store)
+      fs.mkdirSync(inbox)
+      fs.mkdirSync(helperDir)
+      fs.writeFileSync(path.join(helperDir, "voice-memos-helper"), "not a helper\n", { mode: 0o644 })
+      const keys = [
+        `VOICE_MEMOS_STORE=${store}`,
+        `VOICE_MEMOS_STATE=${path.join(base, "state", "copied.tsv")}`,
+        `VOICE_MEMOS_INBOX=${inbox}`,
+        `VOICE_MEMOS_HELPER_DIR=${helperDir}`,
+      ]
+      const tool = path.join(pkg("connectors-macos"), "dist", "bin", "dt-voice-memos")
+      const runWith = (home: string) =>
+        spawnSync(tool, ["--dry-run"], {
+          cwd: root,
+          encoding: "utf8",
+          env: spawnEnv(home, {
+            PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin`,
+            ...(process.env.TMPDIR ? { TMPDIR: process.env.TMPDIR } : {}),
+          }),
+        })
+      const direct = runWith(userHome(keys))
+      assert.equal(direct.status, 0, direct.stderr + direct.stdout)
+      assert.match(direct.stdout, /to copy/, "without the key a named readable store is copied directly")
+      const fromUser = runWith(userHome([...keys, "VOICE_MEMOS_VIA_HELPER=1"]))
+      assert.equal(fromUser.status, 4, fromUser.stderr + fromUser.stdout)
+      assert.match(fromUser.stderr, /helper is there but not executable/, "the user file's key sent the run to the helper")
+      const envFile = path.join(root, ".env")
+      const before = fs.readFileSync(envFile, "utf8")
+      try {
+        fs.writeFileSync(envFile, `${before}${before.endsWith("\n") || !before ? "" : "\n"}VOICE_MEMOS_VIA_HELPER=1\n`)
+        const fromWorkspace = runWith(userHome(keys))
+        assert.equal(fromWorkspace.status, 4, fromWorkspace.stderr + fromWorkspace.stdout)
+        assert.match(
+          fromWorkspace.stderr,
+          /helper is there but not executable/,
+          "this workspace's .env sent the run to the helper"
+        )
+      } finally {
+        fs.writeFileSync(envFile, before)
+      }
+      assert.deepEqual(fs.readdirSync(inbox), [], "nothing was copied")
+    }
+  )
+
   test("the calendar fetch uses the user file's OAuth client file and credentials folder, and never prints the client file's path", () => {
     const base = tempHome("gcal-")
     const keys = path.join(base, "secret client", "oauth.keys.json")

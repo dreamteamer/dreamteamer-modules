@@ -307,6 +307,8 @@ fi
 # ── the copy ─────────────────────────────────────────────────────────────────────────────────────
 STORE="$(setting VOICE_MEMOS_STORE "$HOME/Library/Group Containers/group.com.apple.VoiceMemos.shared/Recordings")" || exit 2
 STORE_NAMED=""; held VOICE_MEMOS_STORE && STORE_NAMED=1
+# VOICE_MEMOS_VIA_HELPER=1 sends even a readable named store through the helper; read through the layers like the rest
+VIA_HELPER="$(setting VOICE_MEMOS_VIA_HELPER "")" || exit 2
 STATE="$(setting VOICE_MEMOS_STATE "$HOME/.local/state/dreamteamer/voice-memos-copied.tsv")" || exit 2
 
 # first_root VALUE — the first inbox root of a list: one root per line; a line that is no existing folder and holds
@@ -353,7 +355,7 @@ SINCE_EPOCH="$(date -j -f '%Y-%m-%d %H:%M:%S' "$SINCE 00:00:00" +%s)"
 SINCE_APPLE=$((SINCE_EPOCH - 978307200))
 STAGE="$TMP/stage"; mkdir -p "$STAGE"
 
-if [ "${VOICE_MEMOS_VIA_HELPER:-}" != 1 ] && [ -n "$STORE_NAMED" ] && head -c 1 "$STORE/CloudRecordings.db" >/dev/null 2>&1; then
+if [ "$VIA_HELPER" != 1 ] && [ -n "$STORE_NAMED" ] && head -c 1 "$STORE/CloudRecordings.db" >/dev/null 2>&1; then
 	# a readable store named by hand (a test store): copy it directly, with no helper
 	cp "$STORE"/CloudRecordings.db* "$STAGE"/
 	for a in "$STORE"/*.m4a "$STORE"/*.qta; do [ -f "$a" ] && cp "$a" "$STAGE"/; done
