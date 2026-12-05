@@ -24,17 +24,20 @@ npm install @dreamteamer/connectors-macos @dreamteamer/recordings @dreamteamer/m
 
 1. Install it (above) and `dt compile`. It needs `@dreamteamer/recordings` with `INBOX_FOLDERS` set, and
    Xcode's command-line tools (`xcode-select --install`) for the next step.
-2. From the workspace root: `npx dt-voice-memos --dry-run`. The first run builds the helper into
-   `~/Library/Application Support/dreamteamer/voice-memos-helper/`, signs it with the hardened runtime,
-   and prints its path. Until the helper is granted, the run ends by saying that it could not read the
-   store (exit 3), and prints the path again.
+2. From the workspace root: `dt setup macos-voice-memos --item helper-build --allow machine` (or
+   `npx dt-voice-memos build`) builds the helper into
+   `~/Library/Application Support/dreamteamer/voice-memos-helper/` and signs it with the hardened runtime.
+   It is never built over a helper that is there. `npx dt-voice-memos --dry-run` builds it too on a first
+   run; until the helper is granted, that run ends by saying that it could not read the store (exit 3), and
+   prints its path.
 3. Grant Full Disk Access to that one file: System Settings → Privacy & Security → Full Disk Access →
    **+**, press ⌘⇧G, paste the path, and switch it on. Grant it to the helper and never to Terminal, an
    editor, `node` or an agent session.
 4. The first copy: `/fetch-voice-memos`, or `/process-new-meetings`, which runs it before it imports the
    inbox. Add `--dry-run` to see what would be copied first.
-5. `dt doctor` shows how it stands, under `macos-voice-memos`: the helper, its hardening, which folders
-   are copied, and whether the helper read the store on its last run. `SETUP.md` explains each row.
+5. `dt doctor` shows how it stands, under `macos-voice-memos`: each tool, the helper, its hardening, which
+   folders are copied, and whether the helper read the store on its last run; `dt list env-setup-items`
+   lists each requirement with its state. `SETUP.md` explains each row.
 6. Optional: `VOICE_MEMOS_FOLDER=<a Voice Memos folder>` in the workspace's `.env` narrows the copy to
    that one folder, for the pipeline and for `npx dt-voice-memos` run by hand alike. Without it every
    folder is copied (never Recently Deleted), and the copy's closing line says so. A name that is no

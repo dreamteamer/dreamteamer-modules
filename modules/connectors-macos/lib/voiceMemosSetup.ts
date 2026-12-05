@@ -6,10 +6,14 @@
 // Integrity Protection is on, without which macOS does not enforce the hardened runtime), looks for the tools on PATH, reads VOICE_MEMOS_FOLDER
 // with the package's one reader (lib/folderSetting.ts: the environment the engine hands it, then the workspace's
 // .env, as the tool reads it), and reads the note the step left after its last run. It starts no
-// helper, opens no file of the Voice Memos store, makes no network call and asks nothing. `plan` is the same
-// rows with no action, and there is no `apply` and no input: building the helper, granting it and signing a
-// 0.1.x one again are a person's acts, and `dt setup` can be run by a session. Every fix is a command a person
-// runs, printed whole on its row.
+// helper, opens no file of the Voice Memos store, makes no network call and asks nothing. Every fix is a command
+// a person runs, printed whole on its row.
+//
+// ONE ACTION: `build-helper` (cr-dt-011). It is planned only while nothing is at the helper's path, and `apply`
+// refuses when anything is: a helper that is there is never rebuilt, because a new build voids its grant. It runs
+// the tool's `build` verb, which builds with swiftc and signs with the hardened runtime, under the machine
+// consent. Granting the helper Full Disk Access and signing a 0.1.x one again stay a person's acts: the grant is
+// an env-setup-item of kind permission, performed by its owner, and this unit ships no action for it.
 //
 // No row reads the privacy database, so none can say an entry exists or is on: `ready` on the access row means
 // that THIS helper (by checksum) read the store at the time shown. No row prints a memo's title or a path under
@@ -17,6 +21,8 @@
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import { spawnSync } from "node:child_process"
+import { fileURLToPath } from "node:url"
 import { folderSetting } from "./folderSetting.ts"
 import { countsOf, helperPath, helperState, readLastRun, spawnRun, systemProtection, type Run } from "./helper.ts"
 
@@ -44,6 +50,10 @@ interface Options {
 }
 
 export const UNIT_ID = "macos-voice-memos"
+/** The tool beside this unit (bin/ in the source, dist/bin/ in the package): its `build` verb is the build. */
+const TOOL = fileURLToPath(new URL("../bin/dt-voice-memos", import.meta.url))
+/** The tools a copy runs, each on its own row; swiftc builds the helper, so it counts only while there is none. */
+const TOOLS = ["sqlite3", "launchctl", "codesign", "swiftc"] as const
 const STEP_DRY_RUN = "dt run @dreamteamer/connectors-macos voice-memos-step --dry-run"
 
 const onPath = (env: SetupContext["env"], bin: string) =>
@@ -84,31 +94,24 @@ export function inspect(ctx: SetupContext, options: Options = {}): { checks: Che
   const state = helperState(helper, run)
   const checks: Check[] = [{ id: "macos.platform", status: "ready", title: "platform", detail: "macOS" }]
 
-  // ── the tools a copy runs: swiftc only while there is no helper to build ──────────────────────
-  const needed = ["sqlite3", "launchctl", "codesign", ...(state.present ? [] : ["swiftc"])]
-  const missing = needed.filter(bin => !onPath(env, bin))
-  const ffmpeg = onPath(env, "ffmpeg") ? "" : " · ffmpeg is not on PATH: only a .qta memo needs it"
-  if (missing.length) {
-    const fixes = [
-      ...(missing.includes("swiftc") ? ["xcode-select --install   (swiftc builds the helper, once)"] : []),
-      ...(missing.some(bin => bin !== "swiftc")
-        ? [`put /usr/bin and /bin on PATH   (${missing.filter(bin => bin !== "swiftc").join(", ")} ship with macOS)`]
-        : []),
-    ]
-    checks.push({
-      id: "macos.tools",
-      status: "blocked",
-      title: "tools",
-      detail: `${missing.join(", ")} not on PATH${ffmpeg}`,
-      fix: fixes.join("; "),
-    })
-  } else
-    checks.push({
-      id: "macos.tools",
-      status: "configured",
-      title: "tools",
-      detail: `${needed.join(", ")} on PATH${ffmpeg}`,
-    })
+  // ── the tools a copy runs, one row each: swiftc only while there is no helper to build ──────────
+  for (const bin of TOOLS) {
+    const id = `macos.${bin}`
+    if (onPath(env, bin)) checks.push({ id, status: "configured", title: bin, detail: "on PATH" })
+    else if (bin === "swiftc" && state.present)
+      checks.push({ id, status: "configured", title: bin, detail: "not on PATH, and not needed: the helper is built" })
+    else
+      checks.push({
+        id,
+        status: "blocked",
+        title: bin,
+        detail: bin === "swiftc" ? "swiftc is not on PATH: it builds the helper, once" : `${bin} is not on PATH`,
+        fix:
+          bin === "swiftc"
+            ? "xcode-select --install   (Xcode's command-line tools)"
+            : `put /usr/bin and /bin on PATH   (${bin} ships with macOS)`,
+      })
+  }
 
   // ── the helper: the one file a person grants Full Disk Access ─────────────────────────────────
   if (!state.present)
@@ -117,7 +120,7 @@ export function inspect(ctx: SetupContext, options: Options = {}): { checks: Che
       status: "missing",
       title: "helper",
       detail: `not built on this Mac (${helper})`,
-      fix: `npx dt-voice-memos --dry-run   (builds it once, signed with the hardened runtime, and prints its path); then System Settings > Privacy & Security > Full Disk Access: add that one file and switch it on`,
+      fix: `dt setup ${UNIT_ID} --item helper-build --allow machine   (builds it once, signed with the hardened runtime); then System Settings > Privacy & Security > Full Disk Access: add that one file and switch it on`,
     })
   else if (!state.executable)
     checks.push({
@@ -203,7 +206,7 @@ export function inspect(ctx: SetupContext, options: Options = {}): { checks: Che
       id: "macos.voice-memos-folder",
       status: "blocked",
       title: "Voice Memos folder",
-      detail: `the last run (${when(note.at)}) found no Voice Memos folder of the name ${folder === null ? "it was given" : `"${folder}"`} and copied nothing`,
+      detail: `the last run (${when(note.at)}) found no Voice Memos folder of the name ${folder === null ? "it was given" : "VOICE_MEMOS_FOLDER gives"} and copied nothing`,
       fix: `set VOICE_MEMOS_FOLDER in the workspace's .env to a folder's name as the Voice Memos app shows it, or remove the line to copy every folder; then ${STEP_DRY_RUN}`,
     })
   else
@@ -212,8 +215,9 @@ export function inspect(ctx: SetupContext, options: Options = {}): { checks: Che
       status: "configured",
       title: "Voice Memos folder",
       detail:
+        // the setting's value is never printed (ESI): the row names the key that holds it
         folder !== null
-          ? `only "${folder}"`
+          ? "only the folder VOICE_MEMOS_FOLDER names"
           : "every folder is copied; to copy only one, set VOICE_MEMOS_FOLDER=<its name> in the workspace's .env",
     })
 
@@ -289,13 +293,88 @@ export function inspect(ctx: SetupContext, options: Options = {}): { checks: Che
   return { checks }
 }
 
-/** The same rows, no action and nothing to ask: this unit changes nothing, so there is nothing to plan. */
-export function plan(
+/** An action of the plan, as `apply` receives it back. */
+interface Action {
+  id: string
+  state?: string
+  reason?: string
+}
+/** What a test replaces: the build itself. The default runs the tool's `build` verb with the unit's environment. */
+export type Build = (ctx: SetupContext) => { status: number | null; stderr: string }
+const toolBuild: Build = ctx => {
+  const r = spawnSync(TOOL, ["build"], { cwd: ctx.root, env: ctx.env, encoding: "utf8", timeout: 600_000 })
+  return { status: r.status, stderr: r.stderr ?? r.error?.message ?? "" }
+}
+/** Anything at the helper's path, a link that leads nowhere included. */
+const there = (file: string) => {
+  try {
+    fs.lstatSync(file)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The rows, and on a Mac one action: build the helper, only while nothing is at its path. */
+export function plan(ctx: SetupContext, _inputs: Record<string, unknown> = {}, options: Options = {}) {
+  const checks = inspect(ctx, options).checks
+  if ((options.platform ?? process.platform) !== "darwin") return { checks, actions: [], needs: [] as string[] }
+  const env = ctx.env ?? {}
+  const helper = helperPath(env, env.HOME || os.homedir())
+  const tools = ["swiftc", "codesign"].every(bin => onPath(env, bin))
+  const action = {
+    id: "build-helper",
+    title: "build the Voice Memos helper and sign it with the hardened runtime",
+    effects: [
+      {
+        kind: "machine",
+        detail:
+          "one program, voice-memos-helper, built with swiftc into its folder under the home; never over a helper that is there",
+      },
+    ],
+    runBy: "engine",
+    ...(there(helper)
+      ? { state: "done", reason: "a helper is there; it is never rebuilt (a new build voids its grant)" }
+      : tools
+        ? { state: "ready" }
+        : { state: "blocked", reason: "swiftc and codesign must be on PATH first (xcode-select --install)" }),
+  }
+  return { checks, actions: [action], needs: [] as string[] }
+}
+
+/** Build the helper, once: refused when anything is at its path, whatever the plan said. */
+export function apply(
   ctx: SetupContext,
+  action: Action,
   _inputs: Record<string, unknown> = {},
-  options: Options = {}
-): { checks: Check[]; actions: never[]; needs: never[] } {
-  return { checks: inspect(ctx, options).checks, actions: [], needs: [] }
+  build: Build = toolBuild
+): { ok: boolean; changed: string[]; message: string } {
+  if (action.id !== "build-helper") return { ok: false, changed: [], message: `no action ${action.id}` }
+  if (action.state === "done") return { ok: true, changed: [], message: `nothing to do — ${action.reason ?? "done"}` }
+  if (action.state && action.state !== "ready")
+    return { ok: false, changed: [], message: action.reason ?? action.state }
+  const env = ctx.env ?? {}
+  const helper = helperPath(env, env.HOME || os.homedir())
+  if (there(helper))
+    return {
+      ok: false,
+      changed: [],
+      message: "a helper is already at the helper's path: it is never rebuilt (a new build voids its grant)",
+    }
+  const r = build(ctx)
+  if (r.status !== 0)
+    return {
+      ok: false,
+      changed: [],
+      message: `the build exited ${r.status}: ${r.stderr.trim().split("\n").at(-1) ?? ""}`,
+    }
+  if (!there(helper)) return { ok: false, changed: [], message: "the build exited 0 and left no helper" }
+  return {
+    ok: true,
+    changed: [],
+    message:
+      "built the helper, signed with the hardened runtime; its Full Disk Access is the owner's act (dt setup macos-voice-memos --item helper-disk-access)",
+  }
 }
 
 export const SETUP_UNIT = Object.freeze({
@@ -304,4 +383,5 @@ export const SETUP_UNIT = Object.freeze({
   inputs: [],
   inspect,
   plan,
+  apply,
 })

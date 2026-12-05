@@ -56,7 +56,8 @@ describe("one reader for the setting", () => {
     // the engine's environment does not carry the spaced line; the doctor still reads it from the file
     const rows = inspect({ root: sb.dir, env: sandboxed({ ...sb.env }) }, { platform: "darwin" }).checks
     const folder = rows.find(r => r.id === "macos.voice-memos-folder")
-    assert.equal(folder?.detail, 'only "Meetings"')
+    // set (read from the file) reads as one folder; the value itself is never printed (cr-dt-011)
+    assert.equal(folder?.detail, "only the folder VOICE_MEMOS_FOLDER names")
   })
 })
 

@@ -13,6 +13,8 @@
 #   npx dt-voice-memos [--dry-run] [--since YYYY-MM-DD] [--folder "<Voice Memos folder>"]
 #   npx dt-voice-memos harden             report the helper: path, sha256, flags, hardened or not; changes nothing
 #   npx dt-voice-memos harden --resign    sign a helper built by 0.1.x in place, after a word typed on a terminal
+#   npx dt-voice-memos build              build the helper when nothing is at its path, hardened; refused when
+#                                         anything is (a new build voids its grant). `dt setup`'s build-helper runs it
 #
 # --since    only memos that started on or after this day. Default: the day after the last memo copied,
 #            or the last 2 days on the first run (older memos usually came in through the inbox already,
@@ -29,6 +31,7 @@
 # Exit: 0 done · 2 usage · 3 the helper did not read the store · 4 the helper is there and cannot be used ·
 #       5 the folder asked for (--folder or VOICE_MEMOS_FOLDER) is not a folder of the store; nothing copied.
 #       harden: 0 hardened, or no helper · 1 not hardened, or nothing was changed.
+#       build: 0 built · 1 refused (something is at the helper's path) or the build failed; nothing put in place.
 set -euo pipefail
 [ "$(uname)" = Darwin ] || { echo "dt-voice-memos reads Apple Voice Memos and runs on macOS only" >&2; exit 2; }
 
@@ -43,6 +46,10 @@ if [ "${1:-}" = harden ]; then
 		esac
 		shift
 	done
+elif [ "${1:-}" = build ]; then
+	# `build` takes nothing: it builds the helper when nothing is at its path, and does nothing else
+	MODE=build; shift
+	[ $# -eq 0 ] || { echo "unknown argument: $1" >&2; exit 2; }
 fi
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -253,6 +260,18 @@ harden() {
 if [ "$MODE" = harden ]; then
 	harden && exit 0
 	exit 1
+fi
+
+# ── build ────────────────────────────────────────────────────────────────────────────────────────
+# The one act that makes the helper, outside a copy: refused when anything is at the helper's path, so a helper
+# that may hold a grant is never built over. It starts nothing, reads no store and loads no job.
+if [ "$MODE" = build ]; then
+	if helper_there; then
+		echo "a helper is already at the helper's path: it is never rebuilt (a new build voids its Full Disk Access grant); nothing was changed" >&2
+		exit 1
+	fi
+	build_helper
+	exit 0
 fi
 
 # ── the copy ─────────────────────────────────────────────────────────────────────────────────────

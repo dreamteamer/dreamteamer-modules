@@ -25,7 +25,7 @@ import {
   sha256,
   type Sandbox,
 } from "./helpers.ts"
-import { UNIT_ID, SETUP_UNIT, inspect, plan } from "../lib/voiceMemosSetup.ts"
+import { UNIT_ID, SETUP_UNIT, inspect, plan, apply } from "../lib/voiceMemosSetup.ts"
 import { CSRUTIL, spawnRun, systemProtection, writeLastRun, type LastRun, type Run } from "../lib/helper.ts"
 import {
   virginWorkspace,
@@ -58,7 +58,7 @@ function pathWith(sb: Sandbox, names: string[], dir = "path") {
   for (const name of names) fs.writeFileSync(path.join(bin, name), "#!/bin/sh\nexit 0\n", { mode: 0o755 })
   return bin
 }
-const EVERY_TOOL = ["sqlite3", "launchctl", "codesign", "swiftc", "ffmpeg"]
+const EVERY_TOOL = ["sqlite3", "launchctl", "codesign", "swiftc"]
 const ctxOf = (sb: Sandbox, env: Record<string, string> = {}) => ({
   root: sb.dir,
   env: sandboxed({ ...sb.env, PATH: pathWith(sb, EVERY_TOOL), ...env }),
@@ -116,14 +116,14 @@ const wellFormed = (rows: Row[]) => {
 }
 
 describe("the unit", () => {
-  test("is one read-only unit: an id, no inputs, inspect and plan, and no apply", () => {
+  test("is one unit: an id, no inputs, inspect, plan and the one apply that builds the helper", () => {
     assert.equal(UNIT_ID, "macos-voice-memos")
     assert.equal(SETUP_UNIT.id, UNIT_ID)
     assert.equal(SETUP_UNIT.version, 1)
     assert.deepEqual(SETUP_UNIT.inputs, [])
     assert.equal(SETUP_UNIT.inspect, inspect)
     assert.equal(SETUP_UNIT.plan, plan)
-    assert.ok(!("apply" in SETUP_UNIT), "a unit that only reads has nothing to apply")
+    assert.equal(SETUP_UNIT.apply, apply)
   })
 
   test("inspect is synchronous: a plain function that hands back a plain object", () => {
@@ -134,14 +134,34 @@ describe("the unit", () => {
     assert.ok(Array.isArray(r.checks))
   })
 
-  test("plan is the same rows, no action and nothing needed", () => {
+  test("plan is the same rows and, on a Mac, the one action build-helper: done over a helper, gated on swiftc and codesign", () => {
     const sb = sandbox()
-    fakeHelper(sb)
     const options = { platform: "darwin", run: codesign(HARDENED).run }
+    const fresh = plan(ctxOf(sb), {}, options)
+    assert.deepEqual(
+      fresh.actions.map(a => [a.id, a.state]),
+      [["build-helper", "ready"]]
+    )
+    assert.deepEqual(
+      fresh.actions[0].effects.map(e => e.kind),
+      ["machine"]
+    )
+    assert.deepEqual(fresh.needs, [])
+    const noSwift = plan(
+      ctxOf(sb, { PATH: pathWith(sb, ["sqlite3", "launchctl", "codesign"], "no-swiftc") }),
+      {},
+      options
+    )
+    assert.equal(noSwift.actions[0].state, "blocked")
+    assert.match(noSwift.actions[0].reason, /swiftc and codesign must be on PATH first/)
+    fakeHelper(sb)
     const p = plan(ctxOf(sb), {}, options)
-    assert.deepEqual(p.actions, [])
-    assert.deepEqual(p.needs, [])
+    assert.deepEqual(
+      p.actions.map(a => [a.id, a.state]),
+      [["build-helper", "done"]]
+    )
     assert.deepEqual(p.checks, inspect(ctxOf(sb), options).checks)
+    assert.deepEqual(plan(ctxOf(sb), {}, { ...options, platform: "linux" }).actions, [], "off a Mac nothing to build")
   })
 })
 
@@ -170,7 +190,10 @@ describe("on a Mac, each row and each of its states", () => {
     wellFormed(rows)
     assert.deepEqual(ids(rows), [
       "macos.platform",
-      "macos.tools",
+      "macos.sqlite3",
+      "macos.launchctl",
+      "macos.codesign",
+      "macos.swiftc",
       "macos.helper",
       "macos.system-protection",
       "macos.voice-memos-folder",
@@ -178,7 +201,7 @@ describe("on a Mac, each row and each of its states", () => {
     ])
     assert.equal(row(rows, "macos.platform")?.status, "ready")
     assert.equal(row(rows, "macos.helper")?.status, "missing")
-    assert.match(row(rows, "macos.helper")?.fix ?? "", /npx dt-voice-memos --dry-run/)
+    assert.match(row(rows, "macos.helper")?.fix ?? "", /dt setup macos-voice-memos --item helper-build --allow machine/)
     assert.match(row(rows, "macos.helper")?.fix ?? "", /Full Disk Access/)
     assert.equal(row(rows, "macos.voice-memos-access")?.status, "unverified")
     assert.ok(!fs.existsSync(sb.helperDir), "inspect made the helper folder")
@@ -244,33 +267,32 @@ describe("on a Mac, each row and each of its states", () => {
     assert.match(hardening?.fix ?? "", /npx dt-voice-memos harden --resign/)
   })
 
-  test("tools: all there is configured; a missing one blocks and is named; swiftc counts only while no helper is built; ffmpeg never blocks", () => {
+  test("tools: one row each; all there is configured; a missing one blocks its own row; swiftc counts only while no helper is built", () => {
     const sb = sandbox()
-    const all = row(rowsOf(sb), "macos.tools")
-    assert.equal(all?.status, "configured")
+    const all = rowsOf(sb)
+    for (const tool of ["sqlite3", "launchctl", "codesign", "swiftc"]) {
+      assert.equal(row(all, `macos.${tool}`)?.status, "configured", tool)
+      assert.equal(row(all, `macos.${tool}`)?.detail, "on PATH")
+    }
+    assert.ok(!all.some(r => /ffmpeg/.test(r.detail)), "ffmpeg is the recordings module's requirement, not a row here")
     const none = rowsOf(sb, HARDENED, { PATH: pathWith(sb, [], "none") })
     wellFormed(none)
-    assert.equal(row(none, "macos.tools")?.status, "blocked")
-    for (const tool of ["sqlite3", "launchctl", "codesign", "swiftc"])
-      assert.ok(row(none, "macos.tools")?.detail.includes(tool), tool)
-    assert.match(row(none, "macos.tools")?.fix ?? "", /xcode-select --install/)
-    const noSwift = pathWith(sb, ["sqlite3", "launchctl", "codesign", "ffmpeg"], "no-swiftc")
-    assert.equal(
-      row(rowsOf(sb, HARDENED, { PATH: noSwift }), "macos.tools")?.status,
-      "blocked",
-      "swiftc builds the helper"
-    )
-    const noFfmpeg = pathWith(sb, ["sqlite3", "launchctl", "codesign", "swiftc"], "no-ffmpeg")
-    const quiet = row(rowsOf(sb, HARDENED, { PATH: noFfmpeg }), "macos.tools")
-    assert.equal(quiet?.status, "configured")
-    assert.match(quiet?.detail ?? "", /ffmpeg/)
-    assert.match(quiet?.detail ?? "", /\.qta/)
+    for (const tool of ["sqlite3", "launchctl", "codesign", "swiftc"]) {
+      assert.equal(row(none, `macos.${tool}`)?.status, "blocked", tool)
+      assert.match(row(none, `macos.${tool}`)?.detail ?? "", new RegExp(`${tool} is not on PATH`))
+    }
+    assert.match(row(none, "macos.swiftc")?.fix ?? "", /xcode-select --install/)
+    assert.match(row(none, "macos.codesign")?.fix ?? "", /ships with macOS/)
+    const noSwift = rowsOf(sb, HARDENED, { PATH: pathWith(sb, ["sqlite3", "launchctl", "codesign"], "no-swiftc") })
+    assert.equal(row(noSwift, "macos.swiftc")?.status, "blocked", "swiftc builds the helper")
+    assert.equal(row(noSwift, "macos.sqlite3")?.status, "configured", "one missing tool blocks only its own row")
     fakeHelper(sb)
-    assert.equal(
-      row(rowsOf(sb, HARDENED, { PATH: noSwift }), "macos.tools")?.status,
-      "configured",
-      "a built helper needs no swiftc"
+    const built = row(
+      rowsOf(sb, HARDENED, { PATH: pathWith(sb, ["sqlite3", "launchctl", "codesign"], "no-swiftc") }),
+      "macos.swiftc"
     )
+    assert.equal(built?.status, "configured", "a built helper needs no swiftc")
+    assert.match(built?.detail ?? "", /not needed: the helper is built/)
   })
 
   test("the folder: set is only that folder, unset is every folder and names the setting", () => {
@@ -281,7 +303,8 @@ describe("on a Mac, each row and each of its states", () => {
     assert.match(every?.detail ?? "", /VOICE_MEMOS_FOLDER/)
     const one = row(rowsOf(sb, HARDENED, { VOICE_MEMOS_FOLDER: "Dana's calls" }), "macos.voice-memos-folder")
     assert.equal(one?.status, "configured")
-    assert.ok(one?.detail.includes('only "Dana\'s calls"'))
+    assert.equal(one?.detail, "only the folder VOICE_MEMOS_FOLDER names")
+    assert.ok(!JSON.stringify(one).includes("Dana's calls"), "the setting's value is never printed")
     assert.equal(
       row(rowsOf(sb, HARDENED, { VOICE_MEMOS_FOLDER: "  " }), "macos.voice-memos-folder")?.detail,
       every?.detail
@@ -550,7 +573,7 @@ describe("through the engine, on a packed install", () => {
       assert.match(rows[0], /UNAVAILABLE/)
       const text = rows.join("\n")
       assert.match(text, /✔ platform/)
-      assert.match(text, /✔ tools/)
+      for (const tool of ["sqlite3", "launchctl", "codesign", "swiftc"]) assert.match(text, new RegExp(`✔ ${tool} {2}`))
       assert.match(text, /✔ helper {2}/)
       assert.match(text, /✖ helper hardening {2}signed without the hardened runtime \(flags: adhoc,linker-signed\)/)
       assert.match(text, /fix: a person, in a terminal of their own: npx dt-voice-memos harden --resign/)
@@ -598,7 +621,8 @@ describe("through the engine, on a packed install", () => {
       }
       assert.match(rows[0], /READY/)
       assert.match(rows.join("\n"), /✔ system protection {2}System Integrity Protection is on/)
-      assert.match(rows.join("\n"), /✔ Voice Memos folder {2}only "Meetings"/)
+      assert.match(rows.join("\n"), /✔ Voice Memos folder {2}only the folder VOICE_MEMOS_FOLDER names/)
+      assert.doesNotMatch(doctor.stdout, /Meetings"/, "the setting's value is never printed")
       assert.match(
         rows.join("\n"),
         /✔ Voice Memos access {2}last read \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(dry run\) · since 2026-11-28: 2 to copy, 1 already copied, 0 not downloaded$/m
@@ -621,8 +645,9 @@ describe("through the engine, on a packed install", () => {
       assert.equal(doctor.status, 0, doctor.stderr)
       const rows = section(doctor.stdout)
       assert.match(rows[0], /READY/)
-      assert.equal(rows.length, 2, rows.join("\n"))
+      // beside the platform row, only the module's items, each reading not needed here (they are macOS only)
       assert.match(rows[1], /✔ platform {2}not a Mac, nothing to set up here/)
+      for (const r of rows.slice(2)) assert.match(r, /not needed here/, rows.join("\n"))
       const line = run(root, ["status"], env)
         .stdout.split("\n")
         .filter(l => l.includes(UNIT_ID))
