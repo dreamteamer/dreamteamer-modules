@@ -1,6 +1,7 @@
 # whisper.cpp's command line: the GPU pass on Apple Silicon. Without it every run takes the CPU pass. The unit's
 # download-gpu-weights waits on it, so its state is the unit check recordings.whisper-cli (one evaluator, ESI D8):
-# ready on PATH; not there, configured with the reason, so this optional tool never holds the recordings line back.
+# ready on PATH; not there, missing. Optional with no default, so the engine's fold skips it and this tool never
+# holds the recordings line back (ESI Q12).
 name: whisper-cli
 description: Runs the GPU pass (whisper.cpp on Metal) on Apple Silicon; without it transcription runs on the CPU.
 kind: tool

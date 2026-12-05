@@ -1,8 +1,10 @@
 // cr-dt-011 test-stage fix pass, issue "on Apple Silicon without whisper-cli the recordings status line counts the
 // optional GPU items as missing": an optional item never counts as missing in its unit's status fold. On Apple
 // Silicon without whisper-cli, and without the GPU pass's weights, the two optional GPU-pass rows (whisper-cli and
-// the GPU model) never read ready and never hold the recordings line back; the CPU pass's own rows still do.
-// whisper-cli is a precondition of download-gpu-weights, so it is a split unit check its item names (ESI D8).
+// the GPU model) read missing, never ready, and never hold the recordings line back: the engine's fold skips an
+// absent optional item with no default (ESI Q12, plan 2 Task 8, which reverted the configured workaround). The CPU
+// pass's own rows still count. whisper-cli is a precondition of download-gpu-weights, so it is a split unit check
+// its item names (ESI D8).
 //
 // The unit half runs on any machine (the machine is passed in); the engine half spawns the candidate `dt` in a
 // throwaway workspace and HOME under the system temp folder, and runs only where the GPU pass can: Apple Silicon.
@@ -29,7 +31,6 @@ const tmp = (p: string) => {
 const SILICON = { platform: "darwin", arch: "arm64" }
 const INTEL = { platform: "darwin", arch: "x64" }
 const OPTIONAL = ["recordings.whisper-cli", "recordings.gpu-weights"]
-const COUNTED = ["missing", "unverified", "blocked"]
 const GGML = path.join("models", "whisper-ggml", "ggml-ivrit-large-v3-turbo.bin")
 
 function machine(tools: string[]) {
@@ -47,15 +48,13 @@ function machine(tools: string[]) {
 const rows = (ctx: any, m: any) => Object.fromEntries(inspect(ctx, m).checks.map(c => [c.id, c]))
 const action = (ctx: any, m: any, id: string) => (plan(ctx, {}, m) as any).actions.find((a: any) => a.id === id)
 
-describe("cr-dt-011 ts1 optional-gpu: the unit's optional GPU-pass rows never count as missing", () => {
-  test("cr-dt-011 ts1 optional-gpu: Apple Silicon without whisper-cli or the weights: both rows read neither ready nor counted, and say why", () => {
+describe("cr-dt-011 ts1 optional-gpu: the unit's optional GPU-pass rows read missing when not there", () => {
+  test("cr-dt-011 ts1 optional-gpu: Apple Silicon without whisper-cli or the weights: both rows read missing, never ready, and name their fix", () => {
     const { ctx } = machine(["uv", "ffmpeg"])
     const r = rows(ctx, SILICON)
     for (const id of OPTIONAL) {
       assert.ok(r[id], `${id} has a row on Apple Silicon`)
-      assert.notEqual(r[id].status, "ready", `${id} never reads ready while it is not there`)
-      assert.ok(!COUNTED.includes(r[id].status), `${id} counts in the fold: ${r[id].status} — ${r[id].detail}`)
-      assert.match(r[id].detail, /optional/, `${id}'s detail says it is optional`)
+      assert.equal(r[id].status, "missing", `${id}: ${r[id].status} — ${r[id].detail}`)
       assert.ok(r[id].fix, `${id} still names its fix`)
     }
     assert.match(r["recordings.whisper-cli"].detail, /not on PATH/)
@@ -73,8 +72,7 @@ describe("cr-dt-011 ts1 optional-gpu: the unit's optional GPU-pass rows never co
     const r = rows(ctx, SILICON)
     assert.equal(r["recordings.whisper-cli"].status, "ready")
     assert.equal(r["recordings.whisper-cli"].detail, "on PATH")
-    assert.ok(!COUNTED.includes(r["recordings.gpu-weights"].status))
-    assert.notEqual(r["recordings.gpu-weights"].status, "ready")
+    assert.equal(r["recordings.gpu-weights"].status, "missing")
     assert.equal(action(ctx, SILICON, "download-gpu-weights").state, "ready", "not there: the download is offered")
     fs.mkdirSync(path.dirname(path.join(home, GGML)), { recursive: true })
     fs.writeFileSync(path.join(home, GGML), "")
@@ -107,13 +105,12 @@ describe(
       assert.doesNotMatch(line, /whisper-cli|GPU/i, line)
     })
 
-    test("cr-dt-011 ts1 optional-gpu: their items read neither ready nor counted, and dt doctor shows each once", () => {
+    test("cr-dt-011 ts1 optional-gpu: their items read missing, never ready, and dt doctor shows each once", () => {
       const all = items(p)
       for (const id of ["whisper-cli", "transcription-gpu-weights"]) {
         const it = all.get(id)
         assert.ok(it, id)
-        assert.notEqual(it.state, "ready", `${id}: ${it.state} — ${it.detail}`)
-        assert.ok(!COUNTED.includes(it.state), `${id}: ${it.state} — ${it.detail}`)
+        assert.equal(it.state, "missing", `${id}: ${it.state} — ${it.detail}`)
         assert.match(it.next, new RegExp(`dt setup recordings --item ${id}`), "/setup:run is still offered")
       }
       const { rows: shown, out } = doctorRows(p)

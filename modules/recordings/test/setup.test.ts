@@ -127,9 +127,9 @@ describe("the unit, pure", () => {
       ],
       "off Apple Silicon the GPU pass's weights have no row: their item reads not needed here"
     )
-    // on Apple Silicon the two optional GPU-pass rows read configured, never missing: they never hold the fold
-    assert.equal(statusOf(inspect(ctx, SILICON).checks)["recordings.whisper-cli"], "configured")
-    assert.equal(statusOf(inspect(ctx, SILICON).checks)["recordings.gpu-weights"], "configured")
+    // on Apple Silicon the two optional GPU-pass rows read missing when not there; the engine's fold skips them
+    assert.equal(statusOf(inspect(ctx, SILICON).checks)["recordings.whisper-cli"], "missing")
+    assert.equal(statusOf(inspect(ctx, SILICON).checks)["recordings.gpu-weights"], "missing")
   })
 
   test("uv missing reads missing on its own row only; ffmpeg reads on its own", () => {
@@ -210,8 +210,8 @@ describe("the unit, pure", () => {
     assert.equal(waiting.state, "blocked", "no whisper-cli: the weights would never be used")
     assert.match(waiting.reason, /whisper-cli must be on PATH first/)
     const row = inspect(noCli, SILICON).checks.find(c => c.id === "recordings.gpu-weights")
-    assert.equal(row.status, "configured", "an optional item never counts as missing in the unit's fold")
-    assert.match(row.detail, /^not downloaded; optional/)
+    assert.equal(row.status, "missing", "not there: missing, which the engine's fold skips for an optional item")
+    assert.match(row.detail, /^not downloaded; the GPU pass also needs whisper-cli/)
     assert.match(
       row.fix,
       /^brew install whisper-cpp, then dt setup recordings --item transcription-gpu-weights --allow download$/

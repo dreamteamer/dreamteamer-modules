@@ -7,9 +7,10 @@
 // the unit performs names exactly one check and one action here: `recordings.ffmpeg` and `recordings.uv` (the
 // venv waits on both), `recordings.venv` and `provision-venv`, and one check and one download per model —
 // `whisper-model`, `diarization-segmentation`, `diarization-embedding` and, where the GPU pass can run,
-// `recordings.gpu-weights` (the transcription-gpu-weights item) and the `recordings.whisper-cli` it waits on. Those two GPU-pass rows are optional: not there,
-// they read configured with the reason, so they never hold the unit's line back. The keys TRANSCRIPTION_HOME, FILES_FOLDER and INBOX_FOLDERS are items the engine probes and
-// writes into .env itself, so the unit asks for no input and writes no key; it only judges a home the person
+// `recordings.gpu-weights` (the transcription-gpu-weights item) and the `recordings.whisper-cli` it waits on.
+// Those two GPU-pass rows are optional: not there, they read missing, and the engine's fold skips them, so they
+// never hold the unit's line back. The keys TRANSCRIPTION_HOME, FILES_FOLDER and INBOX_FOLDERS are items the
+// engine probes and writes into .env itself, so the unit asks for no input and writes no key; it only judges a home the person
 // names (`--input TRANSCRIPTION_HOME=…`) before the engine writes it, so nothing is provisioned inside the
 // workspace.
 //
@@ -246,8 +247,7 @@ function pinnedFileCheck(id: string, title: string, file: string, p: Pin | undef
   return { id, status: "configured", title, detail: "the pinned file is on disk" }
 }
 
-/** The GPU pass's weights, whole at their pinned size: the one thing that makes download-gpu-weights done. Not there,
- *  their row still reads configured (optional), so the plan reads this, never the row's status. */
+/** The GPU pass's weights, whole at their pinned size: the one thing that makes download-gpu-weights done. */
 function gpuWeightsWhole(home: string, pins: Record<string, Pin>): boolean {
   const gpu = pins[GPU.item]
   return Boolean(gpu) && sizeAt(where.ggml(home)) === gpu.size
@@ -347,10 +347,10 @@ export function inspect(ctx: SetupContext, machine: Machine = {}): { checks: Che
     )
   )
   // The GPU pass's two optional requirements have rows only where the GPU pass can run; elsewhere their items read
-  // not needed here. Each is optional: transcription takes the CPU pass without it. Not there, a row reads
-  // configured with the reason, never ready and never missing, so it never holds the unit's fold back (an optional
-  // item never counts as missing in its unit's status line). whisper-cli is a check of the unit, not the engine's
-  // probe, because download-gpu-weights waits on it (ESI D8: a precondition is split, never dropped).
+  // not needed here. Not there, each reads missing, what it is: its item is optional with no default, so the
+  // engine's fold skips the row and the unit's status line never counts it (ESI Q12). whisper-cli is a check of
+  // the unit, not the engine's probe, because download-gpu-weights waits on it (ESI D8: a precondition is split,
+  // never dropped).
   if (appleSilicon(machine)) {
     const cli = onPath(env, "whisper-cli")
     checks.push(
@@ -358,9 +358,9 @@ export function inspect(ctx: SetupContext, machine: Machine = {}): { checks: Che
         ? { id: "recordings.whisper-cli", status: "ready", title: "whisper-cli", detail: "on PATH" }
         : {
             id: "recordings.whisper-cli",
-            status: "configured",
+            status: "missing",
             title: "whisper-cli",
-            detail: "not on PATH; optional: without it transcription takes the CPU pass",
+            detail: "not on PATH; without it transcription takes the CPU pass",
             fix: "brew install whisper-cpp",
           }
     )
@@ -374,11 +374,11 @@ export function inspect(ctx: SetupContext, machine: Machine = {}): { checks: Che
           }
         : {
             id: "recordings.gpu-weights",
-            status: "configured",
+            status: "missing",
             title: "GPU model",
             detail: cli
-              ? "not downloaded; optional: without it transcription takes the CPU pass"
-              : "not downloaded; optional: without it transcription takes the CPU pass, and the GPU pass also needs whisper-cli",
+              ? "not downloaded"
+              : "not downloaded; the GPU pass also needs whisper-cli, which is not on PATH",
             // the download waits on whisper-cli, so the fix says so
             fix: cli ? fetchFix(GPU.item) : `brew install whisper-cpp, then ${fetchFix(GPU.item)}`,
           }
@@ -475,8 +475,7 @@ export function plan(ctx: SetupContext, inputs: Inputs = {}, machine: Machine = 
   if (inside && givenNow(ctx, inputs.TRANSCRIPTION_HOME)) throw new Error(`${inside} — nothing was written`)
   const gate = (pass: boolean, reason: string) =>
     inside ? { state: "blocked", reason: inside } : pass ? {} : { state: "blocked", reason }
-  // the optional GPU weights read configured whether or not they are there: only their size makes the download done
-  const have = (d: Download) => (d === GPU ? gpuWeightsWhole(home, readPins()) : ok(d.check))
+  const have = (d: Download) => ok(d.check)
   const download = (d: Download, title: string, detail: string, pass = venv, reason = "the venv first") => ({
     id: d.action,
     title,
