@@ -157,6 +157,15 @@ const covPill = j => {
 }
 const personaName = k => (k ? (D.personas?.[k] ?? k) : "")
 
+/** What a journey step's row shows (cr-rnd-005): the system pill, where the step happens — the screen's title, its
+ *  key, or for a step with no screen the command that performs it — and which pill, if any. A screenless step is out of
+ *  scope only so Play skips it: it is not "outside this prototype" and not a stub. Pure: no DOM, no app. */
+export function stepMeta(s, { screenOf, isStub }) {
+  if (s.screenless) return { system: true, where: s.command, pill: null }
+  const where = screenOf(s.screen)?.title ?? s.screen
+  return { system: !!s.system, where, pill: s.outOfScope ? "outOfScope" : isStub(s.screen) ? "stub" : null }
+}
+
 export function openGuide(view = "list", key = null) {
   if (!guide) {
     const dlg = h("dialog", { class: "demo-guide", "aria-label": L("guide") })
@@ -282,10 +291,11 @@ function journeyView(j) {
     h(
       "ol",
       { class: "demo-steps" },
-      j.steps.map((s, i) =>
-        h("li", { class: `demo-step${playing && P.i === i ? " current" : ""}${s.outOfScope ? " out" : ""}` }, [
+      j.steps.map((s, i) => {
+        const m = stepMeta(s, { screenOf, isStub })
+        return h("li", { class: `demo-step${playing && P.i === i ? " current" : ""}${s.outOfScope ? " out" : ""}` }, [
           h("div", {}, [
-            s.system ? h("span", { class: "demo-pill" }, [L("systemStep")]) : null,
+            m.system ? h("span", { class: "demo-pill" }, [L("systemStep")]) : null,
             " ",
             h("b", {}, [tx(s.sentence ?? s.caption ?? s.screen)]),
           ]),
@@ -293,11 +303,11 @@ function journeyView(j) {
           h("div", { class: "demo-muted" }, [
             personaName(s.persona),
             " · ",
-            screenOf(s.screen)?.title ? tx(screenOf(s.screen).title) : s.screen,
+            screenOf(s.screen)?.title ? tx(m.where) : m.where,
             " ",
-            s.outOfScope
+            m.pill === "outOfScope"
               ? h("span", { class: "demo-pill" }, [L("outOfScope")])
-              : isStub(s.screen)
+              : m.pill === "stub"
                 ? h("span", { class: "demo-pill warn" }, [L("stub")])
                 : null,
             s.rules?.length ? ` · § ${s.rules.join(", ")}` : "",
@@ -306,7 +316,7 @@ function journeyView(j) {
             ? null
             : h("button", { type: "button", class: "demo-btn ghost", onClick: () => play(j.key, i) }, [L("playFrom")]),
         ])
-      )
+      })
     ),
     j.acceptance?.length
       ? h("div", { class: "demo-sec" }, [

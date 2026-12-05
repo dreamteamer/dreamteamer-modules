@@ -1,8 +1,6 @@
 name: dealscreen-loan-submissions
-description: >-
-  A commercial real estate loan submission in the DealScreen example: the case its workflow walks. It is the worked
-  example of a journey linked to a workflow; nothing runs on it and it holds no records.
-use_when: never for real work; it is the DealScreen design example
+description: A loan submission in the DealScreen example, the case its workflow walks; it holds no records.
+use_when: a design needs the DealScreen example's case; nothing runs on it.
 fields:
   name:
     type: string
