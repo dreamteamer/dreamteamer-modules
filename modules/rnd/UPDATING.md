@@ -10,6 +10,12 @@ npx dreamteamer check
 
 ---
 
+## 0.14.0 — a journey names its workflow; a system step names its command (cr-rnd-005)
+
+`rnd/user-journeys` gains `workflow` (a reference to `workflows`, which stays an optional peer) and `steps[].command` (a reference to `commands`). `steps[].screen` is no longer required on every step: a person step still needs a screen, a system step needs a screen or a command, and only a system step may name a command. No existing record needs a migration, because every step written before this has a screen. In a prototype, a system step with a command and no screen is exported out of scope: the player lists it by its command, and Play skips it. Nothing to do but the update above.
+
+---
+
 ## 0.13.0 — a story and a journey name their `user_roles`; a step may carry `branch` (cr-rnd-006)
 
 `rnd/user-stories.personas` and `rnd/user-journeys.personas` are renamed `user_roles` (still many
