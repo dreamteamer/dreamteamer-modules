@@ -40,7 +40,13 @@
 		"env": [
 			"GOOGLE_CLIENT_SECRET_PATH",
 			"WORKSPACE_MCP_CREDENTIALS_DIR",
-			"WORK_CALENDARS"
+			{
+				"name": "WORK_CALENDARS",
+				"description": "The work calendars the meetings fetch reads, one row per calendar: calendar id | company | the account that reads it. A workspace's own list: kept in this workspace's .env.",
+				"example": "team@northwind.example | northwind | dana@northwind.example",
+				"scope": "workspace",
+				"input": "rows"
+			}
 		],
 		"dependencies": [
 			"@dreamteamer/meetings"

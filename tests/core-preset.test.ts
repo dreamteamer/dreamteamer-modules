@@ -52,6 +52,9 @@ const CORE_011 = {
   vars: ["FILES_FOLDER", "INBOX_FOLDERS", "SESSIONS_FOLDER"],
 }
 /** The env keys that left core 0.13.0 (cr-modules-018), each with the connector that declares it now. */
+/** The key names a package's `dreamteamer.env` declares: a bare string, or an entry object's `name` (cr-dt-012). */
+const envNames = (m: string): string[] =>
+  (pkgOf(m).dreamteamer.env ?? []).map((e: string | { name: string }) => (typeof e === "string" ? e : e.name))
 const LEFT_013 = { LINKEDIN_USER_AGENT: "connectors-linkedin", WORK_CALENDARS: "connectors-google-workspace" }
 const COLLECTIONS_011 = JSON.parse(
   fs.readFileSync(path.join(ROOT, "tests", "fixtures", "core-0.11-collections.json"), "utf8")
@@ -101,17 +104,17 @@ describe("the preset map", () => {
       items(m)
         .filter(i => /^[A-Z][A-Z0-9_]*$/.test(i.id) && Boolean(i.reference) === reference)
         .map(i => i.id)
-    const env = new Set(MEMBERS.flatMap(m => [...(pkgOf(m).dreamteamer.env ?? []), ...keyed(m, false)]))
+    const env = new Set(MEMBERS.flatMap(m => [...envNames(m), ...keyed(m, false)]))
     const vars = new Set(MEMBERS.flatMap(m => [...(pkgOf(m).dreamteamer.vars ?? []), ...keyed(m, true)]))
     for (const k of CORE_011.env.filter(k => !(k in LEFT_013))) assert.ok(env.has(k), `no member declares env ${k}`)
     for (const k of CORE_011.vars) assert.ok(vars.has(k), `no member declares var ${k}`)
     for (const [k, connector] of Object.entries(LEFT_013)) {
       assert.deepEqual(
-        MEMBERS.filter(m => (pkgOf(m).dreamteamer.env ?? []).includes(k)),
+        MEMBERS.filter(m => envNames(m).includes(k)),
         [],
         `a core member still declares ${k}`
       )
-      assert.ok((pkgOf(connector).dreamteamer.env ?? []).includes(k), `${connector} does not declare ${k}`)
+      assert.ok(envNames(connector).includes(k), `${connector} does not declare ${k}`)
     }
   })
   test("the tarball ships exactly README.md, UPDATING.md, nav.yaml and package.json", () => {

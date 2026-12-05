@@ -10,11 +10,11 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
 import { spawnSync } from "node:child_process"
-import { cleanup, run } from "../../../tests/helpers/workspace.ts"
-import { assertTempHome, tempHome } from "../../../tests/helpers/tempHome.ts"
-import { layeredWorkspace, userHome, spawnEnv, withHome, standIn } from "../../../tests/helpers/layered.ts"
-import { fixtureStore } from "../../connectors-macos/test/helpers.ts"
-import { SETUP_UNIT as MEETINGS_UNIT } from "../../connectors-google-workspace/lib/meetingsSetup.ts"
+import { cleanup, run } from "./helpers/workspace.ts"
+import { assertTempHome, tempHome } from "./helpers/tempHome.ts"
+import { layeredWorkspace, userHome, spawnEnv, withHome, standIn } from "./helpers/layered.ts"
+import { fixtureStore } from "../modules/connectors-macos/test/helpers.ts"
+import { SETUP_UNIT as MEETINGS_UNIT } from "../modules/connectors-google-workspace/lib/meetingsSetup.ts"
 
 after(cleanup)
 
@@ -183,6 +183,13 @@ process.on("SIGTERM", () => process.exit(0))
     })
     assert.equal(r.status, 0, r.stderr + r.stdout)
     assert.match(r.stdout, /field-guide/)
+  })
+
+  test("doctor warns that WORK_CALENDARS, scope workspace, is held in the user file", () => {
+    const r = run(root, ["doctor"], spawnEnv(home))
+    const out = r.stdout + r.stderr
+    assert.match(out, /WORK_CALENDARS[^\n]*scope: workspace, but the user file holds it/, out)
+    assert.match(out, /dt env move WORK_CALENDARS --to workspace/)
   })
 
   test("the workspace's own env file was never written by these reads", () => {

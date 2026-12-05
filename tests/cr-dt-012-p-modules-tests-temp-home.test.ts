@@ -8,9 +8,9 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { assertTempHome, accountHome, tempHome, writeUserEnv } from "../../../tests/helpers/tempHome.ts"
-import { virginWorkspace, cleanup } from "../../../tests/helpers/workspace.ts"
-import { folderSetting } from "../../connectors-macos/lib/folderSetting.ts"
+import { assertTempHome, accountHome, tempHome, writeUserEnv } from "./helpers/tempHome.ts"
+import { virginWorkspace, cleanup } from "./helpers/workspace.ts"
+import { folderSetting } from "../modules/connectors-macos/lib/folderSetting.ts"
 
 after(cleanup)
 

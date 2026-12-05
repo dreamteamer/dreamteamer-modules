@@ -10,11 +10,11 @@ import path from "node:path"
 import { spawnSync } from "node:child_process"
 import { pathToFileURL } from "node:url"
 import * as engine from "dreamteamer"
-import { cleanup } from "../../../tests/helpers/workspace.ts"
-import { tempHome } from "../../../tests/helpers/tempHome.ts"
-import { layeredWorkspace, userHome, spawnEnv, withHome } from "../../../tests/helpers/layered.ts"
-import { bind } from "../../proofs/src/engine.ts"
-import { envKeys, resolveRequires } from "../../proofs/src/prove.ts"
+import { cleanup } from "./helpers/workspace.ts"
+import { tempHome } from "./helpers/tempHome.ts"
+import { layeredWorkspace, userHome, spawnEnv, withHome } from "./helpers/layered.ts"
+import { bind } from "../modules/proofs/src/engine.ts"
+import { envKeys, resolveRequires } from "../modules/proofs/src/prove.ts"
 
 after(cleanup)
 

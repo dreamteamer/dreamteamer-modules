@@ -44,4 +44,5 @@ test("three rows in this workspace's .env and one added by dt env add: the calen
   assert.equal(listed.status, 0, listed.stderr)
   const row = JSON.parse(listed.stdout).rows.find((x: { key: string }) => x.key === "WORK_CALENDARS")
   assert.equal(row.source, "workspace")
+  assert.equal(row.rows, 4, "dt env counts the rows of a key declared input: rows (Task 4)")
 })
