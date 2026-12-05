@@ -21,6 +21,7 @@
 // durations (674 s) was the whole run (725 s), node 20, run 41100010853. Most of these files wait on
 // git, npm and dt subprocesses rather than burning CPU, so two at a time on two cores is not a loss.
 import { spawnSync } from "node:child_process"
+import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { ROOT, collect, forModule, needsBrowser, shard } from "./test-files.ts"
@@ -83,12 +84,34 @@ if (built.status !== 0) {
   process.exit(built.status ?? 1)
 }
 
+// ⚠ ONE TEMPORARY HOME PER RUN (cr-dt-012). The engine reads a user env file under the home folder
+// (`~/.config/dreamteamer/env`, `%APPDATA%\dreamteamer\env`), under every workspace's own `.env`. A suite run with
+// a person's home would read their keys into every fixture, and a test that writes a key would change them. So
+// HOME, USERPROFILE and APPDATA name one fresh folder, exported as DT_TEST_HOME, removed after the run whatever
+// it did; `tests/helpers/tempHome.ts` is the check a test makes before it reaches the engine's env reader.
+// npm's cache stays where it was, so installs from it keep working offline.
+const testHome = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "dtm-test-home-")))
+const homeEnv = {
+  HOME: testHome,
+  USERPROFILE: testHome,
+  APPDATA: path.join(testHome, "AppData", "Roaming"),
+  DT_TEST_HOME: testHome,
+  npm_config_cache: process.env.npm_config_cache || path.join(os.homedir(), ".npm"),
+}
+const removeHome = () => fs.rmSync(testHome, { recursive: true, force: true })
+for (const sig of ["SIGINT", "SIGTERM"] as const)
+  process.on(sig, () => {
+    removeHome()
+    process.exit(130)
+  })
+
 console.log(
   `${files.length} test files, ${concurrency} at a time${shardArg ? `, shard ${shardArg}` : ""}${mod ? `, module ${mod}` : ""}`
 )
 const r = spawnSync(process.execPath, ["--test", `--test-concurrency=${concurrency}`, ...files], {
   stdio: "inherit",
   cwd: ROOT,
-  env: { ...process.env, ...(mod ? { DT_RELEASE_MODULE: mod } : {}) },
+  env: { ...process.env, ...homeEnv, ...(mod ? { DT_RELEASE_MODULE: mod } : {}) },
 })
+removeHome()
 process.exit(r.status ?? 1)

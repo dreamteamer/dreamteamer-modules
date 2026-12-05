@@ -15,6 +15,7 @@ import cp from "node:child_process"
 import { syncBuiltinESMExports } from "node:module"
 import { fileURLToPath } from "node:url"
 import { inspect, plan, parseRow, SETUP_UNIT } from "../lib/meetingsSetup.ts"
+import { tempHome } from "../../../tests/helpers/tempHome.ts"
 import {
   virginWorkspace,
   packedInto,
@@ -26,7 +27,7 @@ import {
 } from "../../../tests/helpers/workspace.ts"
 
 /** Git with this machine's global and system configuration kept out, so fixtures behave the same anywhere. */
-const ISOLATED = { PATH: process.env.PATH, HOME: os.tmpdir(), GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: os.devNull }
+const ISOLATED = { PATH: process.env.PATH, HOME: tempHome("git-HOME-"), GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: os.devNull }
 const git = (cwd, ...args) => {
   const r = cp.spawnSync("git", args, { cwd, encoding: "utf8", env: ISOLATED })
   assert.equal(r.status, 0, r.stderr)

@@ -9,6 +9,7 @@ import path from "node:path"
 import { execFileSync } from "node:child_process"
 import { SETUP_UNIT, calendarsDigest, type MeetingsAction } from "../lib/meetingsSetup.ts"
 import { parseWorkCalendars } from "../skills/fetching-meetings/bin/gcal.mts"
+import { tempHome } from "../../../tests/helpers/tempHome.ts"
 import {
   virginWorkspace,
   packedInto,
@@ -37,7 +38,7 @@ function repo() {
 }
 const ctxFor = (root, env = {}) => ({
   root,
-  env: { PATH: process.env.PATH, HOME: root, ...env },
+  env: { PATH: process.env.PATH, HOME: tempHome("dtm-meet-HOME-"), ...env },
   tty: false,
   receiptDir: path.join(root, ".dreamteamer", "setup", "meetings"),
 })

@@ -9,6 +9,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { virginWorkspace, packedInto, closure, run, cleanup } from "../../../tests/helpers/workspace.ts"
+import { tempHome } from "../../../tests/helpers/tempHome.ts"
 
 const made = []
 after(() => {
@@ -28,7 +29,7 @@ describe("connectors-google-workspace, installed with its closure", () => {
     root = virginWorkspace()
     // .env out of Git, the way a person keeps it: the engine refuses to write a .env git would commit
     fs.appendFileSync(path.join(root, ".gitignore"), ".env\n")
-    env = { HOME: tmp("dtm-HOME-") }
+    env = { HOME: tempHome("dtm-HOME-") }
     const from = packedInto(tmp("dtm-from-"), ...closure("connectors-google-workspace"))
     const r = run(root, ["install", "@dreamteamer/connectors-google-workspace", "--from", from, "--no-input"], env)
     assert.ok(r.status === 0 || r.status === 3, `install exit ${r.status}\n${r.stderr}\n${r.stdout.slice(-800)}`)
