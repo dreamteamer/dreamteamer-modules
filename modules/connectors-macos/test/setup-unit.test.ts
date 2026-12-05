@@ -219,14 +219,16 @@ describe("on a Mac, each row and each of its states", () => {
     assert.match(helper?.fix ?? "", /never rebuild/)
   })
 
-  test("the helper: built and executable is configured, with its path and the day it was built", () => {
+  test("the helper: built and executable is configured, named by its key (never the folder's value), with the day it was built", () => {
     const sb = sandbox()
     fakeHelper(sb)
     const built = new Date(2026, 10, 17, 9, 30)
     fs.utimesSync(sb.helper, built, built)
     const helper = row(rowsOf(sb), "macos.helper")
     assert.equal(helper?.status, "configured")
-    assert.ok(helper?.detail.includes(sb.helper))
+    // VOICE_MEMOS_HELPER_DIR is set in the sandbox: the row names the key, never its value (cr-dt-011 cr1)
+    assert.ok(!helper?.detail.includes(sb.helperDir), "the folder's value is printed")
+    assert.match(helper?.detail ?? "", /voice-memos-helper in the folder VOICE_MEMOS_HELPER_DIR names/)
     assert.match(helper?.detail ?? "", /built 2026-11-17/)
   })
 
@@ -366,7 +368,10 @@ describe("on a Mac, each row and each of its states", () => {
       assert.equal(a.status, "missing")
       assert.match(a.detail, /did not read the store at \d{4}-\d{2}-\d{2} \d{2}:\d{2}/)
       assert.match(a.fix ?? "", /Full Disk Access/)
-      assert.ok(a.fix?.includes(sb.helper), "the fix does not name the one file to grant")
+      // the one file to grant, named by its key; harden prints its full path (cr-dt-011 cr1)
+      assert.match(a.fix ?? "", /add the voice-memos-helper in the folder VOICE_MEMOS_HELPER_DIR names/)
+      assert.match(a.fix ?? "", /npx dt-voice-memos harden/)
+      assert.ok(!a.fix?.includes(sb.helperDir), "the fix prints the folder's value")
       assert.match(a.fix ?? "", /switch it on/)
       assert.match(a.fix ?? "", /already listed and on, switch it off and on/)
     })

@@ -74,6 +74,24 @@ const when = (at: string) => {
   return `${day(d)} ${two(d.getHours())}:${two(d.getMinutes())}`
 }
 
+/** The helper as a row names it. VOICE_MEMOS_HELPER_DIR's value is never printed (ESI, no value printed): set,
+ *  the row names the key and the file, and `npx dt-voice-memos harden` prints the exact path the grant needs;
+ *  unset, it names the item's declared default in its ~ form. `chmod` is the fix that makes it executable. */
+function shownHelper(env: SetupContext["env"]): { name: string; grantee: string; chmod: string } {
+  if (env.VOICE_MEMOS_HELPER_DIR) {
+    const name = "the voice-memos-helper in the folder VOICE_MEMOS_HELPER_DIR names"
+    const where = "npx dt-voice-memos harden, run with that VOICE_MEMOS_HELPER_DIR, prints its full path"
+    return { name, grantee: `${name} (${where})`, chmod: `chmod u+x on ${name} (${where})` }
+  }
+  const rel = "Library/Application Support/dreamteamer/voice-memos-helper/voice-memos-helper"
+  return { name: `~/${rel}`, grantee: `"~/${rel}"`, chmod: `chmod u+x ~/"${rel}"` }
+}
+/** A message with the helper's path, as the tool printed it, put as the row names the helper. */
+const unvalued = (text: string, env: SetupContext["env"], helper: string) =>
+  env.VOICE_MEMOS_HELPER_DIR
+    ? text.split(helper).join(shownHelper(env).name).split(env.VOICE_MEMOS_HELPER_DIR).join("VOICE_MEMOS_HELPER_DIR")
+    : text
+
 export function inspect(ctx: SetupContext, options: Options = {}): { checks: Check[] } {
   const env = ctx.env ?? {}
   const platform = options.platform ?? process.platform
@@ -92,6 +110,7 @@ export function inspect(ctx: SetupContext, options: Options = {}): { checks: Che
   const home = env.HOME || os.homedir()
   const helper = helperPath(env, home)
   const state = helperState(helper, run)
+  const shown = shownHelper(env)
   const checks: Check[] = [{ id: "macos.platform", status: "ready", title: "platform", detail: "macOS" }]
 
   // ── the tools a copy runs, one row each: swiftc only while there is no helper to build ──────────
@@ -119,23 +138,23 @@ export function inspect(ctx: SetupContext, options: Options = {}): { checks: Che
       id: "macos.helper",
       status: "missing",
       title: "helper",
-      detail: `not built on this Mac (${helper})`,
-      fix: `dt setup ${UNIT_ID} --item helper-build --allow machine   (builds it once, signed with the hardened runtime); then System Settings > Privacy & Security > Full Disk Access: add that one file and switch it on`,
+      detail: `not built on this Mac (${shown.name})`,
+      fix: `dt setup ${UNIT_ID} --item helper-build --allow machine   (builds it once, signed with the hardened runtime); then System Settings > Privacy & Security > Full Disk Access: add that one file, ${shown.grantee}, and switch it on`,
     })
   else if (!state.executable)
     checks.push({
       id: "macos.helper",
       status: "blocked",
       title: "helper",
-      detail: `there but not executable (${helper})`,
-      fix: `chmod u+x "${helper}"   (never rebuild it: a new build voids its grant)`,
+      detail: `there but not executable (${shown.name})`,
+      fix: `${shown.chmod}   (never rebuild it: a new build voids its grant)`,
     })
   else
     checks.push({
       id: "macos.helper",
       status: "configured",
       title: "helper",
-      detail: `${helper}${state.built ? ` · built ${day(state.built)}` : ""}`,
+      detail: `${shown.name}${state.built ? ` · built ${day(state.built)}` : ""}`,
     })
 
   // ── its signature: no row while there is no helper ────────────────────────────────────────────
@@ -263,7 +282,7 @@ export function inspect(ctx: SetupContext, options: Options = {}): { checks: Che
     access({
       status: "missing",
       detail: `the helper did not read the store at ${when(note.at)}`,
-      fix: `System Settings > Privacy & Security > Full Disk Access: add "${helper}" and switch it on; or, when its entry is already listed and on, switch it off and on; then ${STEP_DRY_RUN}`,
+      fix: `System Settings > Privacy & Security > Full Disk Access: add ${shown.grantee} and switch it on; or, when its entry is already listed and on, switch it off and on; then ${STEP_DRY_RUN}`,
     })
   else if (note.outcome === "failed")
     access({
@@ -280,7 +299,7 @@ export function inspect(ctx: SetupContext, options: Options = {}): { checks: Che
         detail: `the last run was refused at ${when(note.at)}: the helper is ${note.outcome === "not-executable" ? "not executable" : "not hardened"}`,
         fix:
           note.outcome === "not-executable"
-            ? `chmod u+x "${helper}"   (never rebuild it), then ${STEP_DRY_RUN}`
+            ? `${shown.chmod}   (never rebuild it), then ${STEP_DRY_RUN}`
             : `a person, in a terminal of their own: npx dt-voice-memos harden --resign, then the helper's Full Disk Access entry off and on, then ${STEP_DRY_RUN}`,
       })
     else
@@ -366,7 +385,7 @@ export function apply(
     return {
       ok: false,
       changed: [],
-      message: `the build exited ${r.status}: ${r.stderr.trim().split("\n").at(-1) ?? ""}`,
+      message: unvalued(`the build exited ${r.status}: ${r.stderr.trim().split("\n").at(-1) ?? ""}`, env, helper),
     }
   if (!there(helper)) return { ok: false, changed: [], message: "the build exited 0 and left no helper" }
   return {
