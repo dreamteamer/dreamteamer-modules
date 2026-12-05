@@ -39,11 +39,15 @@ export function driveRows(ws: Workspace, store: InstanceType<Api["Store"]>) {
 
 type DriveRow = ReturnType<typeof driveRows>[number]
 
-const describe = (r: DriveRow) =>
+/** A drive's state in words. `dt files status` lists the folder — that is its job; the doctor's detail names the
+ *  drive and the key its path reads, never the folder (cr-dt-012, line 3: an ordinary path in no other listing). */
+const describe = (r: DriveRow, { forDoctor = false } = {}) =>
   r.skipped
     ? r.skipped
     : !r.exists
-      ? `${r.path} does not exist on this machine`
+      ? forDoctor
+        ? `drive ${r.id}: ${r.vars.length ? `the folder ${r.vars.join(" and ")} name${r.vars.length > 1 ? "" : "s"}` : "its folder"} does not exist on this machine`
+        : `${r.path} does not exist on this machine`
       : `${r.entries} entries · ${r.missing} missing · ${r.cloudOnly} cloud-only · ${r.last_synced ? `synced ${r.last_synced}` : "never synced"}`
 
 /** `dt files status [--json]` */
@@ -75,16 +79,17 @@ export function doctorFiles({ root, ws, dt: api }: ExtensionContext): DoctorRow[
   }
   return driveRows(ws, store).map(r => {
     const label = `drive ${r.id}`
-    if (r.skipped || !r.exists) return { label, state: "bad", detail: describe(r), fix: fixFor(r) }
-    if (!r.last_synced) return { label, state: "warn", detail: describe(r), fix: `dreamteamer files sync ${r.id}` }
+    if (r.skipped || !r.exists) return { label, state: "bad", detail: describe(r, { forDoctor: true }), fix: fixFor(r) }
+    if (!r.last_synced)
+      return { label, state: "warn", detail: describe(r, { forDoctor: true }), fix: `dreamteamer files sync ${r.id}` }
     if (r.cloudOnly)
       return {
         label,
         state: "warn",
-        detail: describe(r),
+        detail: describe(r, { forDoctor: true }),
         fix: "open the folder in the sync client and keep it available offline to hash and preview those files",
       }
-    return { label, state: "ok", detail: describe(r) }
+    return { label, state: "ok", detail: describe(r, { forDoctor: true }) }
   })
 }
 

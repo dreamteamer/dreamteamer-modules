@@ -10,7 +10,7 @@ import { SETUP_UNIT as MEETINGS_UNIT } from "./meetingsSetup.ts"
 export const apiVersion = 1
 
 export const USAGE =
-  "  google-setup inspect|plan [--account <email>]…|apply create-credential-store --target <dir> --parent-id <id> --workspace <root>  [--json]   Google Workspace setup: local checks, next steps and their effects (SETUP.md)"
+  "  google-setup inspect|plan [--account <email>]…|apply create-credential-store --target-id <id> --parent-id <id> --workspace <root>  [--json]   Google Workspace setup: local checks, next steps and their effects (SETUP.md)"
 
 const take = (argv: string[], name: string) => {
   const values: string[] = []
@@ -56,10 +56,11 @@ export function setupCommand({
   try {
     const verb = args[0]
     const allowed = (
-      { inspect: [] as string[], plan: ["--account"], apply: ["--workspace", "--target", "--parent-id"] } as Record<
-        string,
-        string[]
-      >
+      {
+        inspect: [] as string[],
+        plan: ["--account"],
+        apply: ["--workspace", "--target", "--target-id", "--parent-id"],
+      } as Record<string, string[]>
     )[verb]
     if (!allowed) throw new SetupRefusal("usage", `Expected inspect, plan or apply.\n${USAGE}`)
     const positional: string[] = []
@@ -80,6 +81,7 @@ export function setupCommand({
         action: positional[0],
         workspace: take(args, "--workspace")[0],
         target: take(args, "--target")[0],
+        targetId: take(args, "--target-id")[0],
         parentId: take(args, "--parent-id")[0],
       })
     out(json ? JSON.stringify(result, null, 2) : render(result))

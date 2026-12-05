@@ -11,7 +11,13 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { spawnSync } from "node:child_process"
-import { inspect as inspectLocal, plan as planLocal, apply as applyLocal, type CheckRow } from "./googleSetup.ts"
+import {
+  inspect as inspectLocal,
+  plan as planLocal,
+  apply as applyLocal,
+  STORE_NAMED,
+  type CheckRow,
+} from "./googleSetup.ts"
 import { credentialPath } from "./access.ts"
 
 /** What the engine hands a setup unit. */
@@ -200,18 +206,19 @@ export function apply(
       const r = applyLocal({
         root: ctx.root,
         action: action.id,
-        target: action.preview?.creates,
+        targetId: action.preview?.targetId,
         parentId: action.preview?.parentId,
         workspace: ctx.root,
         env,
         home: homeOf(ctx),
       })
-      const also = action.preview?.also ?? []
+      // the key, never the path (cr-dt-012, line 3); `changed` keeps the made folders, outside the workspace
+      const also = r.changed ? r.made.length - 1 : 0
       return {
         ok: true,
-        changed: r.changed ? [...also, action.preview.creates] : [],
+        changed: r.changed ? r.made : [],
         message: r.changed
-          ? `created ${action.preview.creates} (owner-only${also.length ? `, with ${also.length} parent folder(s)` : ""})`
+          ? `created ${STORE_NAMED} (owner-only${also ? `, with ${also} parent folder(s)` : ""})`
           : `nothing to do — ${r.reason}`,
       }
     }

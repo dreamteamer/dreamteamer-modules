@@ -21,7 +21,7 @@ directory, and each account's consent and live read. Does not own: which calenda
 |---|---|
 | `npx dreamteamer google-setup inspect [--json]` | Local checks only. No write, no network, no process, no secret read. |
 | `npx dreamteamer google-setup plan [--account <email>]… [--json]` | The checks plus next actions, each with its effects, state and exact command. Writes nothing. |
-| `npx dreamteamer google-setup apply create-credential-store --target <dir> --parent-id <id> --workspace <root> [--json]` | Creates exactly the previewed credential directory, owner-only. The only write this module performs. Copy the argv from the plan's `command`. |
+| `npx dreamteamer google-setup apply create-credential-store --target-id <id> --parent-id <id> --workspace <root> [--json]` | Creates exactly the previewed credential directory, owner-only. The only write this module performs. Copy the argv from the plan's `command`. |
 | `npx dt-google doctor --json` | The original four-row report, from the same inspect. |
 | `npx dreamteamer doctor` | Shows this module's local rows under `google-workspace`. Missing setup is a warning, never a failure; the never-locally-verifiable authorization row is left out. |
 
@@ -77,8 +77,10 @@ Re-run `plan` after every action: state comes from what is on disk, never from a
    - the path is inside the workspace, or holds a file or symlink;
    - a directory already exists there but other users can access it. Restrict it yourself after
      reviewing it; it is never reported `done`.
-   An owner-only existing directory is `done`. The preview binds the canonical target and the
-   parent's identity (`--target`, `--parent-id`). `apply` refuses as stale, changing nothing, when the
+   An owner-only existing directory is `done`. The preview binds the canonical target, by a digest of
+   its path, and the parent's identity (`--target-id`, `--parent-id`); it names the store by its key,
+   WORKSPACE_MCP_CREDENTIALS_DIR, never by its path, and `apply` reads the path from that key (`--target
+   <dir>` is still accepted in place of `--target-id`). `apply` refuses as stale, changing nothing, when the
    configured path no longer matches the target, the parent was replaced, or anything appeared at the
    path before the directory was created.
 2. **`authorize-account`** — `runBy: owner`, live. Effects: network (starts the pinned server through

@@ -4,6 +4,7 @@
 // run through the existing `dt-google auth` and `dt-google call` commands — never from here.
 //
 // Read SETUP.md beside this package for the conversation that uses it.
+import crypto from "node:crypto"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -302,6 +303,12 @@ const identity = (p: string) => {
  *  folder is created, inside an existing parent; UNDER the home the missing folders between are made
  *  too, each owner-only, so the declared default (`~/.config/google-workspace-mcp/credentials`) is one
  *  the action can make on a machine that never ran the bridge. */
+/** How a row, an effect and a preview name the credential store: by its key, never its path. */
+export const STORE_NAMED = "the folder WORKSPACE_MCP_CREDENTIALS_DIR names"
+/** A preview's binding to the store's path without printing it: the first 16 hex digits of its SHA-256. */
+export const targetDigest = (target: string): string =>
+  crypto.createHash("sha256").update(target).digest("hex").slice(0, 16)
+
 const present = (p: string) => {
   try {
     fs.lstatSync(p)
@@ -345,7 +352,8 @@ function storeTarget(dir: string | undefined, workspaceRoot: string, platform: s
   if (realParent !== parent || target !== dir.replace(/(.)[\\/]+$/, "$1"))
     return {
       state: "blocked",
-      reason: `The configured path is not canonical (it passes through a symlink or holds . or ..). Configure its canonical form: ${path.join(realParent, path.relative(parent, target))}`,
+      // the key and the rule, never the path (cr-dt-012, line 3): the canonical form is the person's to find
+      reason: "WORKSPACE_MCP_CREDENTIALS_DIR passes through a symlink or holds . or .. — give its canonical form",
     }
   if (!pst.isDirectory()) return { state: "blocked", reason: "The parent of the configured path is not a directory." }
   const posix = platform !== "win32"
@@ -405,7 +413,7 @@ export function plan({
       runBy: "agent",
       effects: [
         between.length
-          ? `machine-file: ${t.make.length} new owner-only folders under your home (${path.relative(realish(home), t.target)}); nothing else is created or changed`
+          ? `machine-file: ${t.make.length} new owner-only folders under your home, the last one the folder WORKSPACE_MCP_CREDENTIALS_DIR names; nothing else is created or changed`
           : "machine-file: one new owner-only directory outside the workspace, inside an existing parent; nothing else is created or changed",
       ],
     }
@@ -414,18 +422,20 @@ export function plan({
         ? {
             ...action,
             state: "ready",
+            // the key, never the path (cr-dt-012, line 3): apply binds to the target by its digest and to the
+            // parent by its device and inode, and reads the path itself from WORKSPACE_MCP_CREDENTIALS_DIR
             preview: {
-              creates: t.target,
-              parent: t.parent,
+              creates: STORE_NAMED,
+              targetId: targetDigest(t.target),
               parentId: t.parentId,
               mode: "0700",
-              ...(between.length ? { also: between } : {}),
+              ...(between.length ? { also: between.length } : {}),
             },
             command: cliArgs(workspace.root, [
               "apply",
               "create-credential-store",
-              "--target",
-              t.target,
+              "--target-id",
+              targetDigest(t.target),
               "--parent-id",
               t.parentId,
             ]),
@@ -521,6 +531,7 @@ export function apply({
   root,
   action,
   target,
+  targetId,
   parentId,
   workspace: claimed,
   env = process.env,
@@ -544,14 +555,17 @@ export function apply({
   const after = () => inspect({ root: workspace.root, env, platform, accessible }).checks
   const step = storeTarget(env.WORKSPACE_MCP_CREDENTIALS_DIR, workspace.root, platform, home)
   const stale = (why: string) => new SetupRefusal("stale", `${why} Nothing was changed; inspect and plan again.`)
-  if (!target || !parentId)
+  if ((!target && !targetId) || !parentId)
     throw new SetupRefusal(
       "usage",
       "apply create-credential-store needs the --target and --parent-id the preview printed."
     )
-  // bound to the preview: the same canonical path, under the same parent directory (device and inode)
+  // bound to the preview: the same canonical path (given, or matched by the preview's digest of it), under the
+  // same parent directory (device and inode)
   const configured = env.WORKSPACE_MCP_CREDENTIALS_DIR && path.resolve(env.WORKSPACE_MCP_CREDENTIALS_DIR)
-  if (configured !== target) throw stale("The configured credential directory is not the one previewed.")
+  if (target ? configured !== target : !configured || targetDigest(configured) !== targetId)
+    throw stale("The configured credential directory is not the one previewed.")
+  target = configured
   if (step.state === "done") return { action, changed: false, reason: step.reason, workspace, checks: after() }
   if (step.state !== "ready") throw new SetupRefusal("blocked", step.reason)
   if (step.parentId !== parentId) throw stale("The parent folder was replaced after the preview.")

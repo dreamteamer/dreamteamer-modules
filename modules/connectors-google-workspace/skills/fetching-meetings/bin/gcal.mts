@@ -62,7 +62,19 @@ const out = (v: unknown) => {
 
 function clientKeys() {
   if (!existsSync(KEYS_PATH)) die("no OAuth client file where GOOGLE_CLIENT_SECRET_PATH points (or at its default)")
-  const j = JSON.parse(readFileSync(KEYS_PATH, "utf8"))
+  // the key, never the path (a secret file's path — cr-dt-012, line 3), whatever stops the read
+  let j
+  try {
+    j = JSON.parse(readFileSync(KEYS_PATH, "utf8"))
+  } catch (e) {
+    die(
+      e.code === "EISDIR"
+        ? "GOOGLE_CLIENT_SECRET_PATH names a folder, not the OAuth client file"
+        : e instanceof SyntaxError
+          ? "the OAuth client file GOOGLE_CLIENT_SECRET_PATH names is not JSON"
+          : `the OAuth client file GOOGLE_CLIENT_SECRET_PATH names cannot be read (${e.code ?? "error"})`
+    )
+  }
   return (
     j.installed ??
     j.web ??

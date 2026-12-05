@@ -490,7 +490,9 @@ export function plan(ctx: SetupContext, inputs: Inputs = {}, machine: Machine = 
     {
       id: "provision-venv",
       title: "provision the pinned Python venv (uv sync)",
-      effects: [{ kind: "machine", detail: "TRANSCRIPTION_HOME/venv — a Python environment from the skill's uv.lock" }],
+      effects: [
+        { kind: "machine", detail: "a Python environment under TRANSCRIPTION_HOME (venv/), from the skill's uv.lock" },
+      ],
       runBy: "engine",
       command: bin ? ["node", bin, "sync"] : null,
       state: ok("recordings.venv") ? "done" : "ready",
@@ -499,17 +501,17 @@ export function plan(ctx: SetupContext, inputs: Inputs = {}, machine: Machine = 
     download(
       cpuDownload("whisper-model"),
       "download the CPU pass's transcription model",
-      "TRANSCRIPTION_HOME/models/whisper-ct2"
+      "a model under TRANSCRIPTION_HOME (models/whisper-ct2/)"
     ),
     download(
       cpuDownload("diarization-segmentation"),
       "download the speaker segmentation model",
-      "TRANSCRIPTION_HOME/models/diarization/segmentation.onnx"
+      "a model under TRANSCRIPTION_HOME (models/diarization/segmentation.onnx)"
     ),
     download(
       cpuDownload("diarization-embedding"),
       "download the speaker embedding model",
-      "TRANSCRIPTION_HOME/models/diarization/embedding.onnx"
+      "a model under TRANSCRIPTION_HOME (models/diarization/embedding.onnx)"
     ),
     // only on Apple Silicon, the one machine the GPU pass runs on, and only once whisper-cli is there to run
     // it: the weights are worth nothing to a machine whose `auto` never picks the GPU pass
@@ -518,7 +520,7 @@ export function plan(ctx: SetupContext, inputs: Inputs = {}, machine: Machine = 
           download(
             GPU,
             "download the GPU pass's transcription model",
-            "TRANSCRIPTION_HOME/models/whisper-ggml",
+            "a model under TRANSCRIPTION_HOME (models/whisper-ggml/)",
             venv && cli,
             venv ? "whisper-cli must be on PATH first (brew install whisper-cpp)" : "the venv first"
           ),

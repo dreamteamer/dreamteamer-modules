@@ -11,7 +11,16 @@ import http from "node:http"
 import https from "node:https"
 import cp from "node:child_process"
 import { syncBuiltinESMExports } from "node:module"
-import { inspect, plan, apply, legacyDoctor, engineDoctorRows, LEGACY_DOCTOR_IDS } from "../lib/googleSetup.ts"
+import {
+  inspect,
+  plan,
+  apply,
+  legacyDoctor,
+  engineDoctorRows,
+  LEGACY_DOCTOR_IDS,
+  STORE_NAMED,
+  targetDigest,
+} from "../lib/googleSetup.ts"
 import { doctor } from "../lib/doctor.ts"
 import activate, { setupCommand, apiVersion } from "../lib/activate.ts"
 
@@ -321,7 +330,14 @@ describe("plan", () => {
     assert.equal(ready.state, "ready")
     const parent = path.dirname(m.storeDir)
     const st = fs.lstatSync(parent, { bigint: true })
-    assert.deepEqual(ready.preview, { creates: m.storeDir, parent, parentId: `${st.dev}:${st.ino}`, mode: "0700" })
+    // the preview names the key, never the path (cr-dt-012, line 3); it binds to the path by its digest
+    assert.deepEqual(ready.preview, {
+      creates: STORE_NAMED,
+      targetId: targetDigest(m.storeDir),
+      parentId: `${st.dev}:${st.ino}`,
+      mode: "0700",
+    })
+    assert.ok(!JSON.stringify(ready.preview).includes(m.storeDir))
     assert.match(ready.effects[0], /^machine-file: one new owner-only directory/)
     assert.deepEqual(ready.command, [
       "npx",
@@ -329,8 +345,8 @@ describe("plan", () => {
       "google-setup",
       "apply",
       "create-credential-store",
-      "--target",
-      m.storeDir,
+      "--target-id",
+      targetDigest(m.storeDir),
       "--parent-id",
       `${st.dev}:${st.ino}`,
       "--workspace",
@@ -357,7 +373,11 @@ describe("plan", () => {
     fs.symlinkSync(path.join(m.base, "secrets"), link)
     const through = step(path.join(link, "credentials"))
     assert.equal(through.state, "blocked")
-    assert.match(through.reason, /not canonical.*secrets[\\/]credentials/)
+    // the key and the rule, never the path (cr-dt-012, line 3)
+    assert.equal(
+      through.reason,
+      "WORKSPACE_MCP_CREDENTIALS_DIR passes through a symlink or holds . or .. — give its canonical form"
+    )
     assert.equal(step(`${m.base}/bin/../secrets/credentials`).state, "blocked")
     const missing = step(path.join(m.base, "no-such-parent", "credentials"))
     assert.equal(missing.state, "blocked")
@@ -460,7 +480,7 @@ describe("apply", () => {
       env,
       action: "create-credential-store",
       workspace: m.root,
-      target: p.creates,
+      targetId: p.targetId,
       parentId: p.parentId,
     })
   test("creates exactly the previewed owner-only directory once; a second run changes nothing", () => {
@@ -542,14 +562,20 @@ describe("apply", () => {
           env: m.env,
           action: "create-credential-store",
           workspace: other.root,
-          target: p.creates,
+          targetId: p.targetId,
           parentId: p.parentId,
         }),
       (e: any) => e.code === "workspace"
     )
     assert.throws(
       () =>
-        apply({ root: m.root, env: m.env, action: "create-credential-store", target: p.creates, parentId: p.parentId }),
+        apply({
+          root: m.root,
+          env: m.env,
+          action: "create-credential-store",
+          targetId: p.targetId,
+          parentId: p.parentId,
+        }),
       (e: any) => e.code === "workspace"
     )
     assert.throws(
