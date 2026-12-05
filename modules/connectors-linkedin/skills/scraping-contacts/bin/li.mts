@@ -22,7 +22,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { createRequire } from "node:module"
-import { pathToFileURL } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
 const IMAGE = "stickerdaniel/linkedin-mcp-server:latest"
 const PROFILE = path.join(os.homedir(), ".linkedin-mcp")
@@ -88,7 +88,7 @@ async function setting(key: string): Promise<string | null> {
       if (path.dirname(d) === d) return null
     }
   }
-  const here = path.dirname(new URL(import.meta.url).pathname)
+  const here = path.dirname(fileURLToPath(import.meta.url))
   const root = up(process.cwd()) ?? up(here)
   if (!root) throw new Error(`no workspace above ${process.cwd()} (no package-lock.json): ${key} cannot be read`)
   const errors: string[] = []
