@@ -296,15 +296,16 @@ describe("the unit, pure", () => {
     fs.symlinkSync(path.join(root, "not-yet"), dangling)
     const bins = fakeBins(["uv", "ffmpeg", "whisper-cli"])
     for (const home of [inside, link, dangling]) {
-      // the home .env already holds: every action listed, blocked, naming the key and never the path
-      const p: any = plan(ctxFor(root, { PATH: bins, TRANSCRIPTION_HOME: home }), {}, SILICON)
+      // the home .env already holds, which the engine also passes as the item's input: every action listed,
+      // blocked, naming the key and never the path (driven through the engine in cr-dt-011-cr1-inside-home)
+      const p: any = plan(ctxFor(root, { PATH: bins, TRANSCRIPTION_HOME: home }), { TRANSCRIPTION_HOME: home }, SILICON)
       assert.ok(p.actions.length >= 5)
       for (const a of p.actions) {
         assert.equal(a.state, "blocked", `${a.id} for ${home}`)
         assert.match(a.reason, /TRANSCRIPTION_HOME resolves inside the workspace/)
         assert.ok(!a.reason.includes(home), "no item value is printed")
       }
-      // the home a person names as the item's input: the plan is refused, so the engine writes nothing to .env
+      // a home the person gives now, other than the env's: the plan is refused, so the engine writes nothing
       assert.throws(
         () => plan(ctxFor(root, { PATH: bins }), { TRANSCRIPTION_HOME: home }, SILICON),
         (e: Error) =>

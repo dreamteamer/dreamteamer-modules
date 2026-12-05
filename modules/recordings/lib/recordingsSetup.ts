@@ -380,6 +380,15 @@ function homeInsideWorkspace(ctx: SetupContext, home: string): string | null {
     : null
 }
 
+/** Whether TRANSCRIPTION_HOME's input is one the engine would write into .env: any value but the one .env holds.
+ *  The unit's env is the shell's with .env filling what it lacks, so a value equal to the env's that the shell
+ *  itself holds is not known to be in .env, and counts as given now. */
+function givenNow(ctx: SetupContext, value: unknown): boolean {
+  if (value === undefined) return false
+  if (value !== ctx.env?.TRANSCRIPTION_HOME) return true
+  return process.env.TRANSCRIPTION_HOME === value
+}
+
 export function plan(ctx: SetupContext, inputs: Inputs = {}, machine: Machine = {}) {
   const home = homeOf(ctx, inputs)
   const judged = { ...ctx, env: { ...ctx.env, TRANSCRIPTION_HOME: home } }
@@ -390,11 +399,14 @@ export function plan(ctx: SetupContext, inputs: Inputs = {}, machine: Machine = 
   const tools = ok("recordings.ffmpeg") && ok("recordings.uv")
   const venv = tools && ok("recordings.venv")
   const inside = homeInsideWorkspace(ctx, home)
-  // A home the person names here is written into .env by the engine (the transcription-home item), and that
+  // A home the person gives now is written into .env by the engine (the transcription-home item), and that
   // write does not wait on this unit's actions. Refusing the plan is the one way to keep an inside home out of
   // .env, where every other reader of TRANSCRIPTION_HOME (the transcriber's own entry) would build inside the
-  // workspace. A home already in .env reads as blocked actions instead, so `dt setup` still lists them.
-  if (inside && inputs.TRANSCRIPTION_HOME !== undefined) throw new Error(`${inside} — nothing was written`)
+  // workspace. The engine fills the input from the unit's env too, so a home .env already holds arrives here
+  // as the input: it reads as blocked actions instead, so `dt setup` still lists them (the engine's write of a
+  // value .env already holds is done, not run). Given now means a flag or a prompt (a value other than the
+  // env's), or the shell's own environment, which the engine would copy into .env.
+  if (inside && givenNow(ctx, inputs.TRANSCRIPTION_HOME)) throw new Error(`${inside} — nothing was written`)
   const gate = (pass: boolean, reason: string) =>
     inside ? { state: "blocked", reason: inside } : pass ? {} : { state: "blocked", reason }
   const download = (item: string, title: string, detail: string, pass = venv, reason = "the venv first") => ({

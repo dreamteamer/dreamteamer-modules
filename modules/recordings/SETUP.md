@@ -15,8 +15,8 @@ dt doctor                                           # every requirement on its o
   `FILES_FOLDER` (required, an existing folder: where recordings are archived), `INBOX_FOLDERS` (optional,
   one root or several separated by commas: where new audio arrives), `TRANSCRIPTION_HOME` (optional, default
   `~/.cache/dreamteamer/transcription`: the venv and the models, outside the workspace and outside
-  `node_modules`, so neither compile nor npm touches them; a home inside the workspace is refused before
-  anything is written) and `TRANSCRIPTION_LANGUAGE` (optional, `auto`, `he` or `en`, default `auto`: the
+  `node_modules`, so neither compile nor npm touches them; a home inside the workspace given now is refused
+  before anything is written, and one `.env` already holds blocks every recordings action, naming the key) and `TRANSCRIPTION_LANGUAGE` (optional, `auto`, `he` or `en`, default `auto`: the
   language a run assumes when it names none; `auto` detects it, and a run's own `--language` still wins).
 - **Tools:** `ffmpeg`, `ffprobe` and `uv` on PATH (`brew install ffmpeg uv`); on Apple Silicon, optionally
   `whisper-cli` (`brew install whisper-cpp`) for the GPU pass.
