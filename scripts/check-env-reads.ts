@@ -134,7 +134,12 @@ function namedEnvConstants(lines: string[], kind: "code" | "py" | "sh"): { what:
     kind === "code"
       ? /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::\s*[\w$]+\s*)?=\s*["'`]\.env["'`]/
       : /^\s*([A-Za-z_]\w*)\s*(?::\s*\w+\s*)?=\s*["']\.env["']/
-  const names = lines.filter(l => !isComment(l, kind)).flatMap(l => decl.exec(l)?.[1] ?? [])
+  const names = lines
+    .filter(l => !isComment(l, kind))
+    .flatMap((l): string[] => {
+      const m = decl.exec(l)
+      return m ? [m[1]] : []
+    })
   if (!names.length) return null
   const any = names.map(n => n.replace(/\$/g, "\\$")).join("|")
   const use =
