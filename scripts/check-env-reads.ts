@@ -16,10 +16,14 @@
 // scanned here; `docs/` is history. That is the scan set, by folder and with this reason, and it is not an
 // exemption: a hit in a shipped file is never exempt by pattern.
 //
-// WHAT COUNTS AS OPENING .env — in code: a path join or resolve ending in ".env", a string ending in "/.env", an
-// fs call on a bare ".env", or a dotenv import; in shell: a sed, grep, awk, cat, source or `.` over a .env path,
-// or a redirect from one. A comment line is not code. Stricter than "reaches an fs read": building the path at
-// all is the step this gate stops, so a message that wants to name the file names `this workspace's .env` instead.
+// WHAT COUNTS AS OPENING .env — in code: a path join or resolve ending in ".env", a string ending in "/.env" or
+// in an interpolation followed by ".env" (`${root}${path.sep}.env`), an fs call on a bare ".env", a constant named
+// for ".env" (`const ENV_FILE = ".env"`) used in a join, a resolve or an fs call, Node's own loaders
+// (`process.loadEnvFile`, `--env-file`), or a dotenv import; in shell: a sed, grep, awk, cat, source or `.` over a
+// .env path, a redirect from one, a .env path built into a word or a variable (`ENVF="$ROOT/.env"`), or
+// `--env-file`. A comment line is not code. Stricter than "reaches an fs read": building the path at all is the
+// step this gate stops, so a message that wants to name the file names `this workspace's .env` instead. A label or
+// a list of file names that holds ".env" without a path around it is not a read.
 //
 // THE ONE EXEMPTION — docker-workspaces' host file, `<DT_HOME or ~/.dreamteamer>/.env` (`src/containers.ts`:
 // `hostEnv`, its setup append, and the two messages that name it). That file holds the container host's own
@@ -56,6 +60,8 @@ const RULES: Record<"code" | "py" | "sh", { what: string; re: RegExp }[]> = {
   code: [
     { what: "a path joined to .env", re: /\b(?:join|resolve)\([^)]*["'`]\.env["'`]\s*\)/ },
     { what: "a string ending in /.env", re: /["'`][^"'`\n]*\/\.env["'`]/ },
+    { what: "a template ending in .env", re: /(?:\}|\\\\)\.env["'`]/ },
+    { what: "Node's own .env loader", re: /\bloadEnvFile\s*\(|--env-file\b/ },
     {
       what: "an fs call on .env",
       re: /\b(?:readFileSync|readFile|createReadStream|openSync|open|existsSync|statSync|accessSync)\(\s*["'`]\.env["'`]/,
@@ -68,6 +74,7 @@ const RULES: Record<"code" | "py" | "sh", { what: string; re: RegExp }[]> = {
   py: [
     { what: "a dotenv import", re: /\bfrom\s+dotenv\s+import\b|\bimport\s+dotenv\b|\bload_dotenv\s*\(/ },
     { what: "a path joined to .env", re: /["']\.env["']\s*\)|\/\s*["']\.env["']/ },
+    { what: "Node's own .env loader", re: /--env-file\b/ },
   ],
   sh: [
     {
@@ -75,6 +82,8 @@ const RULES: Record<"code" | "py" | "sh", { what: string; re: RegExp }[]> = {
       re: /(?:^|[\s;&|(`$])(?:sed|grep|egrep|awk|cat|head|tail|source|\.)\s[^#\n]*\.env(?=["'\s;)|`]|$)/,
     },
     { what: "a redirect from .env", re: /<\s*["']?[^\s"'<>]*\.env(?=["'\s;)|]|$)/ },
+    { what: "a .env path built in shell", re: /(?:\/|=["']?)\.env(?=["'\s;)|`]|$)/ },
+    { what: "Node's own .env loader", re: /--env-file\b/ },
   ],
 }
 
@@ -116,6 +125,25 @@ const isComment = (line: string, kind: "code" | "py" | "sh") => {
   return t.startsWith("#")
 }
 
+/** A constant a file names for ".env" (`const ENV_FILE = ".env"`, `ENV_FILE = ".env"` in Python): the rule that
+ *  catches it used in a join, a resolve or an fs call on a later line. null when the file names none. Shell needs no
+ *  such rule: building a .env path into a variable is already a hit there. */
+function namedEnvConstants(lines: string[], kind: "code" | "py" | "sh"): { what: string; re: RegExp } | null {
+  if (kind === "sh") return null
+  const decl =
+    kind === "code"
+      ? /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::\s*[\w$]+\s*)?=\s*["'`]\.env["'`]/
+      : /^\s*([A-Za-z_]\w*)\s*(?::\s*\w+\s*)?=\s*["']\.env["']/
+  const names = lines.filter(l => !isComment(l, kind)).flatMap(l => decl.exec(l)?.[1] ?? [])
+  if (!names.length) return null
+  const any = names.map(n => n.replace(/\$/g, "\\$")).join("|")
+  const use =
+    kind === "code"
+      ? `\\b(?:join|resolve|readFileSync|readFile|createReadStream|openSync|open|existsSync|statSync|accessSync|loadEnvFile)\\([^)]*(?<![\\w$.])(?:${any})(?![\\w$])`
+      : `(?:\\bjoin\\(|\\bopen\\(|\\bPath\\(|/\\s*)[^)]*(?<![\\w.])(?:${any})(?!\\w)`
+  return { what: `a constant for .env (${names.join(", ")}) opened`, re: new RegExp(use) }
+}
+
 /** Every line of a shipped source that opens `.env` itself, the one exemption left out. */
 export function findEnvReads(root: string): Hit[] {
   const hits: Hit[] = []
@@ -123,10 +151,12 @@ export function findEnvReads(root: string): Hit[] {
     const kind = CODE.test(file) ? "code" : PY.test(file) ? "py" : "sh"
     const exempt = EXEMPT.find(x => x.file === file)
     const lines = fs.readFileSync(path.join(root, file), "utf8").split("\n")
+    const named = namedEnvConstants(lines, kind)
     lines.forEach((text, i) => {
       if (isComment(text, kind)) return
       const rest = exempt ? exempt.expressions.reduce((t, x) => t.split(x).join(""), text) : text
-      for (const rule of RULES[kind])
+      const rules = named ? [...RULES[kind], named] : RULES[kind]
+      for (const rule of rules)
         if (rule.re.test(rest)) {
           hits.push({ file, line: i + 1, what: rule.what, text: text.trim() })
           break
