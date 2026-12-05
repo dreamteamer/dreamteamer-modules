@@ -278,7 +278,8 @@ def download_verified(url, dst, size, sha256):
     """
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     part = dst + ".part"
-    print(f"  downloading {url} -> {dst}", file=sys.stderr)
+    # the source only: the destination lies under TRANSCRIPTION_HOME, and no item value is printed (ESI)
+    print(f"  downloading {url}", file=sys.stderr)
     h = hashlib.sha256()
     got = 0
     try:

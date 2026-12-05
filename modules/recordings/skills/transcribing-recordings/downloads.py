@@ -128,7 +128,8 @@ def _fetch(url, dst, headers=None):
     opener = urllib.request.build_opener(commits)
     req = urllib.request.Request(url, headers=headers or {})
     h, got = hashlib.sha256(), 0
-    print(f"  downloading {url} -> {dst}", file=sys.stderr)
+    # the source only: the destination lies under TRANSCRIPTION_HOME, and no item value is printed (ESI)
+    print(f"  downloading {url}", file=sys.stderr)
     try:
         with opener.open(req) as r, open(dst, "wb") as f:
             c = r.headers.get("X-Repo-Commit")

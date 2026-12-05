@@ -34,13 +34,6 @@
 			"@dreamteamer/meetings"
 		],
 		"extension": "./dist/lib/activate.js",
-		"env": [
-			"TRANSCRIPTION_HOME"
-		],
-		"vars": [
-			"FILES_FOLDER",
-			"INBOX_FOLDERS"
-		],
 		"skills": "dist/skills",
 		"scripts": {
 			"transcribe": "dist/bin/transcribe.js"

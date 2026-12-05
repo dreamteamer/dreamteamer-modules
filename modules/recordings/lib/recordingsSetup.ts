@@ -375,7 +375,7 @@ function realTarget(p: string, depth = 8): string {
  *  reason when the home resolves inside, else null; every action of the plan is gated on it. */
 function homeInsideWorkspace(ctx: SetupContext, home: string): string | null {
   return within(realish(ctx.root), realTarget(expand(home)))
-    ? `TRANSCRIPTION_HOME resolves inside the workspace (${home}) — choose a folder outside it`
+    ? "TRANSCRIPTION_HOME resolves inside the workspace — choose a folder outside it"
     : null
 }
 
@@ -389,6 +389,11 @@ export function plan(ctx: SetupContext, inputs: Inputs = {}, machine: Machine = 
   const tools = ok("recordings.ffmpeg") && ok("recordings.uv")
   const venv = tools && ok("recordings.venv")
   const inside = homeInsideWorkspace(ctx, home)
+  // A home the person names here is written into .env by the engine (the transcription-home item), and that
+  // write does not wait on this unit's actions. Refusing the plan is the one way to keep an inside home out of
+  // .env, where every other reader of TRANSCRIPTION_HOME (the transcriber's own entry) would build inside the
+  // workspace. A home already in .env reads as blocked actions instead, so `dt setup` still lists them.
+  if (inside && inputs.TRANSCRIPTION_HOME !== undefined) throw new Error(`${inside} — nothing was written`)
   const gate = (pass: boolean, reason: string) =>
     inside ? { state: "blocked", reason: inside } : pass ? {} : { state: "blocked", reason }
   const download = (item: string, title: string, detail: string, pass = venv, reason = "the venv first") => ({
@@ -405,22 +410,22 @@ export function plan(ctx: SetupContext, inputs: Inputs = {}, machine: Machine = 
     {
       id: "provision-venv",
       title: "provision the pinned Python venv (uv sync)",
-      effects: [{ kind: "machine", detail: `${home}/venv — a Python environment from the skill's uv.lock` }],
+      effects: [{ kind: "machine", detail: "TRANSCRIPTION_HOME/venv — a Python environment from the skill's uv.lock" }],
       runBy: "engine",
       command: bin ? ["node", bin, "sync"] : null,
       state: ok("recordings.venv") ? "done" : "ready",
       ...gate(tools, "ffmpeg and uv must be on PATH first"),
     },
-    download("whisper-model", "download the CPU pass's transcription model", `${home}/models/whisper-ct2`),
+    download("whisper-model", "download the CPU pass's transcription model", "TRANSCRIPTION_HOME/models/whisper-ct2"),
     download(
       "diarization-segmentation",
       "download the speaker segmentation model",
-      `${home}/models/diarization/segmentation.onnx`
+      "TRANSCRIPTION_HOME/models/diarization/segmentation.onnx"
     ),
     download(
       "diarization-embedding",
       "download the speaker embedding model",
-      `${home}/models/diarization/embedding.onnx`
+      "TRANSCRIPTION_HOME/models/diarization/embedding.onnx"
     ),
     // only on Apple Silicon, the one machine the GPU pass runs on, and only once whisper-cli is there to run
     // it: the weights are worth nothing to a machine whose `auto` never picks the GPU pass
@@ -429,7 +434,7 @@ export function plan(ctx: SetupContext, inputs: Inputs = {}, machine: Machine = 
           download(
             "gpu-weights",
             "download the GPU pass's transcription model",
-            `${home}/models/whisper-ggml`,
+            "TRANSCRIPTION_HOME/models/whisper-ggml",
             venv && cli,
             venv ? "whisper-cli must be on PATH first (brew install whisper-cpp)" : "the venv first"
           ),

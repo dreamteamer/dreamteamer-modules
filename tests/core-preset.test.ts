@@ -83,8 +83,23 @@ describe("the preset map", () => {
     assert.deepEqual([...pkg.files].sort(), ["README.md", "UPDATING.md", "nav.yaml"])
   })
   test("the members declare TRANSCRIPTION_HOME and the three vars; no member declares LINKEDIN_USER_AGENT or WORK_CALENDARS, which the connectors do", () => {
-    const env = new Set(MEMBERS.flatMap(m => pkgOf(m).dreamteamer.env ?? []))
-    const vars = new Set(MEMBERS.flatMap(m => pkgOf(m).dreamteamer.vars ?? []))
+    // a key is declared in package.json or by one of the member's env-setup-items, which compile writes into
+    // env, or into vars when the item is `reference: true` (cr-dt-011)
+    const items = (m: string): { env?: string; reference?: boolean }[] => {
+      const dir = path.join(ROOT, "modules", m, "env-setup-items")
+      return fs.existsSync(dir)
+        ? fs
+            .readdirSync(dir)
+            .filter(f => f.endsWith(".env-setup-item.yaml"))
+            .map(f => yaml.load(fs.readFileSync(path.join(dir, f), "utf8")) as { env?: string; reference?: boolean })
+        : []
+    }
+    const keyed = (m: string, reference: boolean) =>
+      items(m)
+        .filter(i => i.env && Boolean(i.reference) === reference)
+        .map(i => i.env)
+    const env = new Set(MEMBERS.flatMap(m => [...(pkgOf(m).dreamteamer.env ?? []), ...keyed(m, false)]))
+    const vars = new Set(MEMBERS.flatMap(m => [...(pkgOf(m).dreamteamer.vars ?? []), ...keyed(m, true)]))
     for (const k of CORE_011.env.filter(k => !(k in LEFT_013))) assert.ok(env.has(k), `no member declares env ${k}`)
     for (const k of CORE_011.vars) assert.ok(vars.has(k), `no member declares var ${k}`)
     for (const [k, connector] of Object.entries(LEFT_013)) {

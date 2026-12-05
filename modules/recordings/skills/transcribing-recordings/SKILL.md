@@ -29,6 +29,7 @@ run from the workspace root, against the compiled copy of this skill. every comm
 ```bash
 npx dreamteamer run @dreamteamer/recordings transcribe sync     # the venv (uv sync)
 npx dreamteamer run @dreamteamer/recordings transcribe setup    # the models — audio route only
+npx dreamteamer run @dreamteamer/recordings transcribe setup whisper-model   # or one model, by its item name
 ```
 
 The node entry reads the workspace `.env` (`TRANSCRIPTION_HOME`), sets `UV_PROJECT_ENVIRONMENT` and
@@ -41,7 +42,10 @@ Through core 0.11 a composed `@dreamteamer/core` named the entry `bin/recordings
 
 setup provisions a pinned Python 3.12 venv and downloads the models (~1.6 GB, plus 1.6 GB more for the
 GPU pass on a Mac with `whisper-cli`) — only what is missing, so it is safe to re-run; it needs system
-`ffmpeg`. text routes need only `uv sync`. Every command below goes through that entry.
+`ffmpeg`. text routes need only `uv sync`. Every command below goes through that entry. Each model is an
+env-setup-item of the module, and the item is the one place its pin is written: the build copies the
+four items' `download` facts into `pins.json` beside the scripts, and every fetch takes exactly those bytes
+(the revision, the sha256 or the release asset id, and the byte count) or refuses and leaves nothing.
 
 **nothing heavy lives in the skill folder.** compile regenerates `.dreamteamer/skills/` and
 `npm install` replaces `node_modules/`, so everything the transcriber keeps lives in ONE folder outside
@@ -69,15 +73,16 @@ Only `ffmpeg` + `uv` + outbound network for the first `setup`.
 
 ### where the models come from
 
-`setup` fetches these into `models/`. The sources, so nobody has to read the code to
-find them:
+`setup` fetches these into `models/`. The sources, so nobody has to read the code to find them; the
+exact pins (revision or checksum, size, licence) are in the module's `env-setup-items/` and
+`dt get env-setup-items/recordings/<name>` prints them:
 
 | file | size | source |
 |---|---|---|
-| `whisper-ct2/` | ~1.5 GB | HuggingFace **`ivrit-ai/whisper-large-v3-turbo-ct2`**, pulled by faster-whisper (CTranslate2, int8) |
-| `diarization/segmentation.onnx` | 5.7 MB | sherpa-onnx release `speaker-segmentation-models` → `sherpa-onnx-pyannote-segmentation-3-0.tar.bz2`, the `model.onnx` member |
-| `diarization/embedding.onnx` | 28 MB | sherpa-onnx release `speaker-recongition-models` → `wespeaker_en_voxceleb_CAM++_LM.onnx` |
-| `whisper-ggml/ggml-ivrit-large-v3-turbo.bin` | 1.6 GB | HuggingFace **`ivrit-ai/whisper-large-v3-turbo-ggml`** `ggml-model.bin` at commit `2130c78e`, size and sha256 checked — fetched only on Apple Silicon with `whisper-cli` on PATH |
+| `whisper-ct2/` | ~1.6 GB | HuggingFace **`ivrit-ai/whisper-large-v3-turbo-ct2`** at its pinned commit, in the hub cache's layout (CTranslate2, int8) |
+| `diarization/segmentation.onnx` | 5.7 MB | sherpa-onnx release `speaker-segmentation-models` → `sherpa-onnx-pyannote-segmentation-3-0.tar.bz2` (by its release asset id), the `model.onnx` member |
+| `diarization/embedding.onnx` | 28 MB | sherpa-onnx release `speaker-recongition-models` → `wespeaker_en_voxceleb_CAM++_LM.onnx`, sha256 checked |
+| `whisper-ggml/ggml-ivrit-large-v3-turbo.bin` | 1.6 GB | HuggingFace **`ivrit-ai/whisper-large-v3-turbo-ggml`** `ggml-model.bin` at its pinned commit, size and sha256 checked — fetched only on Apple Silicon with `whisper-cli` on PATH |
 
 `speaker-recongition-models` is spelled that way **upstream** — it is the real GitHub release tag.
 Do not "fix" the typo.
@@ -175,7 +180,9 @@ full script usage: `setup | run <record.md> <audio> [--date YYYY-MM-DD] [--speak
 1. **resolve.** the recording record and its `recording_file`, rendered to a local path with
    `dt resolve meeting-recordings/<id> recording_file`. If the record has no `recording_file`, stop —
    there is nothing to transcribe (that is why the binding's `can-enter` is `recording_file._nempty`).
-2. **decide the language, and pass it when you know it.** `--language en` / `--language he`. A
+2. **decide the language, and pass it when you know it.** `--language en` / `--language he`. A run
+   that names none uses the workspace's `TRANSCRIPTION_LANGUAGE` (`auto`, `he` or `en`; `auto`, which
+   detects, when it is unset), so a workspace whose calls are all in one language can say so once. A
    recording often **opens in Hebrew** (a spoken announcement, a greeting) even when the call is
    English, and faster-whisper detects the language from **one** window (`language_detection_segments=1`)
    and applies it to the whole file — so an English call is pinned to `he` by its own first sentence.

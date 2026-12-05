@@ -331,8 +331,7 @@ def run(meeting_md, audio, generated, num_speakers=None, language=None, engine="
     return summary
 
 
-if __name__ == "__main__":
-    args = sys.argv[1:]
+def main(args, env=None):
     if args and args[0] == "setup":
         setup(args[1] if len(args) > 1 else None)
     elif len(args) == 3 and args[0] == "_diarize-worker":
@@ -346,9 +345,8 @@ if __name__ == "__main__":
         spk = None
         if "--speakers" in args:
             spk = int(args[args.index("--speakers") + 1])
-        lang = None
-        if "--language" in args:
-            lang = args[args.index("--language") + 1]
+        # a run that names no language uses TRANSCRIPTION_LANGUAGE, and detects (auto) when that is unset
+        lang = locations.run_language(args[args.index("--language") + 1] if "--language" in args else None, env)
         try:
             eng = engines.parse_engine_arg(args)
         except ValueError as e:
@@ -368,8 +366,12 @@ if __name__ == "__main__":
         sys.exit(
             "usage: transcribe_meeting.py setup [whisper-model | diarization-segmentation | diarization-embedding"
             " | gpu-weights]"
-            " | run <meeting.md> <audio> [--date YYYY-MM-DD] [--speakers N] [--language en|he]"
+            " | run <meeting.md> <audio> [--date YYYY-MM-DD] [--speakers N] [--language auto|he|en|<code>]"
             " [--engine auto|metal|cpu]"
             " | log <meeting.md> <turns.json> [--date YYYY-MM-DD]"
             " | parse-labeled <text-file>"
         )
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

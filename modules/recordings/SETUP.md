@@ -1,28 +1,38 @@
 # Setting up recordings
 
 Recording records, inbox ingestion and matching work with no setup. Offline transcription needs this
-machine prepared, and the module declares that as its **setup unit** (`dt status` lists it as
-`recordings`); the engine drives it — nothing here is a command to type by hand except these:
+machine prepared. The module declares each thing it needs as an **env-setup-item** (`dt list env-setup-items`
+lists them with their state), and its **setup unit** (`dt status` lists it as `recordings`) provisions the
+ones that are files on this machine. The engine drives both; these are the only commands to type:
 
 ```bash
-dt install @dreamteamer/recordings --input files_folder=<folder> --allow download --allow machine
+dt install @dreamteamer/recordings --input FILES_FOLDER=<folder> --allow download --allow machine
 dt setup recordings --verify --allow machine        # one CPU transcription of the shipped clip
+dt doctor                                           # every requirement on its own row, with its state
 ```
 
-- **Inputs:** `files_folder` (FILES_FOLDER, required — where recordings are archived), `inbox_folders`
-  (INBOX_FOLDERS, optional — given comma-separated, stored one root per line; a value the engine will not write,
-  such as a `"`, `$` or backtick in a path, or a backslash in a list of two or more roots, leaves `set-home` blocked
-  and `.env` untouched: run the setup again without it and put the roots in `.env` by hand, one per line),
-  `transcription_home` (TRANSCRIPTION_HOME, default `~/.cache/dreamteamer/transcription` — the models and
-  the venv, outside the workspace and outside `node_modules`, so neither compile nor npm touches them).
-- **Checks:** `ffmpeg` and `uv` on PATH (blocked until they are — `brew install ffmpeg uv`); the three
-  keys in `.env`; the venv; the CPU pass's three model files; the CPU run's receipt.
-- **Actions and their effects:** `set-home` writes the keys into `.env` (workspace-files);
-  `provision-venv` runs `uv sync` (machine); `download-models` fetches ~1.6 GB (download);
-  `verify-cpu` transcribes `lib/clip.wav` — generated speech, nobody's voice — on the CPU and keeps a
-  dated receipt (machine). The GPU pass is not set up here.
-- **Reading `dt status`:** `configured` with "CPU run unverified" means the models are on disk and
-  never ran; `ready · verified <date>` means they did, on this computer, that day.
+- **Keys** (env-setup-items the engine probes and writes into `.env`, each given by its key):
+  `FILES_FOLDER` (required, an existing folder: where recordings are archived), `INBOX_FOLDERS` (optional,
+  one root or several separated by commas: where new audio arrives), `TRANSCRIPTION_HOME` (optional, default
+  `~/.cache/dreamteamer/transcription`: the venv and the models, outside the workspace and outside
+  `node_modules`, so neither compile nor npm touches them; a home inside the workspace is refused before
+  anything is written) and `TRANSCRIPTION_LANGUAGE` (optional, `auto`, `he` or `en`, default `auto`: the
+  language a run assumes when it names none; `auto` detects it, and a run's own `--language` still wins).
+- **Tools:** `ffmpeg`, `ffprobe` and `uv` on PATH (`brew install ffmpeg uv`); on Apple Silicon, optionally
+  `whisper-cli` (`brew install whisper-cpp`) for the GPU pass.
+- **Files, one item and one action each:** the Python environment (`provision-venv`, `uv sync`, machine);
+  the CPU pass's model, the two speaker-diarization models and, on Apple Silicon, the GPU pass's weights
+  (`download-whisper-model`, `download-diarization-segmentation`, `download-diarization-embedding`,
+  `download-gpu-weights`, each a download). Each item states its source, size, revision or checksum and
+  licence, printed at the consent prompt; each fetch takes exactly those bytes and refuses anything else,
+  leaving nothing at the model path. `dt setup recordings --item <name>` runs one of them. The GPU weights
+  wait for `whisper-cli`.
+- **The proof:** `verify-cpu` transcribes `lib/clip.wav` (generated speech, nobody's voice) on the CPU and
+  keeps a dated receipt (machine).
+- **Reading `dt status`:** `configured` with "CPU run unverified" means the models are on disk and never ran;
+  `ready · verified <date>` means they did, on this computer, that day. An optional item with no default
+  that is not there yet also keeps the line at `configured`: `INBOX_FOLDERS` unset, and on Apple Silicon
+  `whisper-cli` and the GPU weights.
 
-Every command runs through `bin/transcribe.mjs`, which reads `.env` and sets `UV_PROJECT_ENVIRONMENT`
-before spawning uv; the skill's commands go through the same entry.
+Every command runs through `bin/transcribe.ts` (built to `dist/bin/transcribe.js`), which reads `.env` and
+sets `UV_PROJECT_ENVIRONMENT` before spawning uv; the skill's commands go through the same entry.

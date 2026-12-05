@@ -294,19 +294,23 @@ describe("the unit, pure", () => {
     fs.symlinkSync(inside, link)
     const dangling = path.join(tmp("dtm-link-"), "home2")
     fs.symlinkSync(path.join(root, "not-yet"), dangling)
+    const bins = fakeBins(["uv", "ffmpeg", "whisper-cli"])
     for (const home of [inside, link, dangling]) {
-      // the home .env holds, and the one a person names as the item's input before the engine writes it
-      for (const [env, inputs] of [
-        [{ TRANSCRIPTION_HOME: home }, {}],
-        [{}, { TRANSCRIPTION_HOME: home }],
-      ] as const) {
-        const p: any = plan(ctxFor(root, { PATH: fakeBins(["uv", "ffmpeg", "whisper-cli"]), ...env }), inputs, SILICON)
-        assert.ok(p.actions.length >= 5)
-        for (const a of p.actions) {
-          assert.equal(a.state, "blocked", `${a.id} for ${home}`)
-          assert.match(a.reason, /inside the workspace/)
-        }
+      // the home .env already holds: every action listed, blocked, naming the key and never the path
+      const p: any = plan(ctxFor(root, { PATH: bins, TRANSCRIPTION_HOME: home }), {}, SILICON)
+      assert.ok(p.actions.length >= 5)
+      for (const a of p.actions) {
+        assert.equal(a.state, "blocked", `${a.id} for ${home}`)
+        assert.match(a.reason, /TRANSCRIPTION_HOME resolves inside the workspace/)
+        assert.ok(!a.reason.includes(home), "no item value is printed")
       }
+      // the home a person names as the item's input: the plan is refused, so the engine writes nothing to .env
+      assert.throws(
+        () => plan(ctxFor(root, { PATH: bins }), { TRANSCRIPTION_HOME: home }, SILICON),
+        (e: Error) =>
+          /TRANSCRIPTION_HOME resolves inside the workspace.* — nothing was written$/.test(e.message) &&
+          !e.message.includes(home)
+      )
     }
     assert.ok(!fs.existsSync(path.join(root, ".env")), "nothing written")
   })
@@ -336,14 +340,21 @@ describe(
       const from = packedInto(fs.mkdtempSync(path.join(os.tmpdir(), "dtm-from-")), ...closure("recordings"))
       const home = tmp("dtm-home-")
       fs.mkdirSync(path.join(root, "files"))
-      fs.appendFileSync(path.join(root, ".env"), `TRANSCRIPTION_HOME=${home}\n`)
+      // the keys the engine probes as items: set, so the fold reads only what the unit provisions
+      fs.appendFileSync(
+        path.join(root, ".env"),
+        `TRANSCRIPTION_HOME=${home}\nFILES_FOLDER=${path.join(root, "files")}\nINBOX_FOLDERS=${tmp("dtm-inbox-")}\n`
+      )
       // HOME is a temp dir, and the GPU pass's weights already sit at their pinned size (a sparse stand-in):
       // no default home and no GPU download on any machine, and on Apple Silicon the optional GPU row reads
       // configured rather than missing — an optional item with no default counts as missing in the fold (ESI)
       fs.mkdirSync(path.dirname(path.join(home, at.ggml)), { recursive: true })
       fs.writeFileSync(path.join(home, at.ggml), "")
       fs.truncateSync(path.join(home, at.ggml), PINS["gpu-weights"].size)
-      const env = { PATH: `${fakeBins(["uv", "ffmpeg", "whisper-cli"])}:/usr/bin:/bin`, HOME: tmp("dtm-HOME-") }
+      const env = {
+        PATH: `${fakeBins(["uv", "ffmpeg", "ffprobe", "whisper-cli"])}:/usr/bin:/bin`,
+        HOME: tmp("dtm-HOME-"),
+      }
       const r = run(
         root,
         [
