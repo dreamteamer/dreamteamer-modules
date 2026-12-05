@@ -197,6 +197,8 @@ describe("on a Mac, each row and each of its states", () => {
       "macos.helper",
       "macos.system-protection",
       "macos.voice-memos-folder",
+      "macos.voice-memos-inbox",
+      "macos.voice-memos-state",
       "macos.voice-memos-access",
     ])
     assert.equal(row(rows, "macos.platform")?.status, "ready")
@@ -613,6 +615,8 @@ describe("through the engine, on a packed install", () => {
       const root = installed()
       const sb = sandbox()
       buildHardenedHelper(sb.helperDir)
+      // a Mac that copied before has the copy record's folder: one VOICE_MEMOS_STATE names that is not there reads missing
+      fs.mkdirSync(path.dirname(sb.state), { recursive: true })
       const at = "2026-11-30T08:15:00.000Z"
       writeLastRun(sb.home, note({ at, helper_sha256: sha256(sb.helper) }))
       const env = sandboxed({ ...sb.env, VOICE_MEMOS_FOLDER: "Meetings" })

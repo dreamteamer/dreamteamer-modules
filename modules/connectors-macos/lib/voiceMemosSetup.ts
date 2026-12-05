@@ -5,7 +5,8 @@
 // `codesign -dv` and `codesign -d --entitlements -` on it, runs `csrutil status` (which only reports whether System
 // Integrity Protection is on, without which macOS does not enforce the hardened runtime), looks for the tools on PATH, reads VOICE_MEMOS_FOLDER
 // with the package's one reader (lib/folderSetting.ts: the environment the engine hands it, then the workspace's
-// .env, as the tool reads it), and reads the note the step left after its last run. It starts no
+// .env, as the tool reads it), stats the folders VOICE_MEMOS_INBOX and VOICE_MEMOS_STATE name (never printing
+// either), and reads the note the step left after its last run. It starts no
 // helper, opens no file of the Voice Memos store, makes no network call and asks nothing. Every fix is a command
 // a person runs, printed whole on its row.
 //
@@ -91,6 +92,60 @@ const unvalued = (text: string, env: SetupContext["env"], helper: string) =>
   env.VOICE_MEMOS_HELPER_DIR
     ? text.split(helper).join(shownHelper(env).name).split(env.VOICE_MEMOS_HELPER_DIR).join("VOICE_MEMOS_HELPER_DIR")
     : text
+
+/** The two path settings a copy writes through, each judged here rather than by the engine's env-var probe, which
+ *  reads a key set empty as unset and never looks at a path. Unset, each falls back to its item's default and
+ *  reads ready. Set empty (the tool would silently fall back), or to a path whose folder is not there, it reads
+ *  missing. Every detail names the key, never the value (ESI, no value printed). */
+const PATH_SETTINGS = [
+  {
+    id: "macos.voice-memos-inbox",
+    key: "VOICE_MEMOS_INBOX",
+    item: "voice-memos-inbox",
+    title: "Voice Memos inbox",
+    fallback: "the first INBOX_FOLDERS root",
+    file: false,
+  },
+  {
+    id: "macos.voice-memos-state",
+    key: "VOICE_MEMOS_STATE",
+    item: "voice-memos-state",
+    title: "Voice Memos copy record",
+    fallback: "~/.local/state/dreamteamer/voice-memos-copied.tsv",
+    file: true,
+  },
+] as const
+
+function pathSettingCheck(s: (typeof PATH_SETTINGS)[number], ctx: SetupContext, home: string): Check {
+  const base = { id: s.id, title: s.title }
+  const fix = `dt setup ${UNIT_ID} --item ${s.item} --input ${s.key}=<${s.file ? "file" : "folder"}>`
+  const value = ctx.env?.[s.key]
+  if (value === undefined) return { ...base, status: "ready", detail: `${s.key} unset; falls back to ${s.fallback}` }
+  if (value.trim() === "")
+    return {
+      ...base,
+      status: "missing",
+      detail: `${s.key} is set but empty; remove the line to fall back to ${s.fallback}, or give a ${s.file ? "file" : "folder"}`,
+      fix,
+    }
+  const p = path.resolve(ctx.root, value.replace(/^~(?=$|\/)/, home))
+  const isDir = (q: string) => {
+    try {
+      return fs.statSync(q).isDirectory()
+    } catch {
+      return false
+    }
+  }
+  if (!s.file)
+    return isDir(p)
+      ? { ...base, status: "ready", detail: `${s.key} set, and the folder exists` }
+      : { ...base, status: "missing", detail: `${s.key} names a folder that does not exist`, fix }
+  // the copy record is written on the first copy, so its folder is what must be there; a folder is not a file
+  if (isDir(p)) return { ...base, status: "missing", detail: `${s.key} names a folder, not a file`, fix }
+  return isDir(path.dirname(p))
+    ? { ...base, status: "ready", detail: `${s.key} set, and its folder exists` }
+    : { ...base, status: "missing", detail: `${s.key} names a file whose folder does not exist`, fix }
+}
 
 export function inspect(ctx: SetupContext, options: Options = {}): { checks: Check[] } {
   const env = ctx.env ?? {}
@@ -239,6 +294,9 @@ export function inspect(ctx: SetupContext, options: Options = {}): { checks: Che
           ? "only the folder VOICE_MEMOS_FOLDER names"
           : "every folder is copied; to copy only one, set VOICE_MEMOS_FOLDER=<its name> in the workspace's .env",
     })
+
+  // ── where a copy writes: the inbox and the record of what was copied, never their values ───────
+  for (const setting of PATH_SETTINGS) checks.push(pathSettingCheck(setting, ctx, home))
 
   // ── access: what the last run proved, about the helper that is on disk now ────────────────────
   const access = (check: Omit<Check, "id" | "title">) =>

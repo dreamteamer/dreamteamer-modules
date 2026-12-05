@@ -4,8 +4,8 @@
 //
 // A throwaway workspace and a sandboxed home under the system temp folder; PATH holds no swiftc, so build-helper
 // cannot run even if it were named, and --item names only the key's item. No --allow, no --authorize, no grant.
-// The two items are probe-backed env-vars (VOICE_MEMOS_INBOX and VOICE_MEMOS_STATE): an item whose state comes
-// from a probe reads ready once its key is set, which is what /setup:run's done reads.
+// The two items are VOICE_MEMOS_INBOX and VOICE_MEMOS_STATE, each judged by its own unit check (test-stage fix
+// pass): set to an existing folder it reads ready, which is what /setup:run's done reads.
 import { test, describe, after } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
@@ -52,7 +52,7 @@ describe(
       assert.match(listed.stdout, /connectors-macos\/voice-memos-inbox/)
       assert.match(listed.stdout, /connectors-macos\/voice-memos-state/)
       assert.doesNotMatch(envFile(), /^VOICE_MEMOS_(INBOX|STATE)=/m)
-      assert.match(item().detail, /unset; falls back to/)
+      assert.match(item().detail, /^VOICE_MEMOS_INBOX unset; falls back to/)
     })
 
     test("--item voice-memos-inbox --input VOICE_MEMOS_INBOX=… writes that key and not voice-memos-state's", () => {
@@ -87,7 +87,11 @@ describe(
       assert.deepEqual(added, ["VOICE_MEMOS_INBOX"], `only that key was added:\n${after}`)
       assert.doesNotMatch(after, /^VOICE_MEMOS_STATE=/m, "the other item's key is not written")
       assert.equal(item().state, "ready")
-      assert.equal(item().detail, "set", "the item now reads the key from .env, by its state and never its value")
+      assert.equal(
+        item().detail,
+        "VOICE_MEMOS_INBOX set, and the folder exists",
+        "the item now reads the key from .env, by its key and never its value"
+      )
     })
 
     test("dt next on the item then reads /setup:run done", () => {
