@@ -38,6 +38,7 @@ const step = (sb: Sandbox, args: string[] = [], extra: Record<string, string> = 
 const lines = (text: string) => text.split("\n").filter(Boolean)
 const EVERY = /^voice memos: every Voice Memos folder was read/
 const SPACED = "  export VOICE_MEMOS_FOLDER =  Meetings  \n"
+const FILE_LINE = "export VOICE_MEMOS_FOLDER=Meetings\n"
 
 describe("one reader for the setting", () => {
   test("a line with spaces around the `=`, `export` in front, quotes or none", () => {
@@ -49,11 +50,15 @@ describe("one reader for the setting", () => {
     assert.equal(folderLine("OTHER_VOICE_MEMOS_FOLDER=Meetings"), undefined)
   })
 
-  test("the doctor reads the workspace's .env line as the step and the tool do, spaces and all", () => {
+  test("the doctor reads the workspace's .env line as the step and the tool do: through the engine", () => {
     const sb = sandbox()
+    // cr-dt-012: the line is read by the engine's layered reader, the one parse every reader shares; a line the
+    // engine does not read (spaces around the `=`) is no setting for this package either
     fs.writeFileSync(path.join(sb.dir, ".env"), SPACED)
+    assert.equal(folderSetting({ env: {}, root: sb.dir }), null)
+    fs.writeFileSync(path.join(sb.dir, ".env"), FILE_LINE)
     assert.equal(folderSetting({ env: {}, root: sb.dir }), "Meetings")
-    // the engine's environment does not carry the spaced line; the doctor still reads it from the file
+    // the doctor's environment (sb.env) does not carry the key; the doctor reads it through the engine as well
     const rows = inspect({ root: sb.dir, env: sandboxed({ ...sb.env }) }, { platform: "darwin" }).checks
     const folder = rows.find(r => r.id === "macos.voice-memos-folder")
     // set (read from the file) reads as one folder; the value itself is never printed (cr-dt-011)
@@ -62,7 +67,7 @@ describe("one reader for the setting", () => {
 })
 
 describe("the tool, run by hand", { skip: macOnly }, () => {
-  test("it reads VOICE_MEMOS_FOLDER itself: the process's variable, then the workspace's .env", () => {
+  test("it reads VOICE_MEMOS_FOLDER itself: the process's variable, then the workspace's .env (through the engine)", () => {
     const sb = sandbox()
     fixtureStore(sb.store)
     const every = tool(sb, ["--dry-run"])
@@ -77,7 +82,7 @@ describe("the tool, run by hand", { skip: macOnly }, () => {
     assert.equal(own.status, 0, own.stderr)
     assert.match(own.stdout, /2 to copy/, "the process's VOICE_MEMOS_FOLDER was not honoured")
     assert.doesNotMatch(own.stdout, /every Voice Memos folder/)
-    fs.writeFileSync(path.join(sb.dir, ".env"), SPACED)
+    fs.writeFileSync(path.join(sb.dir, ".env"), FILE_LINE)
     const file = tool(sb, ["--dry-run"])
     assert.equal(file.status, 0, file.stderr)
     assert.match(file.stdout, /2 to copy/, "the workspace's VOICE_MEMOS_FOLDER was not honoured")

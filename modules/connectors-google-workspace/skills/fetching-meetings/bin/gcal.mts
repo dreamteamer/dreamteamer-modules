@@ -22,10 +22,21 @@ import { resolve, dirname, basename, join } from "node:path"
 import { createRequire } from "node:module"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
-const CRED_DIR =
-  process.env.WORKSPACE_MCP_CREDENTIALS_DIR ?? resolve(homedir(), ".config/google-workspace-mcp/credentials")
-const KEYS_PATH =
-  process.env.GOOGLE_CLIENT_SECRET_PATH ?? resolve(homedir(), ".config/google-calendar-mcp/gcp-oauth.keys.json")
+// ── settings: a non-empty process value, then the engine's layered value ────────────────────────
+// WORK_CALENDARS, GOOGLE_CLIENT_SECRET_PATH and WORKSPACE_MCP_CREDENTIALS_DIR each read the process environment
+// first, then the engine's `layeredEnv` — this workspace's .env, then the user file (cr-dt-012) — before a home
+// folder default. Nothing here opens .env. GOOGLE_CLIENT_SECRET_PATH names a secret file: a message names the
+// key, never the path.
+const DEFAULTS = {
+  WORKSPACE_MCP_CREDENTIALS_DIR: () => resolve(homedir(), ".config/google-workspace-mcp/credentials"),
+  GOOGLE_CLIENT_SECRET_PATH: () => resolve(homedir(), ".config/google-calendar-mcp/gcp-oauth.keys.json"),
+}
+let CRED_DIR = ""
+let KEYS_PATH = ""
+const own = (key: string) => {
+  const v = process.env[key]
+  return v !== undefined && v.trim() !== "" ? v : undefined
+}
 
 const die = (m: string): never => {
   console.error(m)
@@ -50,9 +61,13 @@ const out = (v: unknown) => {
 }
 
 function clientKeys() {
-  if (!existsSync(KEYS_PATH)) die(`no OAuth client at ${KEYS_PATH}`)
+  if (!existsSync(KEYS_PATH)) die("no OAuth client file where GOOGLE_CLIENT_SECRET_PATH points (or at its default)")
   const j = JSON.parse(readFileSync(KEYS_PATH, "utf8"))
-  return j.installed ?? j.web ?? die(`${KEYS_PATH} has neither "installed" nor "web"`)
+  return (
+    j.installed ??
+    j.web ??
+    die('the OAuth client file GOOGLE_CLIENT_SECRET_PATH names has neither "installed" nor "web"')
+  )
 }
 
 // One access token per run. Credentials are read-only here: this never writes the store,
@@ -195,10 +210,10 @@ export function classifyAccess(rows: CalendarRow[], calendarsByAccount: Record<s
   return { rows: out, unlisted }
 }
 
-// ── where WORK_CALENDARS comes from ─────────────────────────────────────────────────────────────
-// The process environment wins; otherwise the workspace `.env`, read through the engine's own
-// `parseEnvValues`, so a quoted multi-line value parses exactly as the engine parses it. The
-// workspace is the folder holding package-lock.json.
+// ── the workspace and its engine ─────────────────────────────────────────────────────────────────
+// The workspace is the folder holding package-lock.json, above this script or the current folder. The engine is
+// the workspace's own, else the one beside this script (a compiled skill sits inside the workspace, so both are
+// the same); with none, the reader stops — it never reads .env a second way.
 function workspaceRoot(from: string): string | null {
   for (let d = from; d !== dirname(d); d = dirname(d)) {
     if (existsSync(join(d, "package-lock.json"))) return d
@@ -206,21 +221,43 @@ function workspaceRoot(from: string): string | null {
   return null
 }
 
-async function workCalendarsText() {
-  if (process.env.WORK_CALENDARS) return process.env.WORK_CALENDARS
+type Layered = Map<string, { value: string; source: string }>
+let layers: Layered | null = null
+async function layered(): Promise<Layered> {
+  if (layers) return layers
   const root = workspaceRoot(dirname(fileURLToPath(import.meta.url))) ?? workspaceRoot(process.cwd())
   if (!root) die("no workspace above this script or the current folder (no package-lock.json)")
-  const envFile = join(root, ".env")
-  if (!existsSync(envFile)) die(`WORK_CALENDARS is unset: no .env in ${root} and nothing in the environment`)
-  let parseEnvValues
-  try {
-    const entry = createRequire(join(root, "package.json")).resolve("dreamteamer")
-    ;({ parseEnvValues } = await import(pathToFileURL(entry).href))
-  } catch (e) {
-    die(`cannot load the dreamteamer engine from ${root}: ${e.message}`)
+  const errors: string[] = []
+  for (const from of [join(root, "package.json"), import.meta.url]) {
+    try {
+      const entry = createRequire(from).resolve("dreamteamer")
+      const dt = await import(pathToFileURL(entry).href)
+      if (typeof dt.layeredEnv !== "function") throw new Error("this engine has no layeredEnv")
+      layers = dt.layeredEnv({ root }, process.env) as Layered
+      return layers
+    } catch (e) {
+      errors.push(String(e.message).split("\n")[0])
+    }
   }
-  const value = parseEnvValues(readFileSync(envFile, "utf8")).get("WORK_CALENDARS")
-  if (!value || !value.trim()) die(`WORK_CALENDARS is unset in ${envFile}`)
+  return die(`cannot load the dreamteamer engine from ${root}: ${errors.join("; ")}`)
+}
+
+/** One setting: a non-empty process value, else the layered value, else undefined. */
+async function setting(key: string): Promise<string | undefined> {
+  return own(key) ?? (await layered()).get(key)?.value
+}
+
+async function loadSettings() {
+  CRED_DIR = (await setting("WORKSPACE_MCP_CREDENTIALS_DIR")) ?? DEFAULTS.WORKSPACE_MCP_CREDENTIALS_DIR()
+  KEYS_PATH = (await setting("GOOGLE_CLIENT_SECRET_PATH")) ?? DEFAULTS.GOOGLE_CLIENT_SECRET_PATH()
+}
+
+async function workCalendarsText() {
+  const value = await setting("WORK_CALENDARS")
+  if (!value || !value.trim())
+    die(
+      "WORK_CALENDARS is unset in the environment, this workspace's .env and the user file — dt env add WORK_CALENDARS"
+    )
   return value
 }
 
@@ -239,6 +276,7 @@ async function main(argv: string[]) {
   }
   if (cmd === "access") {
     const rows = await readRows()
+    await loadSettings()
     const calendarsByAccount: Record<string, ListedCalendar[]> = {}
     for (const account of [...new Set(rows.map(r => r.account))]) {
       calendarsByAccount[account] = (await paged(await accessToken(account), "users/me/calendarList", {})).map(c => ({
@@ -252,6 +290,7 @@ async function main(argv: string[]) {
   }
   if (!cmd || !email) die("usage: gcal.mjs <rows|access|calendars|events|event> [<email> ...]")
 
+  await loadSettings()
   const token = await accessToken(email)
 
   if (cmd === "calendars") {

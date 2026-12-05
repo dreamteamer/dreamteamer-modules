@@ -27,8 +27,7 @@ const under = (child: string, parent: string) => {
 /** The user env file the engine reads for this environment: the same rule as the engine's `userEnvPath`. */
 export function userEnvFileFor(env: NodeJS.ProcessEnv = process.env, platform = process.platform): string {
   const home = env.HOME || env.USERPROFILE || os.homedir()
-  if (platform === "win32")
-    return path.join(env.APPDATA || path.join(home, "AppData", "Roaming"), "dreamteamer", "env")
+  if (platform === "win32") return path.join(env.APPDATA || path.join(home, "AppData", "Roaming"), "dreamteamer", "env")
   return path.join(home, ".config", "dreamteamer", "env")
 }
 
@@ -50,9 +49,14 @@ export function assertTempHome(env: NodeJS.ProcessEnv = process.env): string {
   assert.ok(testHome, "DT_TEST_HOME is not set: run the suite through scripts/test.ts, which makes a temporary home")
   const home = env.HOME || env.USERPROFILE || ""
   assert.ok(home, "HOME is not set: the engine would fall back to the account's own home")
-  assert.notEqual(real(home), real(os.tmpdir()), "HOME is the shared temporary folder: every run would share one user file")
+  assert.notEqual(
+    real(home),
+    real(os.tmpdir()),
+    "HOME is the shared temporary folder: every run would share one user file"
+  )
   const account = accountHome()
-  if (account) assert.notEqual(real(home), real(account), "HOME is the account's real home: a test would read its user file")
+  if (account)
+    assert.notEqual(real(home), real(account), "HOME is the account's real home: a test would read its user file")
   assert.notEqual(real(testHome), real(os.tmpdir()), "DT_TEST_HOME is the shared temporary folder itself")
   if (account) assert.ok(!under(account, testHome), "DT_TEST_HOME holds the account's real home")
   const file = userEnvFileFor(env)

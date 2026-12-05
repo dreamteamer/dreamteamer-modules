@@ -10,9 +10,9 @@
 // reader cannot see, so the inventory is laid out complete-and-empty first and filled second. The
 // marker travels in the frontmatter of the file it judges, so copying the folder copies it, deleting
 // the file deletes it, and `grep -l 'completeness: pending'` works with no tool installed.
-import fs from "node:fs"
 import path from "node:path"
 import yaml from "js-yaml"
+import { engineFor } from "./engine.ts"
 
 // ─── the completeness marker ────────────────────────────────────────────────────────────────────────
 
@@ -354,17 +354,29 @@ export function parseEnv(text: unknown): Record<string, string> {
   return out
 }
 
-/** The environment a verb renders templates against: the workspace's `.env`, overridden by anything
- *  actually exported. Without this, `${env:FILES_FOLDER}` renders only when the variable happens to be
- *  in the shell — which it almost never is under `npx`. */
-export function envFrom(root: string, base: NodeJS.ProcessEnv = process.env): Record<string, string> {
-  let fromFile: Record<string, string> = {}
-  try {
-    fromFile = parseEnv(fs.readFileSync(path.join(root, ".env"), "utf8"))
-  } catch {
-    /* no .env is a normal, working state */
-  }
-  return { ...fromFile, ...Object.fromEntries(Object.entries(base).filter(([, v]) => v != null && v !== "")) }
+/** The environments loaded so far, by workspace root. */
+const loadedEnv = new Map<string, Record<string, string>>()
+
+/**
+ * Load the environment a verb renders templates against, through the engine's `envContext` (cr-dt-012): the shell,
+ * then this workspace's `.env`, then the user file, an empty value counting as unset; a key whose value is a secret
+ * or names a secret file is left out, as the engine's own templates leave it out. Nothing here opens `.env`. The
+ * CLI loads it once before a verb runs; with no engine to load, it throws and the verb does not run.
+ */
+export async function loadEnv(root: string): Promise<Record<string, string>> {
+  const dt = engineFor(root)
+  const ctx = dt.envContext(await dt.openWorkspace(root))
+  const env = Object.fromEntries([...ctx.env].filter(([k]) => !ctx.secret.has(k)))
+  loadedEnv.set(root, env)
+  return env
+}
+
+/** The environment `loadEnv` loaded for this workspace. Without this, `${env:FILES_FOLDER}` renders only when the
+ *  variable happens to be in the shell — which it almost never is under `npx`. */
+export function envFrom(root: string): Record<string, string> {
+  const env = loadedEnv.get(root)
+  if (!env) throw new Error(`the environment of ${root} is not loaded: loadEnv(root) runs before a verb`)
+  return env
 }
 
 // ─── reading the vendor's answer ────────────────────────────────────────────────────────────────────

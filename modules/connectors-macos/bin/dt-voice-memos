@@ -20,15 +20,16 @@
 #            or the last 2 days on the first run (older memos usually came in through the inbox already,
 #            and a phone share is never byte-identical, so the inbox could not tell them apart).
 # --folder   only memos in this Voice Memos folder. Default: VOICE_MEMOS_FOLDER (the process's own variable,
-#            then the workspace's .env, read by lib/folderSetting beside this tool's folder), else every
+#            then the engine's layers, read by lib/folderSetting beside this tool's folder), else every
 #            folder, which the closing line then says; Recently Deleted never. A name that is no folder of
 #            the store copies nothing and exits 5.
-# Env: VOICE_MEMOS_STORE (the store folder), VOICE_MEMOS_INBOX (an inbox root; default the first
-#      INBOX_FOLDERS line in the workspace .env), VOICE_MEMOS_STATE (the ids already copied),
+# Env: each a process value first, then this workspace's .env, then the user file (read by the engine through
+#      lib/envValue beside this tool's folder), then the default. VOICE_MEMOS_STORE (the store folder),
+#      VOICE_MEMOS_INBOX (an inbox root; default the first INBOX_FOLDERS root), VOICE_MEMOS_STATE (the ids already copied),
 #      VOICE_MEMOS_HELPER_DIR (where the helper is built), DT_WORKSPACE (the workspace; default the cwd),
 #      VOICE_MEMOS_VIA_HELPER=1 (go through the helper and launchd even when VOICE_MEMOS_STORE names a
 #      readable store; it only ever adds the helper to a run).
-# Exit: 0 done · 2 usage · 3 the helper did not read the store · 4 the helper is there and cannot be used ·
+# Exit: 0 done · 2 usage, or a setting that cannot be read (no engine: nothing copied) · 3 the helper did not read the store · 4 the helper is there and cannot be used ·
 #       5 the folder asked for (--folder or VOICE_MEMOS_FOLDER) is not a folder of the store; nothing copied.
 #       harden: 0 hardened, or no helper · 1 not hardened, or nothing was changed.
 #       build: 0 built · 1 refused (something is at the helper's path) or the build failed; nothing put in place.
@@ -71,8 +72,37 @@ while [ -L "$SELF" ]; do
 done
 HERE="$(cd "$(dirname "$SELF")" && pwd)"
 
+# Every setting this tool reads takes a non-empty process value first, then the engine's layered value (this
+# workspace's .env, then the user file — cr-dt-012), read by the package's envValue beside this tool, then its
+# default. Nothing here opens .env. When the engine cannot be loaded the tool stops: a default it cannot know is
+# right would copy into, or deduplicate against, the wrong place.
+ROOT="${DT_WORKSPACE:-$PWD}"
+ENV_READER=""
+for f in "$HERE/../lib/envValue.js" "$HERE/../lib/envValue.ts"; do [ -f "$f" ] && { ENV_READER="$f"; break; }; done
+# setting KEY DEFAULT — prints the value; on a failure prints why on stderr and returns 2 (the caller exits)
+setting() {
+	local key="$1" default="$2" own value rc
+	own="${!key:-}"
+	if [ -n "${own//[[:space:]]/}" ]; then printf '%s' "$own"; return 0; fi
+	[ -n "$ENV_READER" ] || { echo "the package's env reader is missing beside $HERE; reinstall @dreamteamer/connectors-macos" >&2; return 2; }
+	command -v node >/dev/null 2>&1 || { echo "node is not on PATH, so $key cannot be read; nothing was copied" >&2; return 2; }
+	rc=0; value="$(node "$ENV_READER" "$key" "$ROOT")" || rc=$?
+	case "$rc" in
+		0) printf '%s' "$value" ;;
+		1) printf '%s' "$default" ;;
+		4) echo "the dreamteamer engine could not be loaded to read $key (above); nothing was copied" >&2; return 2 ;;
+		*) echo "could not read $key (above); nothing was copied" >&2; return 2 ;;
+	esac
+}
+# held KEY — 0 when the process or a layer holds KEY (so a default is not what the run uses)
+held() {
+	local own="${!1:-}"
+	[ -n "${own//[[:space:]]/}" ] && return 0
+	[ -n "$ENV_READER" ] && node "$ENV_READER" "$1" "$ROOT" >/dev/null 2>&1
+}
+
 # The helper: the only binary granted Full Disk Access.
-HELPER_DIR="${VOICE_MEMOS_HELPER_DIR:-$HOME/Library/Application Support/dreamteamer/voice-memos-helper}"
+HELPER_DIR="$(setting VOICE_MEMOS_HELPER_DIR "$HOME/Library/Application Support/dreamteamer/voice-memos-helper")" || exit 2
 HELPER="$HELPER_DIR/voice-memos-helper"
 
 # Whatever ends the run, the staging copy, a half-made build and the one-shot job go with it.
@@ -275,20 +305,36 @@ if [ "$MODE" = build ]; then
 fi
 
 # ── the copy ─────────────────────────────────────────────────────────────────────────────────────
-ROOT="${DT_WORKSPACE:-$PWD}"
-STORE="${VOICE_MEMOS_STORE:-$HOME/Library/Group Containers/group.com.apple.VoiceMemos.shared/Recordings}"
-STATE="${VOICE_MEMOS_STATE:-$HOME/.local/state/dreamteamer/voice-memos-copied.tsv}"
+STORE="$(setting VOICE_MEMOS_STORE "$HOME/Library/Group Containers/group.com.apple.VoiceMemos.shared/Recordings")" || exit 2
+STORE_NAMED=""; held VOICE_MEMOS_STORE && STORE_NAMED=1
+STATE="$(setting VOICE_MEMOS_STATE "$HOME/.local/state/dreamteamer/voice-memos-copied.tsv")" || exit 2
 
-INBOX="${VOICE_MEMOS_INBOX:-}"
-if [ -z "$INBOX" ] && [ -f "$ROOT/.env" ]; then
-	INBOX="$(sed -n '/^INBOX_FOLDERS=/,/"[[:space:]]*$/p' "$ROOT/.env" | sed -e 's/^INBOX_FOLDERS=//' -e 's/"//g' | tr ',' '\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | grep -v '^$' | head -1)"
-	INBOX="${INBOX/#\~/$HOME}"
+# first_root VALUE — the first inbox root of a list: one root per line; a line that is no existing folder and holds
+# a comma is a comma-separated list (what the recordings setup wrote before 0.5.2); a leading ~ is the home folder
+first_root() {
+	local line entry
+	while IFS= read -r line || [ -n "$line" ]; do
+		entry="$(printf '%s' "$line" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+		[ -n "$entry" ] || continue
+		entry="${entry/#\~/$HOME}"
+		if [[ "$entry" == *,* ]] && [ ! -d "$entry" ]; then
+			entry="$(printf '%s' "$entry" | tr ',' '\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | grep -v '^$' | head -1)"
+			entry="${entry/#\~/$HOME}"
+		fi
+		[ -n "$entry" ] && { printf '%s' "$entry"; return 0; }
+	done <<< "$1"
+}
+INBOX="$(setting VOICE_MEMOS_INBOX "")" || exit 2
+if [ -z "$INBOX" ]; then
+	INBOXES="$(setting INBOX_FOLDERS "")" || exit 2
+	INBOX="$(first_root "$INBOXES")"
 fi
-[ -n "$INBOX" ] || { echo "no inbox: set INBOX_FOLDERS in .env or VOICE_MEMOS_INBOX" >&2; exit 2; }
+INBOX="${INBOX/#\~/$HOME}"
+[ -n "$INBOX" ] || { echo "no inbox: dt env set INBOX_FOLDERS (or set VOICE_MEMOS_INBOX)" >&2; exit 2; }
 DEST="$INBOX/meeting-recordings"
 
 # The folder setting, when no --folder was given: read by the package's one reader, so the step, the doctor
-# and a person running this tool by hand all take the same folder from the same .env line.
+# and a person running this tool by hand all take the same folder from the same layer.
 if [ -z "$FOLDER_FROM" ]; then
 	READER=""
 	for f in "$HERE/../lib/folderSetting.js" "$HERE/../lib/folderSetting.ts"; do [ -f "$f" ] && { READER="$f"; break; }; done
@@ -307,7 +353,7 @@ SINCE_EPOCH="$(date -j -f '%Y-%m-%d %H:%M:%S' "$SINCE 00:00:00" +%s)"
 SINCE_APPLE=$((SINCE_EPOCH - 978307200))
 STAGE="$TMP/stage"; mkdir -p "$STAGE"
 
-if [ "${VOICE_MEMOS_VIA_HELPER:-}" != 1 ] && [ -n "${VOICE_MEMOS_STORE:-}" ] && head -c 1 "$STORE/CloudRecordings.db" >/dev/null 2>&1; then
+if [ "${VOICE_MEMOS_VIA_HELPER:-}" != 1 ] && [ -n "$STORE_NAMED" ] && head -c 1 "$STORE/CloudRecordings.db" >/dev/null 2>&1; then
 	# a readable store named by hand (a test store): copy it directly, with no helper
 	cp "$STORE"/CloudRecordings.db* "$STAGE"/
 	for a in "$STORE"/*.m4a "$STORE"/*.qta; do [ -f "$a" ] && cp "$a" "$STAGE"/; done
@@ -398,4 +444,4 @@ done < "$TMP/memos.tsv"
 verb="copied"; [ "$DRY" = 1 ] && verb="to copy"
 echo "voice memos since $SINCE: $copied $verb, $skipped already copied, $missing not downloaded — into $DEST"
 [ "$DRY" = 1 ] || [ "$copied" = 0 ] || echo "next: /process-new-meetings (or /fetch-new-recordings)"
-[ -n "$FOLDER" ] || echo "voice memos: every Voice Memos folder was read; to copy only one, set VOICE_MEMOS_FOLDER=<its name> in the workspace's .env (or pass --folder \"<its name>\")"
+[ -n "$FOLDER" ] || echo "voice memos: every Voice Memos folder was read; to copy only one, dt env set VOICE_MEMOS_FOLDER=<its name> (or pass --folder \"<its name>\")"

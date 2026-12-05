@@ -43,7 +43,10 @@ const home = opt("home", os.homedir())
 const env: any = readEnv()
 const reposRoot = opt(
   "repos-root",
-  (process.env.REPOS_FOLDER ?? env.REPOS_FOLDER ?? "").replace(/^~(?=\/|$)/, os.homedir())
+  ((process.env.REPOS_FOLDER?.trim() ? process.env.REPOS_FOLDER : undefined) ?? env.REPOS_FOLDER ?? "").replace(
+    /^~(?=\/|$)/,
+    os.homedir()
+  )
 )
 const AUTHOR = "scripts/inventory@1"
 const sources: Record<string, any>[] = []

@@ -1,15 +1,16 @@
 // VOICE_MEMOS_FOLDER: the one Voice Memos folder a copy takes. ONE reader for the whole package: the tool
 // (`dt-voice-memos`, which runs this file with node), the step that runs the tool, and the setup unit `dt doctor`
-// reads all decide the folder here, so they cannot disagree about a line of the workspace's .env.
+// reads all decide the folder here, so they cannot disagree about where the key is set.
 //
-// The process's own variable first (a value of spaces only counts as unset), then the workspace's .env: the
-// last `VOICE_MEMOS_FOLDER=` line, `export ` allowed in front, spaces allowed around the `=`, one pair of matching
-// quotes taken off, a quote inside a name kept. An empty value, or no line, is null: every folder is read.
+// The process's own variable first (a value of spaces only counts as unset), then the engine's layered value:
+// this workspace's .env, then the user file (cr-dt-012) — read by the engine, never by opening .env here. An
+// empty value, or no layer holding one, is null: every folder is read.
 //
 //   node folderSetting.js <workspace root>    prints the folder and a newline, or nothing; exits 0
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { engineFor } from "./engine.ts"
 
 export const FOLDER_SETTING = "VOICE_MEMOS_FOLDER"
 
@@ -24,23 +25,17 @@ export function folderLine(line: string): string | null | undefined {
   return v === "" ? null : v
 }
 
-/** VOICE_MEMOS_FOLDER: the process's own variable first, then the workspace's .env; null when neither names a folder. */
+/** VOICE_MEMOS_FOLDER: the process's own variable first, then the engine's layered value; null when none names a folder. */
 export function folderSetting({ env, root }: { env: Env; root: string | null | undefined }): string | null {
   const own = env[FOLDER_SETTING]?.trim()
   if (own) return own
   if (!root) return null
-  let text: string
-  try {
-    text = fs.readFileSync(path.join(root, ".env"), "utf8").replace(/^\uFEFF/, "")
-  } catch {
-    return null
-  }
-  let value: string | null = null
-  for (const line of text.split(/\r?\n/)) {
-    const v = folderLine(line)
-    if (v !== undefined) value = v
-  }
-  return value
+  const held = engineFor(root)
+    .layeredEnv({ root }, env as NodeJS.ProcessEnv)
+    .get(FOLDER_SETTING)?.value
+  if (held === undefined) return null
+  const v = held.trim()
+  return v === "" ? null : v
 }
 
 const real = (p: string) => {

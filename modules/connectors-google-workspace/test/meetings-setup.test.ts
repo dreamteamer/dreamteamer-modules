@@ -27,7 +27,12 @@ import {
 } from "../../../tests/helpers/workspace.ts"
 
 /** Git with this machine's global and system configuration kept out, so fixtures behave the same anywhere. */
-const ISOLATED = { PATH: process.env.PATH, HOME: tempHome("git-HOME-"), GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: os.devNull }
+const ISOLATED = {
+  PATH: process.env.PATH,
+  HOME: tempHome("git-HOME-"),
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_CONFIG_GLOBAL: os.devNull,
+}
 const git = (cwd, ...args) => {
   const r = cp.spawnSync("git", args, { cwd, encoding: "utf8", env: ISOLATED })
   assert.equal(r.status, 0, r.stderr)
@@ -237,10 +242,17 @@ describe("add-calendar-rows — the value the env action names", () => {
     assert.deepEqual(step.preview.skipped, [2])
     assert.equal(step.env.WORK_CALENDARS, `${ROW}\n${ROW2}`)
   })
-  test("refuses, naming why: a company conflict, a doubled key, a malformed existing row, a shadowing process value", () => {
+  test("a doubled key is the engine writer's refusal, not a second parse here: the unit reads .env's own value through the engine", () => {
+    // cr-dt-012: the rows action reads the workspace layer through the engine's readEnvLayer, which answers one
+    // value per key; the engine's writer refuses a key assigned more than once when it writes (EnvRefusal "twice")
+    const w = workspace({ env: `WORK_CALENDARS="${ROW}"\nWORK_CALENDARS="${ROW}"\n` })
+    const step: any = rowsAction(plan({ root: w.root, env: {}, home: w.home, rows: [ROW2] }))
+    assert.equal(step.state, "ready")
+    assert.equal(step.env.WORK_CALENDARS, `${ROW}\n${ROW2}`)
+  })
+  test("refuses, naming why: a company conflict, a malformed existing row, a shadowing process value", () => {
     const cases: any[] = [
       [`WORK_CALENDARS="${ROW}"\n`, {}, [ROW.replace("northwind |", "harbor-mutual |")], /different default company/],
-      [`WORK_CALENDARS="${ROW}"\nWORK_CALENDARS=""\n`, {}, [ROW2], /more than once/],
       ['WORK_CALENDARS="a | b"\n', {}, [ROW2], /malformed line\(s\) 1/],
       ["WORK_CALENDARS=\n", { WORK_CALENDARS: ROW }, [ROW2], /process environment/],
     ]

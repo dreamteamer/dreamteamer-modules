@@ -84,6 +84,17 @@ if (built.status !== 0) {
   process.exit(built.status ?? 1)
 }
 
+// The .env read gate (cr-dt-012): no first-party package's shipped source opens .env itself. A file scan, so it
+// runs on every invocation, before any suite; its own test (cr-dt-012-p-env-read-gate) plants a package that does.
+const gate = spawnSync(process.execPath, [path.join(ROOT, "scripts", "check-env-reads.ts")], {
+  stdio: "inherit",
+  cwd: ROOT,
+})
+if (gate.status !== 0) {
+  console.error("✖ the .env read gate failed (above) — a package reads .env itself instead of through the engine")
+  process.exit(gate.status ?? 1)
+}
+
 // ⚠ ONE TEMPORARY HOME PER RUN (cr-dt-012). The engine reads a user env file under the home folder
 // (`~/.config/dreamteamer/env`, `%APPDATA%\dreamteamer\env`), under every workspace's own `.env`. A suite run with
 // a person's home would read their keys into every fixture, and a test that writes a key would change them. So
