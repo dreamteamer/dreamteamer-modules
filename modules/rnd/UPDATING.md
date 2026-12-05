@@ -10,6 +10,12 @@ npx dreamteamer check
 
 ---
 
+## Unreleased — a journey names its workflow; a system step names its command (cr-rnd-005)
+
+`rnd/user-journeys` gains `workflow` (a reference to `workflows`, which stays an optional peer) and `steps[].command` (a reference to `commands`). `steps[].screen` is no longer required on every step: a person step still needs a screen, a system step needs a screen or a command, and only a system step may name a command. No existing record needs a migration, because every step written before this has a screen. In a prototype, a system step with a command and no screen is exported out of scope: the player lists it by its command, and Play skips it. Nothing to do but the update above.
+
+---
+
 ## 0.12.3 — one capped line for engine 0.56.0
 
 The `rnd-agent` agent and the `recording-reviews`, `rnd-design` and `rnd-change-request` skills carry three rules a rules file used to repeat: a product change goes to the R&D manager, every review is the qa-manager's and is logged where its subject lives, and an open question is an open `decisions` record where the workspace's `decisions` takes one. Skill descriptions fit 250. A workspace rules file that repeats these can drop them after the update.
