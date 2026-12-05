@@ -19,13 +19,14 @@ const GOOD =
 
 describe("the descriptors", () => {
   const uj = load("collections/rnd/user-journeys.collection.yaml")
-  test("steps is an ordered object list whose screen is a required typed reference", () => {
+  test("steps is an ordered object list whose screen is a typed reference, required on a person step (cr-rnd-005)", () => {
     const s = uj.fields.steps
     assert.equal(s.type, "object")
     assert.equal(s.many, true)
-    assert.equal(s.item_title, "{{ screen }}")
+    assert.equal(s.item_title, "{{ screen }}{{ command }}")
     assert.deepEqual(Object.keys(s.fields), [
       "screen",
+      "command",
       "story",
       "persona",
       "system",
@@ -35,7 +36,11 @@ describe("the descriptors", () => {
       "open",
     ])
     assert.equal(s.fields.screen.type, "rnd/screens")
-    assert.equal(s.fields.screen.required, true)
+    // the screen rule moved to constraints: a person step needs a screen, a system step a screen or a command
+    assert.equal(s.fields.screen.required, undefined)
+    assert.equal(s.fields.command.type, "commands")
+    assert.equal(uj.fields.workflow.type, "workflows")
+    assert.equal(uj.constraints.length, 3)
     assert.equal(s.fields.story.type, "rnd/user-stories")
     assert.equal(s.fields.persona.type, "rnd/personas")
     assert.equal(s.fields.open.type, "rnd/open-questions")
