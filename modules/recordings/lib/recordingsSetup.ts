@@ -307,10 +307,13 @@ export function inspect(ctx: SetupContext, machine: Machine = {}): { checks: Che
             id: "recordings.gpu-weights",
             status: "missing",
             title: "GPU model",
+            // optional: transcription runs on the CPU without it. The download waits on whisper-cli, so the fix says so
             detail: onPath(env, "whisper-cli")
               ? "not downloaded"
-              : "not downloaded; the GPU pass also needs whisper-cli (brew install whisper-cpp)",
-            fix: fetchFix("gpu-weights"),
+              : "not downloaded; the GPU pass also needs whisper-cli, which is not on PATH",
+            fix: onPath(env, "whisper-cli")
+              ? fetchFix("gpu-weights")
+              : `brew install whisper-cpp, then ${fetchFix("gpu-weights")}`,
           }
     )
   }
@@ -388,15 +391,16 @@ export function plan(ctx: SetupContext, inputs: Inputs = {}, machine: Machine = 
   const inside = homeInsideWorkspace(ctx, home)
   const gate = (pass: boolean, reason: string) =>
     inside ? { state: "blocked", reason: inside } : pass ? {} : { state: "blocked", reason }
-  const download = (item: string, title: string, detail: string) => ({
+  const download = (item: string, title: string, detail: string, pass = venv, reason = "the venv first") => ({
     id: `download-${item}`,
     title,
     effects: [{ kind: "download", detail }],
     runBy: "engine",
     command: bin ? ["node", bin, "setup", item] : null,
     state: ok(`recordings.${item}`) ? "done" : "ready",
-    ...gate(venv, "the venv first"),
+    ...(ok(`recordings.${item}`) && !inside ? {} : gate(pass, reason)),
   })
+  const cli = onPath(ctx.env ?? {}, "whisper-cli")
   const actions = [
     {
       id: "provision-venv",
@@ -418,9 +422,18 @@ export function plan(ctx: SetupContext, inputs: Inputs = {}, machine: Machine = 
       "download the speaker embedding model",
       `${home}/models/diarization/embedding.onnx`
     ),
-    // only where the GPU pass can run: the weights are worth nothing to a machine whose `auto` never picks it
-    ...(appleSilicon(machine) && onPath(ctx.env ?? {}, "whisper-cli")
-      ? [download("gpu-weights", "download the GPU pass's transcription model", `${home}/models/whisper-ggml`)]
+    // only on Apple Silicon, the one machine the GPU pass runs on, and only once whisper-cli is there to run
+    // it: the weights are worth nothing to a machine whose `auto` never picks the GPU pass
+    ...(appleSilicon(machine)
+      ? [
+          download(
+            "gpu-weights",
+            "download the GPU pass's transcription model",
+            `${home}/models/whisper-ggml`,
+            venv && cli,
+            venv ? "whisper-cli must be on PATH first (brew install whisper-cpp)" : "the venv first"
+          ),
+        ]
       : []),
     {
       id: "verify-cpu",

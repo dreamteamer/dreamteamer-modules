@@ -194,19 +194,20 @@ describe("the unit, pure", () => {
     assert.equal(SETUP_UNIT.apply(ctxFor(root, {}), { id: "unknown", command: null }, {}).ok, false)
   })
 
-  test("the GPU pass's weights are planned only where the GPU pass can run: Apple Silicon with whisper-cli", () => {
+  test("the GPU pass's weights are planned only on Apple Silicon, and fetched only once whisper-cli is there to use them", () => {
     const root = repo(),
       home = tmp("dtm-home-")
     place(home, "venv")
     const withCli = fakeBins(["uv", "ffmpeg", "whisper-cli"])
     const ctx = ctxFor(root, { PATH: withCli, TRANSCRIPTION_HOME: home })
     assert.ok(!actionsOf(plan(ctx, {}, INTEL))["download-gpu-weights"])
-    assert.ok(
-      !actionsOf(plan(ctxFor(root, { PATH: fakeBins(["uv", "ffmpeg"]), TRANSCRIPTION_HOME: home }), {}, SILICON))[
-        "download-gpu-weights"
-      ],
-      "no whisper-cli: the weights would never be used"
-    )
+    const noCli = ctxFor(root, { PATH: fakeBins(["uv", "ffmpeg"]), TRANSCRIPTION_HOME: home })
+    const waiting = actionsOf(plan(noCli, {}, SILICON))["download-gpu-weights"]
+    assert.equal(waiting.state, "blocked", "no whisper-cli: the weights would never be used")
+    assert.match(waiting.reason, /whisper-cli must be on PATH first/)
+    const row = inspect(noCli, SILICON).checks.find(c => c.id === "recordings.gpu-weights")
+    assert.equal(row.status, "missing", "an optional item with no default reads missing (ESI)")
+    assert.match(row.fix, /^brew install whisper-cpp, then dt setup recordings --item gpu-weights --allow download$/)
     const gpu = actionsOf(plan(ctx, {}, SILICON))["download-gpu-weights"]
     assert.equal(gpu.state, "ready")
     assert.deepEqual(gpu.command.slice(-2), ["setup", "gpu-weights"])
