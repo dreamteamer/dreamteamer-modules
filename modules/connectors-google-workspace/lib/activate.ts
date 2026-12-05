@@ -6,6 +6,7 @@
 import { inspect, plan, apply, redact, SetupRefusal } from "./googleSetup.ts"
 import { SETUP_UNIT } from "./connectorsGoogleWorkspaceSetup.ts"
 import { SETUP_UNIT as MEETINGS_UNIT } from "./meetingsSetup.ts"
+import { CREDENTIAL_KEYS, withLayered } from "./engine.ts"
 
 export const apiVersion = 1
 
@@ -103,7 +104,10 @@ export default function activate() {
     commands: {
       "google-setup": {
         usage: USAGE,
-        run: (ws: { root: string }, argv: string[]) => setupCommand({ root: ws.root, argv }),
+        // the two credential keys as the engine reads them — the shell, this workspace's .env, the user file —
+        // so the alias reads what dt status reads, and the plan's copied apply command finds the store (cr-dt-012)
+        run: (ws: { root: string }, argv: string[]) =>
+          setupCommand({ root: ws.root, argv, env: withLayered(CREDENTIAL_KEYS, ws.root) }),
       },
     },
     // no `doctor` of its own any more: the engine renders the unit's inspect as this capability's rows,

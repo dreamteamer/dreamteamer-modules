@@ -4,14 +4,16 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { createGoogleRequest, type GoogleRequest } from "../lib/createGoogleRequest.ts"
 import { createDrive } from "../lib/createDrive.ts"
+import { CREDENTIAL_KEYS, withLayered, workspaceRoot } from "../lib/engine.ts"
+
+/** A request with the two credential keys as the engine reads them (cr-dt-012): process first, then the layers. */
+const layeredRequest = (account: string, service: string) =>
+  createGoogleRequest(account, service, { env: withLayered(CREDENTIAL_KEYS, workspaceRoot()) })
 
 export async function main(
   argv = process.argv.slice(2),
   {
-    requestFactory = createGoogleRequest as (
-      account: string,
-      service: string
-    ) => GoogleRequest | Promise<GoogleRequest>,
+    requestFactory = layeredRequest as (account: string, service: string) => GoogleRequest | Promise<GoogleRequest>,
     output = (value: string) => console.log(value),
   } = {}
 ) {

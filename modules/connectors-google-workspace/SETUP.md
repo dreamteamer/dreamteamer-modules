@@ -36,12 +36,13 @@ person means before acting.
   workspace and outside synced folders.
 - Each account to connect, named explicitly. Never infer an account.
 
-The engine's `dt install` / `dt setup google-workspace` take both as `--input credentials_dir=…` and
-`--input client_secret=…` (or from the environment, or the declared default for the store) and record
-them in the workspace `.env` (`record-settings`), so `dt status` and the next `dt setup` read them
-back. `dt-google` itself, run by hand, reads the **process environment** only: export the two keys in
-the shell that runs it, or run the owner's steps through `dt setup google-workspace --authorize`,
-which hands the `.env` values to `dt-google`.
+Each key is read as the engine reads it: a non-empty value in the shell first, then this workspace's
+`.env`, then the user file (`dt env set` writes the user file by default). A key one of them already
+holds is satisfied: `dt setup google-workspace` never copies it into `.env`. A path you give with
+`--input credentials_dir=…` or `--input client_secret=…` (or the declared default store the setup
+creates) is recorded in this workspace's `.env` (`record-settings`), so `dt status` and the next
+`dt setup` read it back. `dt google-setup`, `dt-google`, `dt-google-calendar` and `dt-google-drive`
+read the two keys the same way, so a value set once with `dt env set` reaches each of them.
 
 ## Reading a check
 
@@ -107,7 +108,7 @@ action for anything not ready. Never include a path, token, file listing or mess
 
 - Local checks prove presence, never consent, expiry or scopes.
 - Windows: the MCP bridge refuses to start; `authorize-account` is reported blocked there.
-- `google-setup` and `dt-google` read the process environment only; the engine's `dt setup` is what carries the `.env` values to them.
+- `google-setup` and `dt-google` read the two keys from the shell, then this workspace's `.env`, then the user file, through the engine; with no engine to load they stop with a message.
 - Offline tests use synthetic files and a mock server; they prove no live Google access.
 
 ## The meetings unit — work calendars
@@ -173,9 +174,9 @@ numbers, never a calendar id, account address or path.
    row reports `verdict: full`, and a dated receipt makes the line `ready · verified`. The output names
    private calendars: report only how many rows are `full`, `free-busy` or `absent`.
 
-The calendar reader reads `GOOGLE_CLIENT_SECRET_PATH` and `WORKSPACE_MCP_CREDENTIALS_DIR` from the
-**process environment** (defaults under `~/.config`), and `WORK_CALENDARS` from the environment or
-`.env`. Inspect looks exactly where the reader will.
+The calendar reader reads `GOOGLE_CLIENT_SECRET_PATH`, `WORKSPACE_MCP_CREDENTIALS_DIR` (defaults under
+`~/.config`) and `WORK_CALENDARS` from the shell, then this workspace's `.env`, then the user file.
+Inspect looks exactly where the reader will.
 
 ### Final report
 

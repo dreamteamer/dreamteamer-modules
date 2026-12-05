@@ -4,6 +4,7 @@
 // can read it too: from the workspace's own node_modules first, then from beside this package (an installed
 // module sits under the workspace's node_modules, so both name the same engine). One copy per module, as
 // findWorkspace is: a module never imports another module's code.
+import fs from "node:fs"
 import path from "node:path"
 import { createRequire } from "node:module"
 
@@ -57,4 +58,37 @@ export function envValueOf(key: string, root: string | null | undefined, env: No
   if (own !== undefined && own.trim() !== "") return own
   if (!root) return null
   return engineFor(root).layeredEnv({ root }, env).get(key)?.value ?? null
+}
+
+/** The two keys the account tools read: the OAuth client file and the credential store. */
+export const CREDENTIAL_KEYS = ["GOOGLE_CLIENT_SECRET_PATH", "WORKSPACE_MCP_CREDENTIALS_DIR"]
+
+/** The workspace a module's own command-line tool runs in: DT_WORKSPACE when set, else the nearest folder at or
+ *  above `start` whose package.json has a `dreamteamer` section (the engine's own rule); null outside every one. */
+export function workspaceRoot(start: string = process.cwd(), env: NodeJS.ProcessEnv = process.env): string | null {
+  if (env.DT_WORKSPACE && env.DT_WORKSPACE.trim()) return path.resolve(env.DT_WORKSPACE)
+  for (let d = path.resolve(start); ; d = path.dirname(d)) {
+    try {
+      if (JSON.parse(fs.readFileSync(path.join(d, "package.json"), "utf8")).dreamteamer) return d
+    } catch {
+      /* no package.json here, or not one of a workspace */
+    }
+    if (path.dirname(d) === d) return null
+  }
+}
+
+/** `env` with each of `keys` set to the value the engine reads for it: a non-empty process value first, then the
+ *  layered value (this workspace's .env, then the user file — cr-dt-012). A key no layer holds keeps what `env` has.
+ *  Throws NoEngine only when a key is not in the process, a workspace is known and no engine loads. */
+export function withLayered(
+  keys: string[],
+  root: string | null | undefined,
+  env: NodeJS.ProcessEnv = process.env
+): NodeJS.ProcessEnv {
+  const out = { ...env }
+  for (const key of keys) {
+    const value = envValueOf(key, root, env)
+    if (value !== null) out[key] = value
+  }
+  return out
 }
