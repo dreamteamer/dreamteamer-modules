@@ -3,7 +3,7 @@
 // A synthetic helper in a sandboxed home and a last-run note whose checksum matches it; then the helper's bytes are
 // replaced, as a rebuild or a re-sign would. The access item never reads ready, and the owner's instruction names
 // voice-memos-helper and says to switch it off and on. With a helper present, `dt setup macos-voice-memos --item
-// helper-build --allow machine` leaves build-helper done (or refuses), and the stand-in build tools are never
+// voice-memos-helper --allow machine` leaves build-helper done (or refuses), and the stand-in build tools are never
 // called. Written by the test stage from the record's steps and expected; the builder never read it.
 //
 // Every home and helper is a sandbox under the system temp folder. swiftc, codesign, sqlite3 and launchctl on PATH
@@ -20,7 +20,7 @@ import { virginWorkspace, installPacked, closure, run, cleanup } from "../helper
 after(cleanupSandboxes)
 after(cleanup)
 
-const ACCESS = "env-setup-items/connectors-macos/helper-disk-access"
+const ACCESS = "env/voice-memos-helper-disk-access"
 const sha = (f: string) => createHash("sha256").update(fs.readFileSync(f)).digest("hex")
 
 test(
@@ -79,10 +79,14 @@ test(
     const row = doctor.stdout.split("\n").find(l => /Voice Memos access/.test(l)) ?? ""
     assert.doesNotMatch(row, /^ {2}✔/, row)
 
-    const owner = run(root, ["setup", "macos-voice-memos", "--item", "helper-disk-access", "--no-input", "--json"], env)
+    const owner = run(
+      root,
+      ["setup", "macos-voice-memos", "--item", "voice-memos-helper-disk-access", "--no-input", "--json"],
+      env
+    )
     assert.equal(owner.status, 0, owner.stderr)
     const unit = JSON.parse(owner.stdout).units.find((u: any) => u.id === "macos-voice-memos")
-    const entry = (unit?.pending ?? []).find((a: any) => a.id === "item:helper-disk-access")
+    const entry = (unit?.pending ?? []).find((a: any) => a.id === "item:voice-memos-helper-disk-access")
     assert.ok(entry, `the owner's act is listed:\n${owner.stdout}`)
     assert.match(entry.reason ?? "", /voice-memos-helper/)
     assert.match(entry.reason ?? "", /switch it off and on/)
@@ -92,7 +96,7 @@ test(
     fs.rmSync(calls, { force: true })
     const build = run(
       root,
-      ["setup", "macos-voice-memos", "--item", "helper-build", "--allow", "machine", "--no-input"],
+      ["setup", "macos-voice-memos", "--item", "voice-memos-helper", "--allow", "machine", "--no-input"],
       env
     )
     const said = build.stdout + build.stderr

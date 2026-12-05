@@ -12,10 +12,17 @@ import fs from "node:fs"
 import path from "node:path"
 import { spawnSync } from "node:child_process"
 import { cleanup } from "../helpers/workspace.ts"
-import { pipeline, items, standIns, cleanupPipeline } from "../../modules/recordings/test/pipeline.ts"
+import { pipeline, dt, standIns, cleanupPipeline, type Pipeline } from "../../modules/recordings/test/pipeline.ts"
 
 after(cleanupPipeline)
 after(cleanup)
+
+/** `dt list env --json`, read here and not through pipeline.ts, keyed by the record's bare id (`FILES_FOLDER`). */
+function envItems(p: Pipeline): Map<string, Record<string, any>> {
+  const r = dt(p, ["list", "env", "--json"])
+  assert.equal(r.status, 0, r.stderr)
+  return new Map(JSON.parse(r.stdout).map((i: Record<string, any>) => [String(i.id).replace(/^env\//, ""), i]))
+}
 
 const SKILL = path.join(import.meta.dirname, "..", "..", "modules", "recordings", "skills", "transcribing-recordings")
 
@@ -43,7 +50,7 @@ test("cr-dt-011 hm5-language-unknown-or-mixed-case: the item and a run judge fr,
   const base = fs.readFileSync(envFile, "utf8")
   for (const value of ["fr", "HE", "En"]) {
     fs.writeFileSync(envFile, `${base}TRANSCRIPTION_LANGUAGE=${value}\n`)
-    const it = items(p).get("recordings/transcription-language")
+    const it = envItems(p).get("TRANSCRIPTION_LANGUAGE")
     const run = resolve(value)
     const itemAccepts = it?.state === "ready"
     const runAccepts = run.refused === null

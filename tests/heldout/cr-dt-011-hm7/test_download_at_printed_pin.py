@@ -96,7 +96,7 @@ class AtThePrintedPin(unittest.TestCase):
                      hashlib.sha256(body).hexdigest())
 
     def test_gpu_weights_with_other_bytes_are_refused(self):
-        p = PINS["gpu-weights"]
+        p = PINS["transcription-gpu-weights"]
         Fixture.routes[path_of(engines.ggml_url(p, self.base))] = (200, {}, b"not the weights")
         with self.assertRaises(SystemExit) as cm:
             engines.download_gpu_weights(self.tmp, p, self.base)

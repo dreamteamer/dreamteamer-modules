@@ -3,9 +3,9 @@
 // dangling link is still a path into the tree: mkdir -p through it creates the target). rnd/tests/cr-dt-006-hm3.
 //
 // Adapted for cr-dt-011: the unit has no set-home and no inputs; TRANSCRIPTION_HOME and FILES_FOLDER are
-// env-setup-items the engine writes, given by their keys (`--input TRANSCRIPTION_HOME=…`). The unit still judges
-// the home named before any machine action. No item value is printed (ESI), so the refusal names the key, not
-// the path.
+// env records (env/TRANSCRIPTION_HOME, env/FILES_FOLDER) the engine writes, given by their keys
+// (`--input TRANSCRIPTION_HOME=…`). The unit still judges the home named before any machine action. No item
+// value is printed (ESI), so the refusal names the key, not the path.
 import { test, describe, after } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
@@ -55,7 +55,7 @@ describe("hm3", { skip: skipUnless("recordings") }, () => {
       const r = dt(root, args(link), env)
       assert.ok(r.code === 0 || r.code === 1, r.stderr + r.stdout.slice(-500))
       const out = r.stdout + r.stderr
-      assert.doesNotMatch(out, /✔ item:transcription-home/, `the home was not written:\n${out.slice(-800)}`)
+      assert.doesNotMatch(out, /✔ item:TRANSCRIPTION_HOME/, `the home was not written:\n${out.slice(-800)}`)
       assert.match(out, /TRANSCRIPTION_HOME resolves inside the workspace/, "naming the reason, by its key")
       assert.doesNotMatch(out, new RegExp(esc(link)), "and never the path: no item value is printed (cr-dt-011)")
       const envText = fs.existsSync(path.join(root, ".env")) ? fs.readFileSync(path.join(root, ".env"), "utf8") : ""
@@ -91,7 +91,7 @@ describe("hm3", { skip: skipUnless("recordings") }, () => {
         env
       )
       assert.equal(ok.code, 0, ok.stderr + ok.stdout.slice(-500))
-      assert.match(ok.stdout, /✔ item:transcription-home — wrote \.env \(TRANSCRIPTION_HOME\)/)
+      assert.match(ok.stdout, /✔ item:TRANSCRIPTION_HOME — wrote \.env \(TRANSCRIPTION_HOME\)/)
       assert.match(ok.stdout, /✔ provision-venv/)
       assert.match(
         fs.readFileSync(path.join(root, ".env"), "utf8"),

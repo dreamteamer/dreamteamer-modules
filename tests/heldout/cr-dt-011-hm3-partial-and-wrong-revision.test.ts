@@ -12,10 +12,24 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
 import { cleanup } from "../helpers/workspace.ts"
-import { pipeline, items, doctorRows, dt, standIns, cleanupPipeline } from "../../modules/recordings/test/pipeline.ts"
+import {
+  pipeline,
+  doctorRows,
+  dt,
+  standIns,
+  cleanupPipeline,
+  type Pipeline,
+} from "../../modules/recordings/test/pipeline.ts"
 
 after(cleanupPipeline)
 after(cleanup)
+
+/** `dt list env --json`, read here and not through pipeline.ts, keyed by the record's bare id (`FILES_FOLDER`). */
+function envItems(p: Pipeline): Map<string, Record<string, any>> {
+  const r = dt(p, ["list", "env", "--json"])
+  assert.equal(r.status, 0, r.stderr)
+  return new Map(JSON.parse(r.stdout).map((i: Record<string, any>) => [String(i.id).replace(/^env\//, ""), i]))
+}
 
 const PINS = JSON.parse(
   fs.readFileSync(
@@ -55,14 +69,14 @@ test("cr-dt-011 hm3-partial-and-wrong-revision: partial and other-revision model
   fs.mkdirSync(other, { recursive: true })
   fs.writeFileSync(path.join(other, "model.bin"), "synthetic model bytes\n")
 
-  const listed = items(p)
+  const listed = envItems(p)
   const doc = doctorRows(p)
   const setup = dt(p, ["setup", "recordings", "--no-input", "--json"])
   assert.equal(setup.status, 0, setup.stderr)
   const pending = JSON.parse(setup.stdout).units.find((u: any) => u.id === "recordings").pending
 
   for (const name of ["diarization-embedding", "diarization-segmentation", "whisper-model"]) {
-    const it = listed.get(`recordings/${name}`)
+    const it = listed.get(name)
     assert.ok(["missing", "blocked"].includes(it?.state), `${name} reads ${it?.state} (${it?.detail})`)
     assert.ok(String(it?.detail ?? "").length > 0, `${name}: a reason`)
     const action = pending.find((a: any) => a.id === `download-${name}`)

@@ -11,24 +11,23 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
 import { cleanup } from "../helpers/workspace.ts"
-import {
-  pipeline,
-  tmp,
-  items,
-  dt,
-  standIns,
-  cleanupPipeline,
-  type Pipeline,
-} from "../../modules/recordings/test/pipeline.ts"
+import { pipeline, tmp, dt, standIns, cleanupPipeline, type Pipeline } from "../../modules/recordings/test/pipeline.ts"
 
 after(cleanupPipeline)
 after(cleanup)
+
+/** `dt list env --json`, read here and not through pipeline.ts, keyed by the record's bare id (`FILES_FOLDER`). */
+function envItems(p: Pipeline): Map<string, Record<string, any>> {
+  const r = dt(p, ["list", "env", "--json"])
+  assert.equal(r.status, 0, r.stderr)
+  return new Map(JSON.parse(r.stdout).map((i: Record<string, any>) => [String(i.id).replace(/^env\//, ""), i]))
+}
 
 const darwin = process.platform === "darwin"
 
 function read(p: Pipeline, extra: Record<string, string> = {}) {
   const q = { ...p, env: { ...p.env, ...extra } }
-  const list = items(q)
+  const list = envItems(q)
   const status = dt(q, ["status"])
   assert.equal(status.status, 0, status.stderr)
   const setup = dt(q, ["setup", "recordings", "--no-input", "--json"])
@@ -66,11 +65,11 @@ test(
     const noCli = read(withCli, { ...arm64, PATH: noCliPath })
 
     // x64: both GPU-pass items are not needed here
-    assert.equal(intel.list.get("recordings/whisper-cli")?.state, "not-needed-here")
-    assert.equal(intel.list.get("recordings/gpu-weights")?.state, "not-needed-here")
+    assert.equal(intel.list.get("whisper-cli")?.state, "not-needed-here")
+    assert.equal(intel.list.get("transcription-gpu-weights")?.state, "not-needed-here")
     // arm64 without whisper-cli: whisper-cli missing, the GPU weights not ready
-    assert.equal(noCli.list.get("recordings/whisper-cli")?.state, "missing")
-    assert.notEqual(noCli.list.get("recordings/gpu-weights")?.state, "ready")
+    assert.equal(noCli.list.get("whisper-cli")?.state, "missing")
+    assert.notEqual(noCli.list.get("transcription-gpu-weights")?.state, "ready")
     for (const [what, r] of [
       ["x64", intel],
       ["arm64 without whisper-cli", noCli],

@@ -2,7 +2,7 @@
 //
 // One VOICE_MEMOS path key set to an empty value (VOICE_MEMOS_INBOX=) and another to a synthetic path that does not
 // exist (VOICE_MEMOS_STATE): neither item reads ready in dt doctor, dt list or dt get; each detail names its own
-// key and prints no other key's value; dt setup macos-voice-memos --item voice-memos-inbox --input
+// key and prints no other key's value; dt setup macos-voice-memos --item VOICE_MEMOS_INBOX --input
 // VOICE_MEMOS_INBOX=<synthetic> writes only that key, and the other line of .env is byte-identical.
 // Written by the test stage from the record's steps and expected; the builder never read it.
 //
@@ -18,8 +18,8 @@ import { virginWorkspace, installPacked, closure, run, cleanup } from "../helper
 after(cleanupSandboxes)
 after(cleanup)
 
-const INBOX = "env-setup-items/connectors-macos/voice-memos-inbox"
-const STATE = "env-setup-items/connectors-macos/voice-memos-state"
+const INBOX = "env/VOICE_MEMOS_INBOX"
+const STATE = "env/VOICE_MEMOS_STATE"
 
 test(
   "cr-dt-011 hm4-voice-memos-empty-or-bad-path: an empty or non-existent VOICE_MEMOS path never reads ready, and --item writes only its key",
@@ -47,9 +47,9 @@ test(
 
     const problems: string[] = []
     const doctor = run(root, ["doctor"], env)
-    const listed = run(root, ["list", "env-setup-items", "--json"], env)
+    const listed = run(root, ["list", "env", "--json"], env)
     assert.equal(listed.status, 0, listed.stderr)
-    const byId = new Map(JSON.parse(listed.stdout).map((i: any) => [`env-setup-items/${i.id}`, i]))
+    const byId = new Map(JSON.parse(listed.stdout).map((i: any) => [`env/${String(i.id).replace(/^env\//, "")}`, i]))
     for (const [ref, key, otherValue] of [
       [INBOX, "VOICE_MEMOS_INBOX", nowhere],
       [STATE, "VOICE_MEMOS_STATE", null],
@@ -79,7 +79,7 @@ test(
         "setup",
         "macos-voice-memos",
         "--item",
-        "voice-memos-inbox",
+        "VOICE_MEMOS_INBOX",
         "--input",
         `VOICE_MEMOS_INBOX=${sb.inbox}`,
         "--no-input",
