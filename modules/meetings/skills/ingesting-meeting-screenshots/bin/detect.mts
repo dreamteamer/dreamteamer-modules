@@ -25,8 +25,9 @@
 // a reason to widen the window. Unmatched shots are reported, never guessed into the nearest meeting.
 
 import { readFileSync, existsSync, readdirSync, statSync, renameSync, mkdirSync, appendFileSync, rmSync } from "node:fs"
-import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
+import { createRequire } from "node:module"
+import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -154,23 +155,36 @@ const die = (m: string): never => {
   process.exit(1)
 }
 
-// ── declared vars: resolved by the engine, never by a second .env read ─────────────────────────────
-// `dt resolve '${env:NAME}'` is the one resolver for a declared var. Each skill script carries its
-// own copy of this helper rather than importing across skills.
-function resolveVar(name: string): string | undefined {
-  const engine = path.join(ROOT, "node_modules/.bin/dreamteamer")
-  if (!existsSync(engine)) return undefined
-  try {
-    return (
-      execFileSync(process.execPath, [engine, "resolve", `\${env:${name}}`], {
-        cwd: ROOT,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-      }).trim() || undefined
-    )
-  } catch {
-    return undefined
-  } // undeclared, or no value on this machine
+// ── env settings: read by the engine's layered reader, never by a second .env read ───────────────────
+// A non-empty process value first, then this workspace's .env, then the user file (cr-dt-012) — the reader the
+// recordings scan and dt-voice-memos use, so every reader of INBOX_FOLDERS agrees. Not `dt resolve`, which
+// renders only the workspace's own dreamteamer.vars (INBOX_FOLDERS is declared by recordings' env record). Each
+// skill script carries its own copy of this helper rather than importing across skills. With no engine
+// reachable the script stops and says how to install it.
+let layers: Map<string, { value: string }> | null = null
+function setting(name: string): string | undefined {
+  const own = process.env[name]
+  if (own !== undefined && own.trim() !== "") return own
+  if (!layers) {
+    const errors: string[] = []
+    for (const from of [path.join(ROOT, "package.json"), import.meta.url]) {
+      try {
+        const dt = createRequire(from)("dreamteamer")
+        if (typeof dt.layeredEnv !== "function") throw new Error("this engine has no layeredEnv")
+        layers = dt.layeredEnv({ root: ROOT }, process.env) as Map<string, { value: string }>
+        break
+      } catch (e) {
+        errors.push(String((e as Error).message).split("\n")[0])
+      }
+    }
+    if (!layers)
+      return die(
+        `cannot load the dreamteamer engine from ${ROOT} to read ${name}: ${errors.join("; ")} — install it in the ` +
+          "workspace: npm install dreamteamer (or the workspace's own install, such as npm ci); nothing was read"
+      )
+  }
+  const v = layers.get(name)?.value
+  return v !== undefined && v.trim() !== "" ? v : undefined
 }
 
 // ── INBOX_FOLDERS: a list of inbox roots, every one scanned ─────────────────────────────────────────
@@ -178,11 +192,11 @@ function resolveVar(name: string): string | undefined {
 // this machine with a printed note rather than dying. `override` mirrors `--files-folder`: a fixture
 // pins this without touching `.env` or a real synced folder.
 function resolveInboxRoots(override: string | undefined): string[] {
-  const raw = override ?? resolveVar("INBOX_FOLDERS")
+  const raw = override ?? setting("INBOX_FOLDERS")
   if (!raw) return []
   const roots: string[] = []
   for (const line of raw.split("\n")) {
-    const root = line.trim()
+    const root = line.trim().replace(/^~(?=\/|$)/, os.homedir()) // a leading ~ is the home folder
     if (!root) continue
     if (!existsSync(root)) {
       console.error(`  (skipping inbox root — does not exist on this machine: ${root})`)
@@ -451,12 +465,12 @@ const argOf = (name: string) => {
   const i = process.argv.indexOf(name)
   return i > 0 ? process.argv[i + 1] : undefined
 }
-// `--files-folder` overrides `resolveVar('FILES_FOLDER')` — an explicit local-dir override point. Lets a caller (or a test fixture) point this
+// `--files-folder` overrides `setting('FILES_FOLDER')` — an explicit local-dir override point. Lets a caller (or a test fixture) point this
 // script at a throwaway directory instead of this machine's real, `.env`-declared FILES_FOLDER,
 // without a second .env resolver. `--inbox-folders` is the matching override for `INBOX_FOLDERS`
 // (a newline-separated list, same shape as the declared var).
-const filesFolder = argOf("--files-folder") ?? resolveVar("FILES_FOLDER")
-if (!filesFolder) die("FILES_FOLDER does not resolve — declare it in dreamteamer.vars and set it in .env")
+const filesFolder = argOf("--files-folder") ?? setting("FILES_FOLDER")
+if (!filesFolder) die("FILES_FOLDER is not set — set it with dt env set FILES_FOLDER")
 // A `gdrive://…` value (what a cloud session without a synced folder resolves to) is not a local
 // path. `archive` would join it into `mkdirSync`/`renameSync` as a relative path and create
 // directories inside the repo, so anything that is not an absolute path is refused.
@@ -472,7 +486,7 @@ if (verb === "scan") {
   const roots = resolveInboxRoots(inboxFoldersOverride)
   if (!roots.length)
     die(
-      "INBOX_FOLDERS resolves to no usable root — declare it in dreamteamer.vars, set it in .env, and start the sync client(s)"
+      "INBOX_FOLDERS resolves to no usable root on this machine — set it with dt env set INBOX_FOLDERS, and start the sync client(s)"
     )
   const from = argOf("--from"),
     to = argOf("--to")
