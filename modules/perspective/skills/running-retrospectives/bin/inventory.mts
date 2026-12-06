@@ -5,7 +5,7 @@
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { WORKSPACE_ROOT, DATA, dt, readEnv, templatize, slug } from "../lib/workspace.mts"
+import { WORKSPACE_ROOT, DATA, dt, envOrExit, templatize, slug } from "../lib/workspace.mts"
 import {
   recordPath,
   writeRecord,
@@ -40,7 +40,7 @@ const dataRoot = opt("data-root", DATA)
 let _who = null
 const who = () => (_who ??= contributorOf(retrospectiveRef, dataRoot))
 const home = opt("home", os.homedir())
-const env: any = readEnv()
+const env: any = envOrExit() // no engine: one message, no stack trace
 const reposRoot = opt(
   "repos-root",
   ((process.env.REPOS_FOLDER?.trim() ? process.env.REPOS_FOLDER : undefined) ?? env.REPOS_FOLDER ?? "").replace(

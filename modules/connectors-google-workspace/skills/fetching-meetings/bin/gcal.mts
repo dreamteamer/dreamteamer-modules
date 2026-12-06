@@ -251,7 +251,10 @@ async function layered(): Promise<Layered> {
       errors.push(String(e.message).split("\n")[0])
     }
   }
-  return die(`cannot load the dreamteamer engine from ${root}: ${errors.join("; ")}`)
+  return die(
+    `cannot load the dreamteamer engine from ${root}: ${[...new Set(errors)].join("; ")} — install it in the ` +
+      "workspace: npm install dreamteamer (or the workspace's own install, such as npm ci)"
+  )
 }
 
 /** One setting: a non-empty process value, else the layered value, else undefined. */

@@ -25,6 +25,10 @@ export interface EnvEngine {
   isSecretPath(key: string, decls: EnvDecl[]): boolean
 }
 
+/** How a person gets the engine back, in every no-engine message (cr-dt-012 h10). */
+export const INSTALL_HINT =
+  "install it in the workspace: npm install dreamteamer (or the workspace's own install, such as npm ci)"
+
 /** No engine could be loaded: the caller stops and says so, and never falls back to reading .env itself. */
 export class NoEngine extends Error {}
 
@@ -48,7 +52,9 @@ export function engineFor(root?: string | null): EnvEngine {
       errors.push((e as Error).message.split("\n")[0])
     }
   }
-  throw new NoEngine(`cannot load the dreamteamer engine${root ? ` for ${root}` : ""}: ${errors.join("; ")}`)
+  throw new NoEngine(
+    `cannot load the dreamteamer engine${root ? ` for ${root}` : ""}: ${[...new Set(errors)].join("; ")} — ${INSTALL_HINT}`
+  )
 }
 
 /** A key's value: a non-empty process value first, then the engine's layered value; null when no layer holds it. */

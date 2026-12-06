@@ -179,7 +179,7 @@ function setting(name: string): string | undefined {
     }
     if (!layers)
       return die(
-        `cannot load the dreamteamer engine from ${ROOT} to read ${name}: ${errors.join("; ")} — install it in the ` +
+        `cannot load the dreamteamer engine from ${ROOT} to read ${name}: ${[...new Set(errors)].join("; ")} — install it in the ` +
           "workspace: npm install dreamteamer (or the workspace's own install, such as npm ci); nothing was read"
       )
   }

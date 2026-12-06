@@ -20,6 +20,9 @@ export const SCRATCH = path.join(WORKSPACE_ROOT, ".perspective")
 /** A value that counts: an empty or blank one is unset (ENV D4). */
 const present = (v: string | undefined): string | undefined => (v !== undefined && v.trim() !== "" ? v : undefined)
 
+/** No engine could be loaded: a script stops on this, with its message and no stack trace (cr-dt-012 h10). */
+export class NoEngine extends Error {}
+
 /**
  * The workspace's env values, from the engine's layered reader (cr-dt-012): the process environment, then this
  * workspace's .env, then the user file; an empty value counts as unset and the next layer answers. The winning
@@ -38,7 +41,21 @@ export function readEnv(): Record<string, string> {
       errors.push(String((e as Error).message).split("\n")[0])
     }
   }
-  throw new Error(`cannot load the dreamteamer engine from ${WORKSPACE_ROOT}: ${errors.join("; ")}`)
+  throw new NoEngine(
+    `cannot load the dreamteamer engine from ${WORKSPACE_ROOT}: ${[...new Set(errors)].join("; ")} — install it in ` +
+      "the workspace: npm install dreamteamer (or the workspace's own install, such as npm ci)"
+  )
+}
+
+/** `readEnv()` for a script: with no engine reachable it prints the one message and exits 1, never a stack trace. */
+export function envOrExit(): Record<string, string> {
+  try {
+    return readEnv()
+  } catch (e) {
+    if (!(e instanceof NoEngine)) throw e
+    console.error(`✖ ${e.message}`)
+    process.exit(1)
+  }
 }
 
 /** Run the dreamteamer CLI in the workspace; returns stdout. Throws with stderr on failure. */
@@ -50,7 +67,7 @@ export function dt(args: string[], { input }: { input?: string } = {}): string {
 /** The three engine template variables → a real path on THIS machine. An unset var throws, never guesses.
  *  (No sample variable name appears here on purpose: an env template written in a comment reads as
  *  a real undeclared key to a workspace's env checks.) */
-export function render(template: string, env: Record<string, string> = readEnv()): string {
+export function render(template: string, env: Record<string, string> = envOrExit()): string {
   return template
     .replace(/\$\{userHome\}/g, os.homedir())
     .replace(/\$\{workspaceFolder\}/g, WORKSPACE_ROOT)
@@ -62,7 +79,7 @@ export function render(template: string, env: Record<string, string> = readEnv()
 }
 
 /** The inverse: a real path → the template a record may carry. Longest-prefix wins; unknown prefixes stay absolute (check-records will refuse them). */
-export function templatize(abs: string, env: Record<string, string> = readEnv()): string {
+export function templatize(abs: string, env: Record<string, string> = envOrExit()): string {
   const cands: [string, string][] = []
   const repos = (present(process.env.REPOS_FOLDER) ?? env.REPOS_FOLDER ?? "").replace(/^~(?=\/|$)/, os.homedir())
   if (repos) cands.push([repos, "${env:REPOS_FOLDER}"])

@@ -7,10 +7,11 @@
 // empty value, or no layer holding one, is null: every folder is read.
 //
 //   node folderSetting.js <workspace root>    prints the folder and a newline, or nothing; exits 0
+//                                             with no engine reachable: one line saying how to install it; exits 4
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { engineFor } from "./engine.ts"
+import { engineFor, NoEngine } from "./engine.ts"
 
 export const FOLDER_SETTING = "VOICE_MEMOS_FOLDER"
 
@@ -46,6 +47,12 @@ const real = (p: string) => {
   }
 }
 if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.url))) {
-  const folder = folderSetting({ env: process.env, root: process.argv[2] || process.cwd() })
-  if (folder !== null) process.stdout.write(`${folder}\n`)
+  try {
+    const folder = folderSetting({ env: process.env, root: process.argv[2] || process.cwd() })
+    if (folder !== null) process.stdout.write(`${folder}\n`)
+  } catch (e) {
+    if (!(e instanceof NoEngine)) throw e
+    process.stderr.write(`${e.message}\n`)
+    process.exit(4)
+  }
 }

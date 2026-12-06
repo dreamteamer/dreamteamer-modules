@@ -102,7 +102,10 @@ async function setting(key: string): Promise<string | null> {
       errors.push(String(e.message).split("\n")[0])
     }
   }
-  throw new Error(`cannot load the dreamteamer engine from ${root} to read ${key}: ${errors.join("; ")}`)
+  throw new Error(
+    `cannot load the dreamteamer engine from ${root} to read ${key}: ${[...new Set(errors)].join("; ")} — install ` +
+      "it in the workspace: npm install dreamteamer (or the workspace's own install, such as npm ci)"
+  )
 }
 
 // ---------- doctor: answer "is the session alive" from disk, spending no LinkedIn request --------
