@@ -49,6 +49,7 @@ const EN = {
   expected: "The system refused, as the step expects: ",
   layerOn: "The metadata layer was switched on for this step",
   missing: "(the step's element is not marked on this screen yet)",
+  nothingToPlay: "Nothing to play — every step of this journey runs outside this prototype",
   demoAction: "Demo action: ",
 }
 
@@ -131,6 +132,19 @@ export function mergeStep(rec = {}, mod = {}) {
 export function nextPlayable(steps, i, dir = 1) {
   for (let k = i + dir; k >= 0 && k < steps.length; k += dir) if (!steps[k].outOfScope) return k
   return -1
+}
+
+/** where Play starts when asked for step `i`: that step if it plays; else the next that plays; an out-of-scope step
+ * with a screen and nothing playable after it plays as before; a screenless one falls back to the nearest playable
+ * step before it; -1 when nothing plays (an empty journey, or every step screenless) */
+export function startAt(steps, i) {
+  if (!steps.length) return -1
+  const at = Math.max(0, Math.min(i, steps.length - 1))
+  if (!steps[at].outOfScope) return at
+  const k = nextPlayable(steps, at)
+  if (k >= 0) return k
+  if (!steps[at].screenless) return at
+  return nextPlayable(steps, at, -1)
 }
 
 /** the sentences of every journey step on a screen — what a stub lists */
@@ -376,6 +390,22 @@ export async function play(key, i = 0, { returnHash } = {}) {
     toast(L("noModule") + key, "bad")
     return false
   }
+  const steps = j.steps.map((rec, k) => mergeStep(rec, mod.steps[k]))
+  const at = startAt(steps, i)
+  if (at < 0) {
+    if (!P && O.pendingSnap) {
+      // a deep link opened on a journey with nothing to play: put back what the closed tab left, as a stale snapshot is
+      restoreSnap(O.pendingSnap)
+      O.pendingSnap = null
+      try {
+        ls()?.removeItem(snapKey())
+      } catch {
+        /* ignore */
+      }
+    }
+    toast(L("nothingToPlay"), "warn")
+    return false
+  }
   closeGuide()
   if (!P) {
     P = { snap: O.pendingSnap || snapshot(), returnHash: returnHash ?? location.hash, auto: false, timer: null }
@@ -391,12 +421,7 @@ export async function play(key, i = 0, { returnHash } = {}) {
   const same = P.j?.key === key
   P.j = j
   P.mod = mod
-  P.steps = j.steps.map((rec, k) => mergeStep(rec, mod.steps[k]))
-  let at = Math.max(0, Math.min(i, P.steps.length - 1))
-  if (P.steps[at].outOfScope) {
-    const k = nextPlayable(P.steps, at)
-    at = k >= 0 ? k : at
-  }
+  P.steps = steps
   return go(at, { rebuild: !same || at !== (P.i ?? -1) + 1 })
 }
 function go(i, { rebuild = true } = {}) {
