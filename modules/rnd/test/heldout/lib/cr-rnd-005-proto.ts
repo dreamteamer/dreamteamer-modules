@@ -1,4 +1,4 @@
-// The cr-rnd-005 held-out prototype (h7, h8): the smallest app the player's contract allows — two built screens,
+// The cr-rnd-005 held-out prototype (h7, h8, fix-h10): the smallest app the player's contract allows — two built screens,
 // a store that snapshots and restores — with journeys that hold screenless system steps (system: true, a command, no
 // screen). Records are held in memory and turned into journeys.js / meta.js by the package's own build(); the page
 // exposes the exported data as window.__c5data so a test can tell which record step the player is on.
@@ -85,8 +85,21 @@ export const personStep = (screen: string, story: string) => ({
 /** a screenless system step: system: true, a command, a caption, no screen */
 export const screenlessStep = (command: string, caption: string) => ({ system: true, command, caption })
 
-/** records for one product: its two screens, the stories named, and the journeys given as { key: steps } */
-export function records(journeys: Record<string, Record<string, unknown>[]>): Records {
+/** a screen record of another product, outside the prototype's scope (fix-h10): a step on it exports outOfScope */
+export const outsideScreen = (id: string, name: string) => ({
+  id,
+  key: id,
+  name,
+  route: `/elsewhere/${id}`,
+  product: "rnd/products/elsewhere-portal",
+})
+
+/** records for one product: its two screens, the stories named, and the journeys given as { key: steps };
+ *  `extraScreens` adds screen records (default none) — fix-h10 adds one outside the prototype */
+export function records(
+  journeys: Record<string, Record<string, unknown>[]>,
+  extraScreens: Record<string, unknown>[] = []
+): Records {
   const storyJourneys = new Map<string, string[]>()
   for (const [k, steps] of Object.entries(journeys))
     for (const s of steps)
@@ -110,6 +123,7 @@ export function records(journeys: Record<string, Record<string, unknown>[]>): Re
     screens: [
       { id: "np-home", key: "np-home", name: "Home", route: "/np/home", product: PRODUCT },
       { id: "np-grant", key: "np-grant", name: "Grant", route: "/np/grant", product: PRODUCT },
+      ...extraScreens,
     ],
     stories: [story("see-home", "np-home"), story("submit-grant", "np-grant")],
     personas: [],
@@ -128,7 +142,10 @@ export function records(journeys: Record<string, Record<string, unknown>[]>): Re
 
 /** Build the prototype into a fresh temp folder: each journey gets a playback module of matching length (empty
  *  steps). → { dir, result, playback } where `result` is build()'s whole answer (errors and warnings included). */
-export async function buildProto(journeys: Record<string, Record<string, unknown>[]>) {
+export async function buildProto(
+  journeys: Record<string, Record<string, unknown>[]>,
+  { extraScreens = [] as Record<string, unknown>[] } = {}
+) {
   const { dir } = protoDir("c5")
   put(dir, "harness.config.mjs", `export default ${js(CONFIG)};\n`)
   put(dir, "package.json", '{"name":"northwind-c5","private":true,"type":"module"}\n')
@@ -147,7 +164,7 @@ export async function buildProto(journeys: Record<string, Record<string, unknown
     )
     playback[k] = (await import(`${pathToFileURL(f).href}?c5=${Date.now()}`)).default
   }
-  const result = build(normalize(CONFIG, dir), records(journeys), { playback })
+  const result = build(normalize(CONFIG, dir), records(journeys, extraScreens), { playback })
   if (result.errors.length) throw new Error(`c5: build failed\n${result.errors.join("\n")}`)
   put(dir, "public/app/data/journeys.js", result.journeysJs)
   put(dir, "public/app/data/meta.js", result.metaJs)
