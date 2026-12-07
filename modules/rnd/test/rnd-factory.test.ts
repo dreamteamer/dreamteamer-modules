@@ -589,6 +589,24 @@ describe("0.3.0 — one persona collection", () => {
     assert.match(steps.description, /`branch` labels the decision that leads into a step/)
     assert.equal(steps.fields.persona.type, "rnd/personas")
   })
+  test("UPDATING names the rename-field route, then relations rebuild, and the package script (cr-rnd-006)", () => {
+    const text = fs.readFileSync(path.join(RND, "UPDATING.md"), "utf8")
+    const first = text.split(/\n## /)[1]
+    assert.match(first, /^Unreleased\b.*cr-rnd-006/)
+    const order = [
+      "rename-field rnd/user-stories --name personas --to user_roles",
+      "rename-field rnd/user-journeys",
+      "dreamteamer update @dreamteamer/rnd",
+      "relations rebuild rnd/personas",
+    ].map(s => first.indexOf(s))
+    assert.ok(order.every(i => i >= 0), `each step is named: ${order}`)
+    assert.deepEqual([...order].sort((a, b) => a - b), order, "in this order")
+    assert.match(first, /migrate-user-roles/)
+    assert.match(first, /npm install --save-exact/)
+    const readme = fs.readFileSync(path.join(RND, "README.md"), "utf8")
+    assert.match(readme, /`user_roles`/)
+    assert.match(readme, /`branch`/)
+  })
   test("the migration script ships in bin/ and the list view shows the kind", () => {
     assert.ok(fs.existsSync(path.join(RND, "dist", "bin", "migrate-personas.js")))
     assert.ok(personas.display.list.columns.includes("kind"))

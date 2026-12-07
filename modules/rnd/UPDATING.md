@@ -10,6 +10,69 @@ npx dreamteamer check
 
 ---
 
+## Unreleased — a story and a journey name their `user_roles`; a step may carry `branch` (cr-rnd-006)
+
+`rnd/user-stories.personas` and `rnd/user-journeys.personas` are renamed `user_roles` (still many
+`rnd/personas`; values unchanged), and `rnd/personas`' generated `user_stories` and `journeys` mirror the new
+field. A journey step gains `branch`, an optional label for the decision that leads into it. A step's own
+`persona` and the `rnd/personas` collection do not change. The rename is breaking: a story or journey still
+carrying `personas` fails `dt check` with `unknown field "personas"`, so every workspace migrates once.
+
+**Route 1 — on 0.12.x, before the update (the engine's own rename):**
+
+1. `npx dreamteamer rename-field rnd/user-stories --name personas --to user_roles --dry-run`, and the same
+   for `rnd/user-journeys`. Each lists its records and every source of yours that names the field — a list
+   column, a sort, a form section, a template, a view filter, a binding condition (a filter reaching it
+   from another collection's view included).
+2. Take each listed position out of your sources for now, then `npx dreamteamer compile`. Rename-field on
+   0.12.x refuses while one is left: its compile cannot see `user_roles` until the update.
+3. `npx dreamteamer rename-field rnd/user-stories --name personas --to user_roles`, then
+   `npx dreamteamer rename-field rnd/user-journeys --name personas --to user_roles` (one commit each).
+4. `npx dreamteamer update @dreamteamer/rnd` straight away. Between 3 and 4, `dt check` reports
+   `unknown field "user_roles"` on every record and a stale `rnd/personas` mirror on every role: both are
+   expected, and the mirrors are rebuilt at step 6, not before.
+5. Put each position back, spelled `user_roles`, then `npx dreamteamer compile`.
+6. `npx dreamteamer relations rebuild rnd/personas`, then `npx dreamteamer check`.
+
+**Route 2 — a workspace already on this release, or whose update refused.** After the update the field is
+gone, so rename-field answers `no field "personas"`; and `dt update` itself refuses, restoring 0.12.x,
+while a source of yours names `personas` on either collection (its compile fails). Install without
+compiling, and let the package's script do the records:
+
+```bash
+npm install --save-exact @dreamteamer/rnd@<this version>
+node node_modules/@dreamteamer/rnd/dist/bin/migrate-user-roles.js --dry-run   # records, roles and positions
+# edit each position it lists (`! <file>: <where> names personas`): rename it to user_roles,
+# or delete it where your overlay already declares user_roles
+node node_modules/@dreamteamer/rnd/dist/bin/migrate-user-roles.js --write
+npx dreamteamer compile
+npx dreamteamer relations rebuild rnd/personas
+npx dreamteamer check
+```
+
+The script finds the records through your workspace's own engine, wherever they are stored, and only
+moves the top-level key: the values, comments and line endings stay as written. A record holding both
+`personas` and `user_roles` keeps one `user_roles` with every role (its own first). It refuses the whole
+write, naming the file, if any record would lose or change anything. It prints
+`stories N · journeys M · roles R · merged K · positions P`; a second run prints all zeros. While your
+compiled runtime still has `personas` (before the first compile on this release) its positions come from
+the engine's own rename walk; after that it matches your sources itself and does not follow a filter that
+reaches the field from another collection's view — route 1's dry run does.
+
+**A fresh clone** has no compiled runtime: run `npm ci` and `npx dreamteamer compile` on the rnd it pins
+(0.12.x) before installing this one, then take route 1 or 2.
+
+**A workspace that pre-migrated with an overlay** (its overlay added `user_roles`, kept `personas` as
+deprecated, and moved the mirrors): after the update, delete from that overlay `user_roles` and `personas`
+on both collections, `user_stories` and `journeys` on `rnd/personas`, and a `steps` redefinition whose only
+change was `branch`; then `npx dreamteamer compile` and `npx dreamteamer check`. Its records already match,
+and the script reports zero.
+
+The prototype export and `migrate-journey-steps` still read a leftover `personas` through 0.13.x; the next
+minor drops that fallback.
+
+---
+
 ## 0.12.3 — one capped line for engine 0.56.0
 
 The `rnd-agent` agent and the `recording-reviews`, `rnd-design` and `rnd-change-request` skills carry three rules a rules file used to repeat: a product change goes to the R&D manager, every review is the qa-manager's and is logged where its subject lives, and an open question is an open `decisions` record where the workspace's `decisions` takes one. Skill descriptions fit 250. A workspace rules file that repeats these can drop them after the update.
