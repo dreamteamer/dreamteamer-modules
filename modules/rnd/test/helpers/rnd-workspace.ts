@@ -76,7 +76,7 @@ export function seedNorthwind(root) {
     put(
       root,
       `data/rnd/user-stories/2026-01-10--${key}.user-story.md`,
-      `---\nkey: ${key}\nname: As a ${persona} I ${key.replace(/-/g, " ")}\nscreen: rnd/screens/${screenKey}\npersonas:\n  - rnd/personas/${persona}\n${extra}---\n`
+      `---\nkey: ${key}\nname: As a ${persona} I ${key.replace(/-/g, " ")}\nscreen: rnd/screens/${screenKey}\nuser_roles:\n  - rnd/personas/${persona}\n${extra}---\n`
     )
   story("open-the-portal", "gp-home", "applicant")
   story("submit-an-application", "gp-apply", "applicant")
@@ -109,7 +109,7 @@ name: Apply for a grant
 products:
   - rnd/products/grantee-portal
   - rnd/products/back-office
-personas:
+user_roles:
   - rnd/personas/applicant
 steps:
   - screen: rnd/screens/gp-home

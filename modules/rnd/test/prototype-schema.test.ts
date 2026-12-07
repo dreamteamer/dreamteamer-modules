@@ -24,7 +24,16 @@ describe("the descriptors", () => {
     assert.equal(s.type, "object")
     assert.equal(s.many, true)
     assert.equal(s.item_title, "{{ screen }}")
-    assert.deepEqual(Object.keys(s.fields), ["screen", "story", "persona", "system", "caption", "scope_rows", "open"])
+    assert.deepEqual(Object.keys(s.fields), [
+      "screen",
+      "story",
+      "persona",
+      "system",
+      "caption",
+      "branch",
+      "scope_rows",
+      "open",
+    ])
     assert.equal(s.fields.screen.type, "rnd/screens")
     assert.equal(s.fields.screen.required, true)
     assert.equal(s.fields.story.type, "rnd/user-stories")

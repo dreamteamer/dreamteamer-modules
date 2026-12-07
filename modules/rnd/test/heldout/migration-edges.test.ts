@@ -48,7 +48,7 @@ const planLine = out =>
 function story(key, { journey, step, screen = "rnd/screens/np-apply", persona = true, crlf = false }: any = {}) {
   const lines = ["---", `key: ${key}`, `name: As an applicant I ${key.replace(/-/g, " ")}`]
   if (screen) lines.push(`screen: ${screen}`)
-  if (persona) lines.push("personas:", `  - ${PERSONA}`)
+  if (persona) lines.push("user_roles:", `  - ${PERSONA}`)
   if (journey) lines.push(`journey: ${journey}`)
   if (step != null) lines.push(`step: ${step}`)
   lines.push("---", "")
@@ -126,7 +126,7 @@ describe("held-out: the migration at its edges", () => {
     put(STORY("attach-budget"), budget.replace("journey: apply-for-a-grant\n", "").replace("step: 2\n", ""))
     put(
       STORY("see-the-decision"),
-      read(STORY("see-the-decision")).replace("personas:\n", "screen: rnd/screens/np-status\npersonas:\n")
+      read(STORY("see-the-decision")).replace("user_roles:\n", "screen: rnd/screens/np-status\nuser_roles:\n")
     )
     // fixture prep: the fix puts a story on np-status, which stales that screen's generated mirror
     {

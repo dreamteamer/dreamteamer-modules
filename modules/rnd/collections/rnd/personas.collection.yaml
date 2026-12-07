@@ -75,13 +75,13 @@ fields:
   journeys:
     type: rnd/user-journeys
     many: true
-    mirror_of: personas
-    description: GENERATED — the journeys this persona takes part in. Set `personas` on the journey.
+    mirror_of: user_roles
+    description: GENERATED — the journeys this user role takes. Set `user_roles` on the journey.
   user_stories:
     type: rnd/user-stories
     many: true
-    mirror_of: personas
-    description: GENERATED — the stories written for this persona. Set `personas` on the story.
+    mirror_of: user_roles
+    description: GENERATED — the stories that target this user role. Set `user_roles` on the story.
 
   # ---- SCOPE (a panel) ----
   segment_rule:
