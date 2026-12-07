@@ -12,7 +12,8 @@
 //   a journey with no `steps`   gains `steps: [{ screen, story, persona }]`, one item per story whose `journey`
 //                               is its key, ordered by `step` — `screen` as the story stores it
 //                               (`rnd/screens/<id>`), `story` as `rnd/user-stories/<record id>`, `persona` the
-//                               story's first `personas` value (omitted when it has none)
+//                               story's first `user_roles` value, else its first `personas` value (the field
+//                               user_roles replaced in rnd 0.13; read through 0.13.x only), omitted when it has none
 //   each of those stories       loses its top-level `journey:` and `step:` lines
 //   --screen-rules <field>      a screen's `<field>` (a comma string or a list) joins its `scope_rows`, and the
 //                               field is dropped — for a workspace that kept rule ids in a field of its own
@@ -177,7 +178,8 @@ export function plan(root: string, { screenRules = null as string | null } = {})
     if (bad) continue
     const ordered = [...list].sort((a, b) => a.fm.step - b.fm.step)
     const steps = ordered.map(s => {
-      const persona = Array.isArray(s.fm.personas) ? s.fm.personas[0] : s.fm.personas
+      const roles = s.fm.user_roles ?? s.fm.personas
+      const persona = Array.isArray(roles) ? roles[0] : roles
       return { screen: s.fm.screen, story: `rnd/user-stories/${s.id}`, ...(persona ? { persona } : {}) }
     })
     journeyWrites.push({

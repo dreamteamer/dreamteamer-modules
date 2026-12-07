@@ -106,6 +106,23 @@ describe("the plan", () => {
     ])
     assert.ok(text.endsWith("---\nThe journey body.\n"), "the body is untouched")
   })
+  test("cr-rnd-006 line 4: a step's role is its story's first user_roles value, falling back to personas", () => {
+    const root = bare()
+    const swap = (k, from, to) => fs.writeFileSync(path.join(root, S(k)), read(root, S(k)).replace(from, to))
+    // a story still on personas (the one-release fallback), and one carrying both keys (user_roles wins)
+    swap("submit-an-application", "user_roles:\n", "personas:\n")
+    swap(
+      "review-the-application",
+      "user_roles:\n  - rnd/personas/grant-officer\n",
+      "user_roles:\n  - rnd/personas/grant-officer\npersonas:\n  - rnd/personas/applicant\n"
+    )
+    assert.match(read(root, S("open-the-portal")), /^user_roles:$/m)
+    const steps = yaml.load(/^---\n([\s\S]*?)\n---/.exec(plan(root).journeyWrites[0].text)[1]).steps
+    assert.deepEqual(
+      steps.map(x => x.persona),
+      ["rnd/personas/applicant", "rnd/personas/applicant", "rnd/personas/grant-officer"]
+    )
+  })
   test("--write moves the order, clears the legacy fields, and a second run is a no-op", () => {
     const root = bare()
     const q = quiet()

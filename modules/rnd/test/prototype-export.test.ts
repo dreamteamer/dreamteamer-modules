@@ -67,7 +67,7 @@ const rows = (): any => ({
       name: "Apply for a grant",
       description: "From first visit to review",
       products: ["rnd/products/grantee-portal", "rnd/products/back-office"],
-      personas: ["rnd/personas/applicant"],
+      user_roles: ["rnd/personas/applicant"],
       acceptance: ["GRT-R-001"],
       failures: ["The deadline passed"],
       process: "P-01",
@@ -308,6 +308,35 @@ describe("identifiers and the scrubber", () => {
         "rnd/personas/applicant: named by a journey but kind panel, not product-role — its name is not exported"
       )
     )
+  })
+})
+
+describe("cr-rnd-006 — a journey's user_roles, the personas fallback and a step's branch", () => {
+  const exported = (r, key) => r.journeys.journeys.find(x => x.key === key)
+  test("line 4: the roles come from user_roles; a journey still on personas reads them as a fallback", () => {
+    const data = rows()
+    const [apply, home] = data.journeys
+    apply.user_roles = ["rnd/personas/applicant", "rnd/personas/grant-officer"]
+    home.personas = ["rnd/personas/applicant"]
+    const r = ok(build(config(), data, { playback: PB }))
+    assert.deepEqual(exported(r, "apply-for-a-grant").personas, ["applicant", "grant-officer"])
+    assert.deepEqual(exported(r, "see-the-home").personas, ["applicant"])
+    assert.deepEqual(r.journeys.personas, { applicant: "Applicant", "grant-officer": "Grant officer" })
+  })
+  test("line 4: user_roles wins over a leftover personas on the same journey; a scalar role is one role", () => {
+    const data = rows()
+    const [apply, home] = data.journeys
+    apply.personas = ["rnd/personas/grant-officer"]
+    home.user_roles = "rnd/personas/grant-officer"
+    const r = ok(build(config(), data, { playback: PB }))
+    assert.deepEqual(exported(r, "apply-for-a-grant").personas, ["applicant"])
+    assert.deepEqual(exported(r, "see-the-home").personas, ["grant-officer"])
+  })
+  test("line 3: a step carrying branch is accepted and its exported step carries no branch key", () => {
+    const data = rows()
+    data.journeys[0].steps[1].branch = "card"
+    const r = ok(build(config(), data, { playback: PB }))
+    for (const s of exported(r, "apply-for-a-grant").steps) assert.equal("branch" in s, false)
   })
 })
 

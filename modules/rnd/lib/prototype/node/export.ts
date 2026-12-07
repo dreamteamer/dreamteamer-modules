@@ -13,10 +13,15 @@ import type { Config } from "./config.ts"
 export const VERSION = JSON.parse(
   fs.readFileSync(path.join(packageRoot(import.meta.url), "package.json"), "utf8")
 ).version
-export const STEP_KEYS = ["screen", "story", "persona", "system", "caption", "scope_rows", "open"]
+// `branch` (cr-rnd-006) is accepted on a step and not exported: the player draws no flowchart
+export const STEP_KEYS = ["screen", "story", "persona", "system", "caption", "branch", "scope_rows", "open"]
 export const DENY = ["content", "source_files", "source", "creation_context", "author", "reads", "writes"]
 const DONE = new Set(["resolved", "obsolete"])
 const cut = (s: unknown, n: number) => (typeof s === "string" && s.length > n ? `${s.slice(0, n - 1)}…` : s)
+/** A value read as a list: null, undefined and [] are none, a scalar is one. */
+const asList = (v: unknown): unknown[] => (v == null ? [] : Array.isArray(v) ? v : [v])
+/** A journey's roles: `user_roles` (cr-rnd-006), falling back to the `personas` it replaced, through 0.13.x only. */
+const rolesOf = (j: Row): unknown[] => asList(j.user_roles ?? j.personas)
 const idOf = (ref: unknown, collection: string): string | null =>
   typeof ref === "string" && ref.startsWith(`${collection}/`) ? ref.slice(collection.length + 1) : null
 
@@ -183,7 +188,7 @@ export function build(
       out.push(step)
     })
     if (out.length !== steps.length) continue
-    for (const p of j.personas ?? []) {
+    for (const p of rolesOf(j)) {
       const k = personaKey(p)
       if (k) usedPersonas.add(k)
     }
@@ -196,7 +201,7 @@ export function build(
       group: null,
       entry: j.entry ?? null,
       outcome: j.outcome ?? null,
-      personas: (j.personas ?? []).map(personaKey).filter(Boolean),
+      personas: rolesOf(j).map(personaKey).filter(Boolean),
       acceptance: j.acceptance ?? [],
       failures: j.failures ?? [],
       open: jOpen,
