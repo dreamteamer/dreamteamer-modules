@@ -113,7 +113,7 @@ test("the five indirect opens — a shell variable, a named constant, process.lo
     "modules/planted/lib/labels.ts",
     'export const SOURCE = { shell: "environment", workspace: ".env", user: "user file" }\nexport const SECRET_FILES = new Set([".env", ".npmrc"])\nexport const hint = "set it in this workspace\'s .env"\n'
   )
-  put("modules/planted/bin/hint", "#!/bin/bash\necho \"set INBOX_FOLDERS in this workspace's .env\"\n", 0o755)
+  put("modules/planted/bin/hint", '#!/bin/bash\necho "set INBOX_FOLDERS in this workspace\'s .env"\n', 0o755)
   const r = gate("--root", repo)
   assert.equal(r.status, 1, r.stdout + r.stderr)
   const named = r.stderr

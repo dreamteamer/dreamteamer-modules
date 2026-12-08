@@ -153,7 +153,7 @@ describe("the unit", () => {
       options
     )
     assert.equal(noSwift.actions[0].state, "blocked")
-    assert.match(noSwift.actions[0].reason, /swiftc and codesign must be on PATH first/)
+    assert.match((noSwift.actions[0] as { reason?: string }).reason ?? "", /swiftc and codesign must be on PATH first/)
     fakeHelper(sb)
     const p = plan(ctxOf(sb), {}, options)
     assert.deepEqual(

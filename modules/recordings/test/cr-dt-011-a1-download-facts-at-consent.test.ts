@@ -25,7 +25,7 @@ const ACTION = (item: string) => (item === GPU_ITEM ? "download-gpu-weights" : `
 const PLANNED = DOWNLOADS.filter(d => d !== GPU_ITEM || appleSilicon)
 
 /** GET a metadata URL as JSON, no credentials, with a timer. */
-async function meta(url: string) {
+async function meta(url: string): Promise<any> {
   const r = await fetch(url, {
     headers: { Accept: "application/json", "User-Agent": "dreamteamer-modules-test" },
     signal: AbortSignal.timeout(30_000),

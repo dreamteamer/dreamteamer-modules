@@ -36,11 +36,15 @@ describe("perspective: ASANA_PAT, a secret", () => {
     assert.equal(p.checks[0].status, "configured")
     assert.doesNotMatch(JSON.stringify(p.checks), /secret-token-123/)
     assert.deepEqual(
-      p.actions.map(a => [a.id, Object.keys(a.env)]),
+      p.actions.map(a => [a.id, Object.keys((a as { env?: object }).env ?? {})]),
       [["set-asana_pat", ["ASANA_PAT"]]]
     )
     assert.equal(SETUP_UNIT.plan(c, {}).actions[0].state, "needs-input")
-    assert.equal(SETUP_UNIT.inspect(c).checks[0].fix, "dt env set ASANA_PAT", "a secret is typed in a terminal, never --input")
+    assert.equal(
+      SETUP_UNIT.inspect(c).checks[0].fix,
+      "dt env set ASANA_PAT",
+      "a secret is typed in a terminal, never --input"
+    )
   })
   test("a token a layer already holds is satisfied: the engine fills the input from it, and nothing is written (ENV D16)", () => {
     const c = ctx(tmp(), { PATH: process.env.PATH, ASANA_PAT: "held-token-9" })
@@ -67,7 +71,10 @@ describe(
       const from = packedInto(fs.mkdtempSync(path.join(os.tmpdir(), "dtm-from-")), ...closure("perspective"))
       const i = run(root, ["install", "@dreamteamer/perspective", "--from", from, "--no-input"])
       assert.equal(i.status, 0, i.stderr + i.stdout)
-      assert.match(run(root, ["status"]).stdout, /perspective\s+configured\s+ASANA_PAT missing\s+→ dt env set ASANA_PAT/)
+      assert.match(
+        run(root, ["status"]).stdout,
+        /perspective\s+configured\s+ASANA_PAT missing\s+→ dt env set ASANA_PAT/
+      )
       const SECRET = "pat-value-never-printed-42"
       const r = run(root, ["setup", "perspective", "--input", `asana_pat=${SECRET}`, "--json"])
       assert.equal(r.status, 2, r.stderr + r.stdout)

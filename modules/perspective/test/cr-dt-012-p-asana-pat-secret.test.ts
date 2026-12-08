@@ -62,7 +62,11 @@ describe("cr-dt-012 p-asana-pat-secret", () => {
   })
 
   test("dt setup perspective --input asana_pat=<token> exits 2 and writes nothing", () => {
-    const r = run(root, ["setup", "perspective", "--input", `asana_pat=${TOKEN}`, "--no-input"], spawnEnv(userHome(null)))
+    const r = run(
+      root,
+      ["setup", "perspective", "--input", `asana_pat=${TOKEN}`, "--no-input"],
+      spawnEnv(userHome(null))
+    )
     assert.equal(r.status, 2, r.stdout + r.stderr)
     assert.ok(!(r.stdout + r.stderr).includes(TOKEN))
     assert.ok(!holds(envFile))

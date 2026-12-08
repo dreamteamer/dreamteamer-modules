@@ -79,9 +79,15 @@ describe("cr-dt-012 p-google-setup-layers", () => {
     assert.equal(r.status, 0, r.stdout + r.stderr)
     assert.match(r.stdout, /record-settings — wrote \.env \(WORKSPACE_MCP_CREDENTIALS_DIR\)/, r.stdout)
     const text = fs.readFileSync(path.join(root, ".env"), "utf8")
-    assert.match(text, new RegExp(`^WORKSPACE_MCP_CREDENTIALS_DIR=${given.store.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"))
+    assert.match(
+      text,
+      new RegExp(`^WORKSPACE_MCP_CREDENTIALS_DIR=${given.store.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m")
+    )
     assert.deepEqual(envKeys(root), ["WORKSPACE_MCP_CREDENTIALS_DIR"], "only the value the person gave is written")
-    assert.deepEqual(sources(root, env), { WORKSPACE_MCP_CREDENTIALS_DIR: "workspace", GOOGLE_CLIENT_SECRET_PATH: "user" })
+    assert.deepEqual(sources(root, env), {
+      WORKSPACE_MCP_CREDENTIALS_DIR: "workspace",
+      GOOGLE_CLIENT_SECRET_PATH: "user",
+    })
   })
 
   test("create-credential-store run under --allow machine: dt setup --json and its human output name the key, never the folder", () => {
@@ -102,7 +108,10 @@ describe("cr-dt-012 p-google-setup-layers", () => {
       assert.equal(r.status, 0, r.stdout + r.stderr)
       assert.ok(fs.existsSync(store), "the store was created")
       const out = r.stdout + r.stderr
-      assert.ok(!out.includes(`OPATH-CREDS-${i}`), `${json ? "--json" : "human"}: the store's folder was printed\n${out}`)
+      assert.ok(
+        !out.includes(`OPATH-CREDS-${i}`),
+        `${json ? "--json" : "human"}: the store's folder was printed\n${out}`
+      )
       if (json) {
         const applied = (JSON.parse(r.stdout).units ?? JSON.parse(r.stdout).results ?? [JSON.parse(r.stdout)])
           .flatMap((u: { applied?: unknown[] }) => u.applied ?? [])

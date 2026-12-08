@@ -217,24 +217,17 @@ process.on("SIGTERM", () => process.exit(0))
       test("dt-wiki renders the user file's FILES_FOLDER: a wiki under it is listed", () => {
         fs.mkdirSync(path.join(files, "wikis", "field-guide"), { recursive: true })
         fs.writeFileSync(path.join(files, "wikis", "field-guide", "index.md"), "---\ntitle: Field Guide\n---\n")
-        const r = spawnSync(
-          process.execPath,
-          [path.join(pkgOf("wikis"), "dist", "bin", "wiki.js"), "list", "--json"],
-          { cwd: root, encoding: "utf8", env: envWith(["FILES_FOLDER"], value, { NO_COLOR: "1" }) }
-        )
+        const r = spawnSync(process.execPath, [path.join(pkgOf("wikis"), "dist", "bin", "wiki.js"), "list", "--json"], {
+          cwd: root,
+          encoding: "utf8",
+          env: envWith(["FILES_FOLDER"], value, { NO_COLOR: "1" }),
+        })
         assert.equal(r.status, 0, r.stderr + r.stdout)
         assert.match(r.stdout, /field-guide/)
       })
 
       test("perspective's readEnv, render and templatize take the user file's FILES_FOLDER and REPOS_FOLDER", () => {
-        const lib = path.join(
-          pkgOf("perspective"),
-          "dist",
-          "skills",
-          "running-retrospectives",
-          "lib",
-          "workspace.mjs"
-        )
+        const lib = path.join(pkgOf("perspective"), "dist", "skills", "running-retrospectives", "lib", "workspace.mjs")
         const probe = `
 const w = await import(${JSON.stringify(pathToFileURL(lib).href)})
 const env = w.readEnv()

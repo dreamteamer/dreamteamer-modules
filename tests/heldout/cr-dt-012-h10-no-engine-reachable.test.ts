@@ -46,7 +46,12 @@ describe("cr-dt-012 h10-no-engine-reachable", () => {
   }
   const root = layeredWorkspace(
     ["recordings", "connectors-macos", "connectors-google-workspace", "connectors-linkedin", "perspective"],
-    { env: Object.entries(DOTENV).map(([k, v]) => `${k}=${v}\n`).join(""), dropVars: ["INBOX_FOLDERS"] }
+    {
+      env: Object.entries(DOTENV)
+        .map(([k, v]) => `${k}=${v}\n`)
+        .join(""),
+      dropVars: ["INBOX_FOLDERS"],
+    }
   )
   const home = userHome(Object.entries(USER).map(([k, v]) => `${k}=${v}`))
   fs.mkdirSync(path.join(home, ".linkedin-mcp"), { recursive: true })
@@ -98,7 +103,13 @@ describe("cr-dt-012 h10-no-engine-reachable", () => {
       args: [path.join(pkgOf("connectors-macos"), "dist", "lib", "envValue.js"), "INBOX_FOLDERS", root],
     },
     ...(process.platform === "darwin"
-      ? [{ name: "dt-voice-memos", cmd: path.join(pkgOf("connectors-macos"), "dist", "bin", "dt-voice-memos"), args: [] }]
+      ? [
+          {
+            name: "dt-voice-memos",
+            cmd: path.join(pkgOf("connectors-macos"), "dist", "bin", "dt-voice-memos"),
+            args: [],
+          },
+        ]
       : []),
     {
       name: "perspective's inventory.mts",
@@ -138,7 +149,11 @@ describe("cr-dt-012 h10-no-engine-reachable", () => {
 
   test("the fixture: no engine is reachable from the workspace", () => {
     assert.ok(!fs.existsSync(engine))
-    const r = spawnSync(process.execPath, ["-e", "require.resolve('dreamteamer')"], { cwd: root, encoding: "utf8", env })
+    const r = spawnSync(process.execPath, ["-e", "require.resolve('dreamteamer')"], {
+      cwd: root,
+      encoding: "utf8",
+      env,
+    })
     assert.notEqual(r.status, 0, "the workspace still resolves an engine")
   })
 

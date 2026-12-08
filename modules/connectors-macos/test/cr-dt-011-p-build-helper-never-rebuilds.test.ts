@@ -83,7 +83,7 @@ describe("cr-dt-011 p-build-helper-never-rebuilds: through the unit", () => {
       const ctx = ctxOf(sb)
       const action = buildAction(plan(ctx, {}, OPTIONS))
       assert.equal(action?.state, "done")
-      assert.match(action?.reason ?? "", /never rebuilt/)
+      assert.match((action as { reason?: string } | undefined)?.reason ?? "", /never rebuilt/)
       const { build, calls } = stub(sb)
       const done = apply(ctx, action, {}, build)
       assert.equal(done.ok, true)

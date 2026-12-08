@@ -91,7 +91,11 @@ describe("cr-dt-012 h11-drive-unreadable-or-symlink", () => {
         const rows = driveLines(text(o.doctor), "files-drive")
         assert.ok(rows, `no doctor row names drive files-drive:\n${text(o.doctor)}`)
         assert.match(rows, /FILES_FOLDER/, rows)
-        assert.match(rows, /unreadable|not readable|cannot be read|can't be read|no permission|permission denied/i, rows)
+        assert.match(
+          rows,
+          /unreadable|not readable|cannot be read|can't be read|no permission|permission denied/i,
+          rows
+        )
       })
 
       if (o === symlinked)
@@ -101,10 +105,7 @@ describe("cr-dt-012 h11-drive-unreadable-or-symlink", () => {
           assert.doesNotMatch(rows, /does not exist|unreadable|not readable|cannot be read|not there|✖/i, rows)
           const inbox = JSON.parse(o.filesJson.stdout).drives.find((d: { id: string }) => d.id === "inbox-drive")
           assert.equal(inbox.exists, true, JSON.stringify(inbox))
-          assert.doesNotMatch(
-            o.files.stdout.split("\n").find(l => l.startsWith("inbox-drive")) ?? "",
-            /does not exist/
-          )
+          assert.doesNotMatch(o.files.stdout.split("\n").find(l => l.startsWith("inbox-drive")) ?? "", /does not exist/)
         })
       else
         test("the doctor's row for the dangling symlink names its id and INBOX_FOLDERS, and says it is missing", () => {

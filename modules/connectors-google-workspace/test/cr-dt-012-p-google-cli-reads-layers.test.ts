@@ -32,7 +32,15 @@ describe("cr-dt-012 p-google-cli-reads-layers", () => {
   fs.chmodSync(client, 0o600)
   const home = userHome([`GOOGLE_CLIENT_SECRET_PATH=${client}`, `WORKSPACE_MCP_CREDENTIALS_DIR=${store}`])
   const env = spawnEnv(home) // both keys exported empty: unset, so the user file answers
-  const dtGoogle = path.join(root, "node_modules", "@dreamteamer", "connectors-google-workspace", "dist", "bin", "google.js")
+  const dtGoogle = path.join(
+    root,
+    "node_modules",
+    "@dreamteamer",
+    "connectors-google-workspace",
+    "dist",
+    "bin",
+    "google.js"
+  )
 
   test("the fixture: dt status reads the OAuth client and the store as configured", () => {
     assert.equal(env.GOOGLE_CLIENT_SECRET_PATH, "")

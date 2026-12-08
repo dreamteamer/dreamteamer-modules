@@ -52,7 +52,12 @@ describe("cr-dt-012 h9-inbox-folders-shapes-through-resolve", () => {
     dest: (home: string) => string
   }
   const CASES: Case[] = [
-    { name: "two folders separated by a comma", line: `INBOX_FOLDERS=${first},${second}`, value: `${first},${second}`, dest: () => first },
+    {
+      name: "two folders separated by a comma",
+      line: `INBOX_FOLDERS=${first},${second}`,
+      value: `${first},${second}`,
+      dest: () => first,
+    },
     {
       name: "two folders on two lines",
       line: `INBOX_FOLDERS="${first}\n${second}"`,
@@ -60,7 +65,12 @@ describe("cr-dt-012 h9-inbox-folders-shapes-through-resolve", () => {
       dest: () => first,
     },
     { name: "one folder whose name has a space", line: `INBOX_FOLDERS="${spaced}"`, value: spaced, dest: () => spaced },
-    { name: "a ~ path", line: "INBOX_FOLDERS=~/Inbox Root", value: "~/Inbox Root", dest: home => path.join(home, "Inbox Root") },
+    {
+      name: "a ~ path",
+      line: "INBOX_FOLDERS=~/Inbox Root",
+      value: "~/Inbox Root",
+      dest: home => path.join(home, "Inbox Root"),
+    },
   ]
 
   test("the fixture: dreamteamer.vars does not list INBOX_FOLDERS, and the workspace .env does not hold it", () => {
