@@ -2,6 +2,8 @@
 //
 // One VOICE_MEMOS path key set to an empty value (VOICE_MEMOS_INBOX=) and another to a synthetic path that does not
 // exist (VOICE_MEMOS_STATE): neither item reads ready in dt doctor, dt list or dt get; each detail names its own
+// [rescoped 2026-12-08 under cr-dt-012 D4, "empty is unset": the empty inbox reads as unset and may read ready only on
+// its stated INBOX_FOLDERS fallback, never as a set path; HQ Gilad decision logged the same day]
 // key and prints no other key's value; dt setup macos-voice-memos --item VOICE_MEMOS_INBOX --input
 // VOICE_MEMOS_INBOX=<synthetic> writes only that key, and the other line of .env is byte-identical.
 // Written by the test stage from the record's steps and expected; the builder never read it.
@@ -62,14 +64,19 @@ test(
         ["dt get", got],
         ["dt list", l],
       ] as const) {
-        if (it?.state === "ready") problems.push(`${ref}: ${verb} reads ready (${it.detail})`)
+        // cr-dt-012 D4 (one release with this request): an empty value is absent in its layer, so VOICE_MEMOS_INBOX=
+        // reads as unset, and an unset inbox is the item's documented fallback to the first INBOX_FOLDERS root.
+        // That is ready only while the detail says so; the empty value is never read as a set path.
+        const unsetFallback = ref === INBOX && /VOICE_MEMOS_INBOX unset; falls back/.test(String(it?.detail ?? ""))
+        if (it?.state === "ready" && !unsetFallback) problems.push(`${ref}: ${verb} reads ready (${it.detail})`)
         if (!String(it?.detail ?? "").includes(key))
           problems.push(`${ref}: ${verb}'s detail does not name ${key}: ${it?.detail}`)
         if (otherValue && String(it?.detail ?? "").includes(otherValue))
           problems.push(`${ref}: ${verb}'s detail prints another key's value`)
       }
       const row = doctor.stdout.split("\n").find(r => r.includes(key)) ?? ""
-      if (/^ {2}✔/.test(row)) problems.push(`${ref}: dt doctor reads ready: ${row}`)
+      if (/^ {2}✔/.test(row) && !(ref === INBOX && /VOICE_MEMOS_INBOX unset; falls back/.test(row)))
+        problems.push(`${ref}: dt doctor reads ready: ${row}`)
     }
     if (doctor.stdout.includes(nowhere)) problems.push("dt doctor prints VOICE_MEMOS_STATE's value")
 

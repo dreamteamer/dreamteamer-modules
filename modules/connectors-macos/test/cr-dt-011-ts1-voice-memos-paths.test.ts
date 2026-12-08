@@ -145,7 +145,11 @@ describe(
             ["dt list", list],
           ] as const) {
             assert.ok(it, `${verb} lists ${k}`)
-            assert.notEqual(it.state, "ready", `${verb} reads ${k} ready (${it.detail}) for ${lines.join(" ")}`)
+            // cr-dt-012 D4: an empty value is unset in its layer; an empty key may read ready only on its stated
+            // fallback (the first INBOX_FOLDERS root, the default state file), never as a set path
+            const unsetFallback = value === null && new RegExp(`${KEYS[k]} unset; falls back`).test(it.detail)
+            if (!unsetFallback)
+              assert.notEqual(it.state, "ready", `${verb} reads ${k} ready (${it.detail}) for ${lines.join(" ")}`)
             assert.match(it.detail, new RegExp(KEYS[k]), `${verb}'s detail does not name ${KEYS[k]}: ${it.detail}`)
             if (value) assert.ok(!out.includes(value), `the value is printed:\n${out}`)
           }

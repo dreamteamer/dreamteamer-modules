@@ -23,6 +23,7 @@ import {
   run,
   cleanup,
   engineMeets,
+  ENGINE,
   ENGINE_VERSION,
 } from "./helpers/workspace.ts"
 import { atLeast } from "./helpers/atLeast.ts"
@@ -157,7 +158,12 @@ describe("dt install @dreamteamer/core on the candidate", { skip: onCandidate },
       .filter(f => f.endsWith(".collection.yaml"))
       .map(f => f.replace(/\.collection\.yaml$/, ""))
       .sort()
-    assert.deepEqual(compiled, COLLECTIONS_011)
+    // the frozen 0.49 snapshot plus any engine kind added since (env, engine 0.57.0), read off the engine under test
+    const engineKinds = fs
+      .readdirSync(path.join(ENGINE, "collections"))
+      .filter(f => f.endsWith(".collection.yaml"))
+      .map(f => f.replace(/\.collection\.yaml$/, ""))
+    assert.deepEqual(compiled, [...new Set([...COLLECTIONS_011, ...engineKinds])].sort())
     const listed = run(root, ["list", "modules"])
     assert.equal(listed.status, 0, listed.stderr)
     assert.match(listed.stdout, /^core\s+preset · 17 members\b/m)

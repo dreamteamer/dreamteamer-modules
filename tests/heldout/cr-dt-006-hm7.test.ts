@@ -110,7 +110,12 @@ describe("hm7", { skip: skipUnless("connectors-google-workspace") }, () => {
       answers: [{ when: "account", send: "\n" }],
     })
     noSecret(r.out)
-    assert.match(r.out, /0644|readable by other|mode|permission/i, `refused naming the mode:\n${r.out}`)
+    // engine 0.57.0 names the key and the fix, never the path (cr-dt-012 line 3): "names a file others can read — chmod 600"
+    assert.match(
+      r.out,
+      /0644|readable by other|others can read|chmod 600|mode|permission/i,
+      `refused naming the mode:\n${r.out}`
+    )
     assert.doesNotMatch(r.out, /https?:\/\//)
     assert.equal(dirHash(creds), before)
     // "nothing written": a refused secret-path must not reach .env either — the unit reads the key from the env the engine hands it
@@ -131,6 +136,14 @@ describe("hm7", { skip: skipUnless("connectors-google-workspace") }, () => {
     noSecret(r.out)
     assert.doesNotMatch(r.out, /https?:\/\//, "no browser")
     assert.equal(dirHash(creds), before, "nothing written to the store")
-    assert.match(r.out, /secret\.json|client/i, "the file is named")
+    // With no uvx on PATH (above) the provider is never reached: authorize waits on the runtime, and says so.
+    // The old "the file is named" match passed only on `record-settings — wrote .env (GOOGLE_CLIENT_SECRET_PATH)`,
+    // a copy of a process value into .env that engine 0.57.0 never makes (cr-dt-012 h7).
+    assert.match(r.out, /authorize-account \(blocked\) — Complete first: google\.runtime/, r.out)
+    assert.doesNotMatch(
+      fs.readFileSync(path.join(root, ".env"), "utf8"),
+      /GOOGLE_CLIENT_SECRET_PATH=/,
+      "a value the process environment holds is not copied into .env"
+    )
   })
 })
