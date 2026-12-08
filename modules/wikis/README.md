@@ -74,6 +74,10 @@ either: `dt-wiki add … --kind url` writes a `pending` stub and says so.
 **There is no `dt-wiki delete`.** Removing a corpus is a `rm -r` a person runs while looking at the
 path, not a verb a script can reach by accident.
 
+## 0.4.0 — keys read through the engine's layers (cr-dt-012)
+
+Needs engine 0.57.0. `dt-wiki` reads its keys through the engine's layered reader (cr-dt-012), the shell, then the workspace's `.env`, then the user file `~/.config/dreamteamer/env`, and its setup and doctor details name keys, never paths.
+
 ## 0.2.1 — the nav is nav.yaml (cr-dt-008)
 
 `display.nav.order` and `display.nav.section` removed from its descriptor — the nav is `nav.yaml` at the workspace root (engine 0.49), which you arrange; `display.nav.icon` stays. Nothing to do.

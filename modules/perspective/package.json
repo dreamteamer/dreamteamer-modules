@@ -1,6 +1,6 @@
 {
 	"name": "@dreamteamer/perspective",
-	"version": "0.5.3",
+	"version": "0.6.0",
 	"description": "Reads a person's past work — git, agent sessions, tickets, mail, documents — and builds the operating model it runs on.",
 	"license": "Apache-2.0",
 	"type": "module",
@@ -37,7 +37,7 @@
 				"secret": true
 			}
 		],
-		"engine": ">=0.50.0",
+		"engine": ">=0.57.0",
 		"description": "Reads someone's past work — git, agent sessions, tickets, mail, notes — into an operating model: /run-retrospective.",
 		"peer_collections": [
 			"contacts",

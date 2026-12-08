@@ -69,6 +69,10 @@ material, so the meeting-docs pipeline stops after transcription. An export cann
 record: `sensitive` applies to a whole collection or a whole field, never to a record, so an exporter
 has to read `privacy` itself, and marking `meetings` sensitive would withhold every meeting.
 
+## 0.6.0 — the screenshot scan reads keys through the engine's layers (cr-dt-012)
+
+Needs engine 0.57.0. The meeting-screenshot scan reads `INBOX_FOLDERS` and `FILES_FOLDER` through the engine's layered reader (cr-dt-012), the shell, then the workspace's `.env`, then the user file `~/.config/dreamteamer/env`. With no engine reachable, the script says how to install one in a single message.
+
 ## 0.4.0 — the Google Calendar sync leaves core (cr-modules-018)
 
 `/fetch-meetings`, the `fetching-meetings` skill (with `gcal.mjs`), the `meetings` setup unit, `SETUP.md`

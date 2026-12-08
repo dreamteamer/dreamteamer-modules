@@ -1,6 +1,6 @@
 {
 	"name": "@dreamteamer/connectors-google-workspace",
-	"version": "0.5.2",
+	"version": "0.6.0",
 	"description": "Google Workspace connector: explicit-account access through a local MCP bridge, read-only by default, and the Google Calendar sync into meetings.",
 	"license": "Apache-2.0",
 	"type": "module",
@@ -35,7 +35,7 @@
 	"dreamteamer": {
 		"extension": "./dist/lib/activate.js",
 		"title": "Google Workspace connector",
-		"engine": ">=0.50.0",
+		"engine": ">=0.57.0",
 		"description": "Google account access through a local read-only workspace-mcp bridge; `/fetch-meetings` syncs work calendars.",
 		"env": [
 			"GOOGLE_CLIENT_SECRET_PATH",

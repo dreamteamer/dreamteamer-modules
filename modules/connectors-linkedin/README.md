@@ -31,6 +31,10 @@ carries the procedure, including the one-time LinkedIn sign-in and the optional 
 in `.env`. Every call is a request from your own LinkedIn account: the skill scrapes in small batches
 and stops at the first captcha.
 
+## 0.3.0 — keys read through the engine's layers (cr-dt-012)
+
+Needs engine 0.57.0. `li.mjs` reads its keys through the engine's layered reader (cr-dt-012), the shell, then the workspace's `.env`, then the user file `~/.config/dreamteamer/env`, and finds its own folder correctly when the workspace path holds a space.
+
 ## 0.1.0 — moved out of contacts (cr-modules-018)
 
 The scraper, `/scrape-contact`, its binding and the two LinkedIn views, as `@dreamteamer/contacts` 0.1.3

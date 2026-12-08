@@ -31,6 +31,10 @@ npx dreamteamer env set ASANA_PAT
 Without it tickets stay out of the perspective and everything else runs.
 [SETUP.md](SETUP.md) says what the unit's status line means.
 
+## 0.6.0 — ASANA_PAT is a secret, set with dt env set (cr-dt-012)
+
+Needs engine 0.57.0. `ASANA_PAT` is declared `secret: true`: set it with `dt env set ASANA_PAT`, typed at a hidden prompt, never `--input`. The perspective reads it through the engine's layered reader (cr-dt-012), the shell, then the workspace's `.env`, then the user file `~/.config/dreamteamer/env`, and never copies it between files.
+
 ## 0.4.1 — the nav is nav.yaml (cr-dt-008)
 
 `display.nav.order` and `display.nav.section` removed from its twenty-three descriptors — the nav is `nav.yaml` at the workspace root (engine 0.49), which you arrange; `display.nav.icon` stays. Nothing to do.

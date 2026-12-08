@@ -139,3 +139,7 @@ Environment: `VOICE_MEMOS_FOLDER`, `VOICE_MEMOS_INBOX`, `VOICE_MEMOS_STORE`, `VO
 - A helper that ships prebuilt and reads only the folder you opted in. Today's helper copies the whole
   database and the recent audio, and the folder is chosen after it.
 - Matching on the memo's recorded start instant, and recognising a memo imported earlier through the inbox.
+
+## 0.3.0 — Voice Memos requirements are env records; keys read through the engine's layers (cr-dt-011, cr-dt-012)
+
+Needs engine 0.57.0. The Voice Memos requirements are `env` records (cr-dt-011), the helper's Full Disk Access grant among them with the owner as its performer, naming the helper's file and no other program. `build-helper` builds the helper once and never over an existing one. `dt-voice-memos` and the folder setting read their keys through the engine's layered reader (cr-dt-012), the shell, then the workspace's `.env`, then the user file `~/.config/dreamteamer/env`; an empty value counts as unset, and a path whose folder does not exist never reads ready. Details name keys, never values.

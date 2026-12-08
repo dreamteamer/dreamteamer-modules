@@ -55,6 +55,10 @@ download's source, size, revision or checksum and licence. [SETUP.md](SETUP.md) 
 actions and what each status means, and the `ingesting-recordings` and `transcribing-recordings` skills carry the
 procedures behind the three slash commands of the flow.
 
+## 0.7.0 — the pipeline's requirements are env records; keys read through the engine's layers (cr-dt-011, cr-dt-012)
+
+Needs engine 0.57.0. Every requirement of the pipeline is an `env` record (cr-dt-011): `FILES_FOLDER`, `INBOX_FOLDERS`, `TRANSCRIPTION_HOME`, the new `TRANSCRIPTION_LANGUAGE` setting, `ffmpeg`, `uv`, the Python environment and each model download, pinned and with its source, size and licence. `dt list env`, `dt doctor` and `dt get env/<id>` show each one's state on this machine, and every download or machine change waits for its own `--allow`. The transcriber and the inbox scan read their keys through the engine's layered reader (cr-dt-012), the shell, then the workspace's `.env`, then the user file `~/.config/dreamteamer/env`, and setup and doctor details name keys, never paths. Run `dt update @dreamteamer/recordings`, then `dt compile` and `dt doctor`.
+
 ## 0.6.4 — a Metal run survives a raw control character in whisper-cli's JSON (cr-modules-027)
 
 Nothing to do but update. whisper.cpp (1.9.5 measured) can decode a token to a control character, a newline most
