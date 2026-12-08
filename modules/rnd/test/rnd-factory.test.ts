@@ -592,15 +592,22 @@ describe("0.3.0 — one persona collection", () => {
   test("UPDATING names the rename-field route, then relations rebuild, and the package script (cr-rnd-006)", () => {
     const text = fs.readFileSync(path.join(RND, "UPDATING.md"), "utf8")
     const first = text.split(/\n## /)[1]
-    assert.match(first, /^Unreleased\b.*cr-rnd-006/)
+    assert.match(first, /^0\.13\.0 — .*cr-rnd-006/, "the newest UPDATING section is the release that ships it")
     const order = [
       "rename-field rnd/user-stories --name personas --to user_roles",
       "rename-field rnd/user-journeys",
       "dreamteamer update @dreamteamer/rnd",
       "relations rebuild rnd/personas",
     ].map(s => first.indexOf(s))
-    assert.ok(order.every(i => i >= 0), `each step is named: ${order}`)
-    assert.deepEqual([...order].sort((a, b) => a - b), order, "in this order")
+    assert.ok(
+      order.every(i => i >= 0),
+      `each step is named: ${order}`
+    )
+    assert.deepEqual(
+      [...order].sort((a, b) => a - b),
+      order,
+      "in this order"
+    )
     assert.match(first, /migrate-user-roles/)
     assert.match(first, /npm install --save-exact/)
     const readme = fs.readFileSync(path.join(RND, "README.md"), "utf8")

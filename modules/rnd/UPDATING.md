@@ -10,7 +10,7 @@ npx dreamteamer check
 
 ---
 
-## Unreleased — a story and a journey name their `user_roles`; a step may carry `branch` (cr-rnd-006)
+## 0.13.0 — a story and a journey name their `user_roles`; a step may carry `branch` (cr-rnd-006)
 
 `rnd/user-stories.personas` and `rnd/user-journeys.personas` are renamed `user_roles` (still many
 `rnd/personas`; values unchanged), and `rnd/personas`' generated `user_stories` and `journeys` mirror the new
