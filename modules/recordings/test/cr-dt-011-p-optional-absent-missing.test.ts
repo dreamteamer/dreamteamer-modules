@@ -6,8 +6,8 @@
 //
 // The unit part forces darwin/arm64 through recordings' own seam, the `Machine` argument `inspect` and `plan` take
 // (the engine's setup context carries no platform), so it reads the same on any host. The engine part spawns the
-// candidate `dt`, which reads the items' os and arch from the host itself: it runs on a darwin/arm64 host and fails
-// anywhere else, never skips. A throwaway workspace and HOME under the system temp folder; stand-in tools only;
+// candidate `dt`, which reads the items' os and arch from the host itself: it runs on a darwin/arm64 host;
+// anywhere else it skips, naming the host. A throwaway workspace and HOME under the system temp folder; stand-in tools only;
 // nothing is set up, nothing is fetched.
 import { test, describe, after } from "node:test"
 import assert from "node:assert/strict"
@@ -69,46 +69,52 @@ describe("cr-dt-011 p-optional-absent-missing: the unit, forced to darwin/arm64"
   })
 })
 
-describe("cr-dt-011 p-optional-absent-missing: through the engine, on a darwin/arm64 host", () => {
-  test("cr-dt-011 p-optional-absent-missing: the host is darwin/arm64", () => {
-    assert.ok(HOST_IS_SILICON, `needs darwin/arm64; this host is ${process.platform}/${process.arch}`)
-  })
+// Skipped, and says so, on any other host: the items' os and arch come from the host, as in the other cr-dt-011
+// pipeline tests that skip off a Mac. CI's shards run on Linux; the unit part above runs everywhere.
+describe(
+  "cr-dt-011 p-optional-absent-missing: through the engine, on a darwin/arm64 host",
+  {
+    skip:
+      !HOST_IS_SILICON &&
+      `the items read the host's os and arch: needs darwin/arm64, this is ${process.platform}/${process.arch}`,
+  },
+  () => {
+    const p = HOST_IS_SILICON
+      ? pipeline(["recordings"], { path: `${standIns(["uv", "ffmpeg", "ffprobe"])}:/usr/bin:/bin` })
+      : null
+    const need = () => {
+      if (!p) assert.fail(`needs darwin/arm64; this host is ${process.platform}/${process.arch}`)
+      return p
+    }
 
-  const p = HOST_IS_SILICON
-    ? pipeline(["recordings"], { path: `${standIns(["uv", "ffmpeg", "ffprobe"])}:/usr/bin:/bin` })
-    : null
-  const need = () => {
-    if (!p) assert.fail(`needs darwin/arm64; this host is ${process.platform}/${process.arch}`)
-    return p
+    test("cr-dt-011 p-optional-absent-missing: dt list env reads whisper-cli and transcription-gpu-weights missing", () => {
+      const all = items(need())
+      for (const id of ["whisper-cli", "transcription-gpu-weights"]) {
+        const it = all.get(id)
+        assert.ok(it, `env/${id} is listed`)
+        assert.equal(it.needed, "optional", id)
+        assert.equal(it.state, "missing", `env/${id}: ${it.state} — ${it.detail}`)
+      }
+    })
+
+    test("cr-dt-011 p-optional-absent-missing: the recordings status line does not count them", () => {
+      const r = dt(need(), ["status"])
+      assert.equal(r.status, 0, r.stderr)
+      const line = r.stdout.split("\n").find(l => /^\s+recordings\s/.test(l))
+      assert.ok(line, r.stdout)
+      assert.match(line, /CPU model missing/, "a required row still counts")
+      assert.doesNotMatch(line, /whisper-cli|GPU/i, line)
+    })
+
+    test("cr-dt-011 p-optional-absent-missing: dt doctor shows each once, with no tick", () => {
+      const { rows: shown, out, status } = doctorRows(need())
+      assert.equal(status, 0, out)
+      for (const title of ["whisper-cli", "GPU model"]) {
+        const mine = shown.filter(r => r.unit === "recordings" && r.title === title)
+        assert.equal(mine.length, 1, `${title} on ${mine.length} rows:\n${out}`)
+        assert.notEqual(mine[0].mark, "✔", `${title} is ticked:\n${out}`)
+        assert.doesNotMatch(mine[0].detail, /optional: without it/, "the configured workaround's wording is gone")
+      }
+    })
   }
-
-  test("cr-dt-011 p-optional-absent-missing: dt list env reads whisper-cli and transcription-gpu-weights missing", () => {
-    const all = items(need())
-    for (const id of ["whisper-cli", "transcription-gpu-weights"]) {
-      const it = all.get(id)
-      assert.ok(it, `env/${id} is listed`)
-      assert.equal(it.needed, "optional", id)
-      assert.equal(it.state, "missing", `env/${id}: ${it.state} — ${it.detail}`)
-    }
-  })
-
-  test("cr-dt-011 p-optional-absent-missing: the recordings status line does not count them", () => {
-    const r = dt(need(), ["status"])
-    assert.equal(r.status, 0, r.stderr)
-    const line = r.stdout.split("\n").find(l => /^\s+recordings\s/.test(l))
-    assert.ok(line, r.stdout)
-    assert.match(line, /CPU model missing/, "a required row still counts")
-    assert.doesNotMatch(line, /whisper-cli|GPU/i, line)
-  })
-
-  test("cr-dt-011 p-optional-absent-missing: dt doctor shows each once, with no tick", () => {
-    const { rows: shown, out, status } = doctorRows(need())
-    assert.equal(status, 0, out)
-    for (const title of ["whisper-cli", "GPU model"]) {
-      const mine = shown.filter(r => r.unit === "recordings" && r.title === title)
-      assert.equal(mine.length, 1, `${title} on ${mine.length} rows:\n${out}`)
-      assert.notEqual(mine[0].mark, "✔", `${title} is ticked:\n${out}`)
-      assert.doesNotMatch(mine[0].detail, /optional: without it/, "the configured workaround's wording is gone")
-    }
-  })
-})
+)

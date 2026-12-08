@@ -109,6 +109,24 @@ const homeEnv = {
   DT_TEST_HOME: testHome,
   npm_config_cache: process.env.npm_config_cache || path.join(os.homedir(), ".npm"),
 }
+// The tools a test borrows from the person's home keep pointing there: Playwright's browsers (rnd's prototype
+// harness launches the build installed under the home) and npx's cache (where `npx playwright-core install` put
+// playwright-core, found as `<home>/.npm/_npx`). A link in the temp home, never a copy; removing the home removes
+// the link only. Without them the harness's held-out tests cancel on a machine that has the browser.
+const realHome = os.homedir()
+const realBrowsers =
+  process.platform === "darwin"
+    ? path.join(realHome, "Library", "Caches", "ms-playwright")
+    : process.platform === "win32"
+      ? path.join(process.env.LOCALAPPDATA ?? path.join(realHome, "AppData", "Local"), "ms-playwright")
+      : path.join(process.env.XDG_CACHE_HOME ?? path.join(realHome, ".cache"), "ms-playwright")
+if (!process.env.PLAYWRIGHT_BROWSERS_PATH && fs.existsSync(realBrowsers))
+  Object.assign(homeEnv, { PLAYWRIGHT_BROWSERS_PATH: realBrowsers })
+const realNpx = path.join(realHome, ".npm", "_npx")
+if (fs.existsSync(realNpx)) {
+  fs.mkdirSync(path.join(testHome, ".npm"), { recursive: true })
+  fs.symlinkSync(realNpx, path.join(testHome, ".npm", "_npx"), "dir")
+}
 const removeHome = () => fs.rmSync(testHome, { recursive: true, force: true })
 for (const sig of ["SIGINT", "SIGTERM"] as const)
   process.on(sig, () => {
