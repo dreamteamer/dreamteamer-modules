@@ -55,25 +55,32 @@ test("cr-dt-012 p-module-floors: every package whose source calls the engine's e
   )
   assert.ok(callers.length >= 5, `the scan found only ${callers.join(", ")}`)
   for (const m of callers)
-    assert.ok(atLeast(pkgOf(m).dreamteamer.engine, RELEASE), `${m} calls the env exports at ${pkgOf(m).dreamteamer.engine}`)
+    assert.ok(
+      atLeast(pkgOf(m).dreamteamer.engine, RELEASE),
+      `${m} calls the env exports at ${pkgOf(m).dreamteamer.engine}`
+    )
 })
 
 const OLD = path.join(ROOT, "node_modules", "dreamteamer-0-54")
 for (const m of ["recordings", "connectors-macos"]) {
-  test(`cr-dt-011 p-engine-floor: an engine without env records (0.54.0) refuses ${m} whole, naming the range`, {
-    skip: !fs.existsSync(OLD) && "the dreamteamer-0-54 alias is not installed",
-  }, () => {
-    const root = virginWorkspace(OLD)
-    installPacked(root, [...closure(m)])
-    const r = run(root, ["compile"], {}, OLD)
-    const floor = pkgOf(m).dreamteamer.engine
-    assert.equal(floor, `>=${RELEASE}`)
-    assert.match(
-      r.stdout + r.stderr,
-      new RegExp(`module \\S*${m} needs engine "${floor.replace(/[.*+?^${}()|[\]\\]/g, c => "\\" + c)}"`),
-      r.stdout + r.stderr
-    )
-    const items = path.join(root, ".dreamteamer", "env-items")
-    assert.ok(!fs.existsSync(items) || !fs.readdirSync(items).length, "an env record compiled despite the refusal")
-  })
+  test(
+    `cr-dt-011 p-engine-floor: an engine without env records (0.54.0) refuses ${m} whole, naming the range`,
+    {
+      skip: !fs.existsSync(OLD) && "the dreamteamer-0-54 alias is not installed",
+    },
+    () => {
+      const root = virginWorkspace(OLD)
+      installPacked(root, [...closure(m)])
+      const r = run(root, ["compile"], {}, OLD)
+      const floor = pkgOf(m).dreamteamer.engine
+      assert.equal(floor, `>=${RELEASE}`)
+      assert.match(
+        r.stdout + r.stderr,
+        new RegExp(`module \\S*${m} needs engine "${floor.replace(/[.*+?^${}()|[\]\\]/g, c => "\\" + c)}"`),
+        r.stdout + r.stderr
+      )
+      const items = path.join(root, ".dreamteamer", "env-items")
+      assert.ok(!fs.existsSync(items) || !fs.readdirSync(items).length, "an env record compiled despite the refusal")
+    }
+  )
 }
