@@ -70,7 +70,8 @@ describe("held-out h8: Play-from-here, Next and Prev never land on a screenless 
       async ({ app, expr, key, i }: { app: string; expr: string; key: string; i: number }) => {
         try {
           const d = window[app].demo
-          const r = expr === "play" ? await d.play(key, i) : expr === "next" ? d.next() : expr === "prev" ? d.prev() : d.stop()
+          const r =
+            expr === "play" ? await d.play(key, i) : expr === "next" ? d.next() : expr === "prev" ? d.prev() : d.stop()
           return { ok: true, r: r === undefined ? null : r }
         } catch (e) {
           return { ok: false, threw: String(e?.stack || e) }

@@ -30,7 +30,10 @@ describe('held-out h2: system: "true" (a string) with a command and no screen is
     assert.notEqual(r.status, 0, out(r))
     const lines = linesFor(out(r), FILE)
     assert.ok(lines.length, `dt check names no line under ${FILE}:\n${out(r)}`)
-    assert.ok(lines.some(l => /field steps\.1\b/.test(l)), `no line at field steps.1:\n${lines.join("\n")}`)
+    assert.ok(
+      lines.some(l => /field steps\.1\b/.test(l)),
+      `no line at field steps.1:\n${lines.join("\n")}`
+    )
     assert.ok(
       lines.some(l => /field steps\.1\b.*required property 'screen'/.test(l)),
       `no steps.1 required-screen line:\n${lines.join("\n")}`

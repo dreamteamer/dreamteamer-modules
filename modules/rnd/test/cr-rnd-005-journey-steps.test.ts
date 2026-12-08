@@ -5,7 +5,16 @@ import { test, describe, after } from "node:test"
 import assert from "node:assert"
 import fs from "node:fs"
 import path from "node:path"
-import { rndWorkspace, rndWorkflowsWorkspace, put, run, seedNorthwind, seedJourneys, settle, cleanupAll } from "./helpers/rnd-workspace.ts"
+import {
+  rndWorkspace,
+  rndWorkflowsWorkspace,
+  put,
+  run,
+  seedNorthwind,
+  seedJourneys,
+  settle,
+  cleanupAll,
+} from "./helpers/rnd-workspace.ts"
 
 after(() => cleanupAll())
 
@@ -33,12 +42,19 @@ describe("line 3 — a person step with no screen fails dt check, naming the jou
   test("the screen rule, and nothing about a command", () => {
     const ws = seeded()
     const file = "data/rnd/user-journeys/probe-person-no-screen.user-journey.md"
-    put(ws, file, journey("probe-person-no-screen", "  - screen: rnd/screens/gp-home\n  - caption: a person step with no screen\n"))
+    put(
+      ws,
+      file,
+      journey("probe-person-no-screen", "  - screen: rnd/screens/gp-home\n  - caption: a person step with no screen\n")
+    )
     const r = run(ws, ["check"])
     assert.notEqual(r.status, 0, out(r))
     const lines = linesFor(out(r), file)
     assert.ok(lines.length, `no lines for ${file}:\n${out(r)}`)
-    assert.ok(lines.some(l => /field steps\.1\b.*required property 'screen'/.test(l)), lines.join("\n"))
+    assert.ok(
+      lines.some(l => /field steps\.1\b.*required property 'screen'/.test(l)),
+      lines.join("\n")
+    )
     assert.ok(!lines.some(l => /steps\.1\b.*command/.test(l)), lines.join("\n"))
   })
 })
@@ -51,17 +67,30 @@ describe("line 6 — the other two step rules", () => {
     const r = run(ws, ["check"])
     assert.notEqual(r.status, 0, out(r))
     const lines = linesFor(out(r), file)
-    assert.ok(lines.some(l => /field steps\.0\b.*required property 'screen'/.test(l)), lines.join("\n"))
-    assert.ok(lines.some(l => /field steps\.0\b.*required property 'command'/.test(l)), lines.join("\n"))
+    assert.ok(
+      lines.some(l => /field steps\.0\b.*required property 'screen'/.test(l)),
+      lines.join("\n")
+    )
+    assert.ok(
+      lines.some(l => /field steps\.0\b.*required property 'command'/.test(l)),
+      lines.join("\n")
+    )
   })
   test("a command on a step that is not a system step names system", () => {
     const ws = seeded()
     const file = "data/rnd/user-journeys/probe-command-on-person.user-journey.md"
-    put(ws, file, journey("probe-command-on-person", "  - screen: rnd/screens/gp-home\n    command: commands/rnd/implement\n"))
+    put(
+      ws,
+      file,
+      journey("probe-command-on-person", "  - screen: rnd/screens/gp-home\n    command: commands/rnd/implement\n")
+    )
     const r = run(ws, ["check"])
     assert.notEqual(r.status, 0, out(r))
     const lines = linesFor(out(r), file)
-    assert.ok(lines.some(l => /field steps\.0\b.*required property 'system'/.test(l)), lines.join("\n"))
+    assert.ok(
+      lines.some(l => /field steps\.0\b.*required property 'system'/.test(l)),
+      lines.join("\n")
+    )
   })
 })
 
@@ -88,7 +117,9 @@ describe("line 5 — rnd without the workflows module compiles, and existing jou
 const FIXTURE = path.join(path.dirname(new URL(import.meta.url).pathname), "fixtures", "cr-rnd-005-dealscreen")
 const JOURNEY = "rnd/user-journeys/dealscreen-cre-loan-pre-screen"
 const WORKFLOW = "workflows/dealscreen-cre-loan-pre-screen"
-const COMMANDS = ["intake", "knockout-rules", "document-checks", "memo", "missing-items-request"].map(c => `commands/dealscreen/${c}`)
+const COMMANDS = ["intake", "knockout-rules", "document-checks", "memo", "missing-items-request"].map(
+  c => `commands/dealscreen/${c}`
+)
 let dealscreen: string | null = null
 function dealscreenWorkspace() {
   if (dealscreen) return dealscreen

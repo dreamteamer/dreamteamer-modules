@@ -66,7 +66,8 @@ describe("held-out fix-h10: an out-of-scope step with a screen still plays when 
         guideOpen: !!document.querySelector("dialog.demo-guide[open]"),
       }
     }, APP)
-  const clearToasts = () => page.evaluate(() => document.querySelectorAll(".harness-toast").forEach((t: any) => t.remove()))
+  const clearToasts = () =>
+    page.evaluate(() => document.querySelectorAll(".harness-toast").forEach((t: any) => t.remove()))
 
   test("the export: each step on the outside screen is outOfScope with its screen set, not screenless, and warned", () => {
     const { result } = proto
@@ -86,7 +87,11 @@ describe("held-out fix-h10: an out-of-scope step with a screen still plays when 
       const warned = result.warnings.filter(
         (w: string) => w.includes(`rnd/user-journeys/${key} step ${n}`) && /outside the prototype/.test(w)
       )
-      assert.equal(warned.length, 1, `no outside-the-prototype warning for ${key} step ${n}: ${JSON.stringify(result.warnings)}`)
+      assert.equal(
+        warned.length,
+        1,
+        `no outside-the-prototype warning for ${key} step ${n}: ${JSON.stringify(result.warnings)}`
+      )
     }
     const first = result.journeys.journeys.find((x: any) => x.key === LAST).steps[0]
     assert.ok(!first.outOfScope, `np-oos-last step 1 should play: ${JSON.stringify(first)}`)

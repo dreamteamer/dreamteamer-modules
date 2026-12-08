@@ -80,7 +80,10 @@ describe("export — a screenless system step is kept, out of scope, with its co
     const recs = rows()
     recs.journeys[0].steps[1] = { caption: "a person step with no screen" }
     const r = build(config(), recs, { playback: PB })
-    assert.ok(r.errors.some((e: string) => /step 2: screen \(none\) resolves to no record/.test(e)), r.errors.join("\n"))
+    assert.ok(
+      r.errors.some((e: string) => /step 2: screen \(none\) resolves to no record/.test(e)),
+      r.errors.join("\n")
+    )
   })
 })
 
@@ -88,11 +91,18 @@ describe("the guide's row — stepMeta", () => {
   const byKey: Record<string, any> = { "gp-home": { title: "Home" }, "gp-stub": { title: "Stub", stub: true } }
   const ctx = { screenOf: (k: string) => byKey[k] || null, isStub: (k: string) => !byKey[k] || !!byKey[k].stub }
   test("a screenless step: the system pill, its command where the screen goes, and no pill", () => {
-    const m = stepMeta({ system: true, screen: null, screenless: true, outOfScope: true, command: "commands/grants/route" }, ctx)
+    const m = stepMeta(
+      { system: true, screen: null, screenless: true, outOfScope: true, command: "commands/grants/route" },
+      ctx
+    )
     assert.deepEqual(m, { system: true, where: "commands/grants/route", pill: null })
   })
   test("an out-of-scope step with a screen keeps its out-of-scope pill", () => {
-    assert.deepEqual(stepMeta({ screen: "gp-home", outOfScope: true }, ctx), { system: false, where: "Home", pill: "outOfScope" })
+    assert.deepEqual(stepMeta({ screen: "gp-home", outOfScope: true }, ctx), {
+      system: false,
+      where: "Home",
+      pill: "outOfScope",
+    })
   })
   test("a step on a stub screen gets the stub pill; a built one none", () => {
     assert.equal(stepMeta({ screen: "gp-stub" }, ctx).pill, "stub")
@@ -104,7 +114,10 @@ describe("the guide's row — stepMeta", () => {
       path.join(path.dirname(new URL(import.meta.url).pathname), "..", "lib", "prototype", "browser", "player.js"),
       "utf8"
     )
-    const view = src.slice(src.indexOf("function journeyView("), src.indexOf("\n}\n", src.indexOf("function journeyView(")))
+    const view = src.slice(
+      src.indexOf("function journeyView("),
+      src.indexOf("\n}\n", src.indexOf("function journeyView("))
+    )
     assert.match(view, /stepMeta\(/)
     assert.doesNotMatch(view, /isStub\(s\.screen\)/)
   })

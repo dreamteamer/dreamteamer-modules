@@ -107,7 +107,11 @@ describe("held-out h7: a journey whose every step is screenless", () => {
         !(seen.state && seen.stepScreen == null),
         `Play routed to a step with a null screen: step ${seen.state?.step}/${seen.state?.of}, outOfScope ${seen.state?.outOfScope}, bar ${JSON.stringify(seen.bar)}, toasts ${JSON.stringify(seen.toasts)}, guide open ${seen.guideOpen}`
       )
-      assert.notEqual(outcome, "neither", `Play neither showed a stated message nor stayed on the guide: ${JSON.stringify(seen)}`)
+      assert.notEqual(
+        outcome,
+        "neither",
+        `Play neither showed a stated message nor stayed on the guide: ${JSON.stringify(seen)}`
+      )
     } finally {
       await browser.close()
       srv.stop()
@@ -122,6 +126,14 @@ describe("held-out h7: a journey whose every step is screenless", () => {
       (f: any) => f.journey === KEY && (f.kind === "route missing" || f.kind === "journey crashed")
     )
     assert.deepEqual(bad, [], r.out)
-    assert.ok(!/\[(route missing|journey crashed)\]/.test(r.out.split("\n").filter(l => l.includes(KEY)).join("\n")), r.out)
+    assert.ok(
+      !/\[(route missing|journey crashed)\]/.test(
+        r.out
+          .split("\n")
+          .filter(l => l.includes(KEY))
+          .join("\n")
+      ),
+      r.out
+    )
   })
 })

@@ -14,9 +14,11 @@ const OOS = { screen: "b", outOfScope: true } // out of this prototype, but it h
 describe("startAt", () => {
   test("a playable step starts where asked", () => assert.equal(startAt([P, SL, P], 2), 2))
   test("a screenless step with a playable one after it starts there", () => assert.equal(startAt([P, SL, SL, P], 1), 3))
-  test("a screenless last step with a playable one before it starts there", () => assert.equal(startAt([P, P, SL, SL], 3), 1))
+  test("a screenless last step with a playable one before it starts there", () =>
+    assert.equal(startAt([P, P, SL, SL], 3), 1))
   test("a journey of screenless steps plays nothing", () => assert.equal(startAt([SL, SL, SL], 0), -1))
-  test("an out-of-scope step with a screen and nothing after it plays as before", () => assert.equal(startAt([P, OOS], 1), 1))
+  test("an out-of-scope step with a screen and nothing after it plays as before", () =>
+    assert.equal(startAt([P, OOS], 1), 1))
   test("an out-of-scope step with a screen and a playable one after it still skips forward", () =>
     assert.equal(startAt([OOS, P], 0), 1))
   test("an empty journey plays nothing", () => assert.equal(startAt([], 0), -1))

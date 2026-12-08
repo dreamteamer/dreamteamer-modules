@@ -21,7 +21,10 @@ describe("held-out h3: a system step with a screen and a command plays its scree
   const before = fs.readFileSync(f, "utf8")
   const SYS = "  - screen: rnd/screens/bo-review\n    system: true\n    caption: Approving twice is refused\n"
   assert.ok(before.includes(SYS), "the seeded journey's step 4 is not as expected")
-  fs.writeFileSync(f, before.replace(SYS, SYS.replace("    system: true\n", "    system: true\n    command: commands/rnd/review\n")))
+  fs.writeFileSync(
+    f,
+    before.replace(SYS, SYS.replace("    system: true\n", "    system: true\n    command: commands/rnd/review\n"))
+  )
 
   test("dt check reports 0 violations", () => {
     const r = run(ws, ["check"])

@@ -591,8 +591,9 @@ describe("0.3.0 — one persona collection", () => {
   })
   test("UPDATING names the rename-field route, then relations rebuild, and the package script (cr-rnd-006)", () => {
     const text = fs.readFileSync(path.join(RND, "UPDATING.md"), "utf8")
-    const first = text.split(/\n## /)[1]
-    assert.match(first, /^0\.13\.0 — .*cr-rnd-006/, "the newest UPDATING section is the release that ships it")
+    // the release that ships it: 0.13.0, found by its heading (0.14.0, cr-rnd-005, sits above it since)
+    const first = text.split(/\n## /).find(s => /^0\.13\.0 — /.test(s)) ?? ""
+    assert.match(first, /^0\.13\.0 — .*cr-rnd-006/, "UPDATING has the section of the release that ships it")
     const order = [
       "rename-field rnd/user-stories --name personas --to user_roles",
       "rename-field rnd/user-journeys",
