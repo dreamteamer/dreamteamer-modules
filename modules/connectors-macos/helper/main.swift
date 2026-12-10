@@ -65,7 +65,14 @@ let SCREENSHOT_MARK = "com.apple.metadata:kMDItemIsScreenCapture"
 // point while <dir>/<point>.want exists: it writes <point>.held and waits (at most 20 s) for <point>.go.
 let EXTRA_FLAGS: Set<String> = ["--test-home", "--test-location", "--test-pause"]
 let EXTRA_VERBS: Set<String> = ["whoami"]
-func rootFor(home: String, flags: [String: [String]]) -> String { flags["--test-home"]?.first ?? home }
+func rootFor(home: String, flags: [String: [String]]) -> String {
+	if let given = flags["--test-home"]?.first { return given }
+	// a bad argument parses no flags: the test home is still read off the command line, so a test of a bad
+	// argument writes its answer under the test home and never under the real one
+	let argv = CommandLine.arguments
+	if let i = argv.firstIndex(of: "--test-home"), i + 1 < argv.count, argv[i + 1].hasPrefix("/") { return argv[i + 1] }
+	return home
+}
 func extraFlagValid(_ flag: String, _ value: String) -> Bool {
 	flag == "--test-location" ? !value.contains("\0") : value.hasPrefix("/") && !value.contains("\0")
 }
@@ -250,24 +257,23 @@ func isFolderName(_ name: String) -> Bool {
 
 // ── files inside C ──────────────────────────────────────────────────────────────────────────────────────
 
-func lstatOf(_ path: String) -> stat? {
-	var s = stat()
-	return lstat(path, &s) == 0 ? s : nil
-}
 func isRealOwnedDirectory(_ s: stat) -> Bool { (s.st_mode & S_IFMT) == S_IFDIR && s.st_uid == getuid() }
 
 
-/** The first entry under `dir` (relative) that is a link, or is not this user's, or is neither a file nor a folder. */
-func plantedUnder(_ dir: String, _ relative: String) -> String? {
-	guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir) else { return nil }
-	for name in names.sorted() {
-		let path = dir + "/" + name
+/** The first entry under a folder held open (named relative to C) that is a link, or is not this user's, or is
+ *  neither a file nor a folder; read through the handle, so only an entry inside C can ever be named. */
+func plantedUnder(_ dir: Int32, _ relative: String) -> String? {
+	for name in names(of: dir) where name != "." && name != ".." {
 		let rel = relative + "/" + name
-		guard let s = lstatOf(path) else { continue }
-		let kind = s.st_mode & S_IFMT
+		var s = stat()
+		guard fstatat(dir, name, &s, AT_SYMLINK_NOFOLLOW) == 0 else { continue }
 		if s.st_uid != getuid() { return rel }
+		let kind = s.st_mode & S_IFMT
 		if kind == S_IFDIR {
-			if let found = plantedUnder(path, rel) { return found }
+			let sub = openat(dir, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+			guard sub >= 0 else { return rel }
+			defer { close(sub) }
+			if let found = plantedUnder(sub, rel) { return found }
 		} else if kind != S_IFREG {
 			return rel
 		}
@@ -361,9 +367,6 @@ struct Layout {
 	let root: String
 	let store: String
 	let c: String
-	var run: String { c + "/run" }
-	var tmp: String { c + "/tmp" }
-	var export: String { c + "/export" }
 }
 
 /** Write the answer into run/ (held open): whole to <job>.json.part, then renamed. False when it could not be. */
@@ -397,30 +400,89 @@ func errnoName(_ code: Int32) -> String {
 	}
 }
 
-/** Copy one file of the store into the job's own folder (held open). False when it is not there; throws when it
- *  cannot be read. */
-func copyStoreFile(_ from: String, into dir: Int32, _ name: String, optional: Bool) throws -> Bool {
-	let src = open(from, O_RDONLY | O_NOFOLLOW)
-	if src < 0 {
+/** The whole of one file of the store, read from the open file. nil when it is not there and `optional`; throws
+ *  when it cannot be read. */
+func readWhole(_ path: String, optional: Bool) throws -> [UInt8]? {
+	let fd = open(path, O_RDONLY | O_NOFOLLOW)
+	if fd < 0 {
 		let code = errno
-		if optional && code == ENOENT { return false }
+		if optional && code == ENOENT { return nil }
 		throw ReadError.refused(errnoName(code))
 	}
-	defer { close(src) }
-	let dst = createAt(dir, name)
-	guard dst >= 0 else { throw ReadError.refused("the job folder") }
-	defer { close(dst) }
+	defer { close(fd) }
+	var out: [UInt8] = []
 	var buffer = [UInt8](repeating: 0, count: 1 << 16)
 	while true {
-		let n = read(src, &buffer, buffer.count)
+		let n = read(fd, &buffer, buffer.count)
 		if n < 0 {
 			if errno == EINTR { continue }
 			throw ReadError.refused(errnoName(errno))
 		}
 		if n == 0 { break }
-		guard writeAll(dst, Data(buffer[0..<n])) else { throw ReadError.refused("the job folder") }
+		out.append(contentsOf: buffer[0..<n])
 	}
-	return true
+	return out
+}
+
+func be32(_ b: [UInt8], _ i: Int) -> UInt32 {
+	UInt32(b[i]) << 24 | UInt32(b[i + 1]) << 16 | UInt32(b[i + 2]) << 8 | UInt32(b[i + 3])
+}
+func le32(_ b: [UInt8], _ i: Int) -> UInt32 {
+	UInt32(b[i + 3]) << 24 | UInt32(b[i + 2]) << 16 | UInt32(b[i + 1]) << 8 | UInt32(b[i])
+}
+
+/**
+ * The committed frames of the store's write-ahead log applied to the database's image, as SQLite's own recovery
+ * applies them: the header's magic, page size and checksum checked, then each frame while its salts match the
+ * header's and its cumulative checksum holds, a frame's page kept only once a commit frame (a non-zero database
+ * size) closes its transaction. A torn or stale tail is left out, as SQLite leaves it out.
+ */
+func applyWAL(_ db: inout [UInt8], _ wal: [UInt8]) {
+	guard wal.count >= 32 else { return }
+	let magic = be32(wal, 0)
+	guard magic == 0x377f_0682 || magic == 0x377f_0683 else { return }
+	let bigEndian = magic & 1 == 1
+	let pageSize = Int(be32(wal, 8))
+	guard pageSize >= 512, pageSize <= 65536, pageSize & (pageSize - 1) == 0 else { return }
+	func checksum(_ s: (UInt32, UInt32), _ from: Int, _ to: Int) -> (UInt32, UInt32) {
+		var (s0, s1) = s
+		var i = from
+		while i < to {
+			let x0 = bigEndian ? be32(wal, i) : le32(wal, i)
+			let x1 = bigEndian ? be32(wal, i + 4) : le32(wal, i + 4)
+			s0 = s0 &+ x0 &+ s1
+			s1 = s1 &+ x1 &+ s0
+			i += 8
+		}
+		return (s0, s1)
+	}
+	var sum = checksum((0, 0), 0, 24)
+	guard sum.0 == be32(wal, 24), sum.1 == be32(wal, 28) else { return }
+	let salt = (be32(wal, 16), be32(wal, 20))
+	var pending: [(page: Int, at: Int)] = []
+	var offset = 32
+	while offset + 24 + pageSize <= wal.count {
+		guard be32(wal, offset + 8) == salt.0, be32(wal, offset + 12) == salt.1 else { break }
+		sum = checksum(sum, offset, offset + 8)
+		sum = checksum(sum, offset + 24, offset + 24 + pageSize)
+		guard sum.0 == be32(wal, offset + 16), sum.1 == be32(wal, offset + 20) else { break }
+		let page = Int(be32(wal, offset))
+		guard page >= 1 else { break }
+		pending.append((page, offset + 24))
+		let size = Int(be32(wal, offset + 4))
+		if size != 0 {
+			for (p, at) in pending {
+				let start = (p - 1) * pageSize
+				if db.count < start + pageSize {
+					db.append(contentsOf: [UInt8](repeating: 0, count: start + pageSize - db.count))
+				}
+				db.replaceSubrange(start..<start + pageSize, with: wal[at..<at + pageSize])
+			}
+			pending.removeAll()
+			if db.count > size * pageSize { db.removeSubrange(size * pageSize..<db.count) }
+		}
+		offset += 24 + pageSize
+	}
 }
 
 struct Memo {
@@ -462,39 +524,35 @@ func columns(_ db: OpaquePointer?, _ table: String) -> [String] {
 }
 
 /**
- * The database copied into C/tmp/<job>/ (with its -wal and -shm), read into memory, closed, and that folder
- * removed — all before the first byte of audio is copied. Titles are kept only for memos in `scope`: a memo of the
- * named folder, or, with every folder, any memo (a folder's or none).
+ * The database read into memory: the store's CloudRecordings.db and its write-ahead log, each read whole from the
+ * open file, the log's committed frames applied (applyWAL), and the image handed to SQLite in memory
+ * (sqlite3_deserialize, read-only). SQLite opens no file, by path or otherwise, so nothing it does can reach outside
+ * the helper's process: no copy is written, no journal or WAL is created anywhere. Titles are kept only for memos in
+ * `scope`: a memo of the named folder, or, with every folder, any memo (a folder's or none).
  */
 func readStore(_ layout: Layout, job: String, scope: Scope) throws -> Store {
-	removeAt(HELD.tmp, job)
-	guard let work = subfolder(HELD.tmp, job) else { throw ReadError.refused("the job folder") }
-	defer {
-		for n in names(of: work) where n != "." && n != ".." { removeAt(work, n) }
-		close(work)
-		unlinkat(HELD.tmp, job, AT_REMOVEDIR)
+	guard var image = try readWhole(layout.store + "/CloudRecordings.db", optional: false) else {
+		throw ReadError.refused("ENOENT")
 	}
-	_ = try copyStoreFile(layout.store + "/CloudRecordings.db", into: work, "CloudRecordings.db", optional: false)
-	for side in ["-wal", "-shm"] {
-		_ = try copyStoreFile(layout.store + "/CloudRecordings.db" + side, into: work, "CloudRecordings.db" + side, optional: true)
+	if let wal = try readWhole(layout.store + "/CloudRecordings.db-wal", optional: true) { applyWAL(&image, wal) }
+	// the header's read and write versions back to 1 (rollback journal): in memory there is no log to look for
+	if image.count >= 100 {
+		image[18] = 1
+		image[19] = 1
 	}
-	// SQLite opens by path: the folder's real path now (F_GETPATH on the handle, so no link in it), with no link
-	// followed, and only while that path still names the folder the helper holds
-	var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
-	guard fcntl(work, F_GETPATH, &buffer) != -1 else { throw ReadError.refused("the job folder") }
-	let workPath = String(cString: buffer)
-	let same = { () -> Bool in
-		var held = stat()
-		var seen = stat()
-		return fstat(work, &held) == 0 && lstat(workPath, &seen) == 0 && held.st_dev == seen.st_dev
-			&& held.st_ino == seen.st_ino && (seen.st_mode & S_IFMT) == S_IFDIR
-	}
-	guard same() else { throw ReadError.refused("the job folder") }
 	var db: OpaquePointer? = nil
 	defer { sqlite3_close(db) }
+	guard sqlite3_open_v2(":memory:", &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK,
+		let memory = sqlite3_malloc64(sqlite3_uint64(max(image.count, 1)))
+	else {
+		throw ReadError.schema(["error": "the database cannot be read in memory"])
+	}
+	image.withUnsafeBytes { memory.copyMemory(from: $0.baseAddress!, byteCount: image.count) }
+	let flags = UInt32(SQLITE_DESERIALIZE_FREEONCLOSE | SQLITE_DESERIALIZE_READONLY)
 	guard
-		sqlite3_open_v2(workPath + "/CloudRecordings.db", &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOFOLLOW, nil)
-			== SQLITE_OK, same()
+		sqlite3_deserialize(
+			db, "main", memory.assumingMemoryBound(to: UInt8.self), sqlite3_int64(image.count),
+			sqlite3_int64(max(image.count, 1)), flags) == SQLITE_OK
 	else {
 		throw ReadError.schema(["error": "the database copy cannot be opened"])
 	}
@@ -998,7 +1056,7 @@ func main() -> Int32 {
 		printJSON(object)
 		// written too, when the job is a job id and C is there to hold it; nothing else is opened or made
 		if let job = parsedJob, let c = openC(root, create: false) {
-			if let run = subfolder(c, "run", create: false), plantedUnder(layout.run, "run") == nil {
+			if let run = subfolder(c, "run", create: false), plantedUnder(run, "run") == nil {
 				_ = answer(run, job, object)
 				close(run)
 			}
@@ -1023,11 +1081,12 @@ func main() -> Int32 {
 	guard let tmp = subfolder(c, "tmp") else { return notAFolder("tmp") }
 	guard let export = subfolder(c, "export") else { return notAFolder("export") }
 	HELD = Dirs(c: c, run: run, tmp: tmp, export: export)
-	if let planted = plantedUnder(layout.run, "run") {
+	pause(request.flags, "folders-held")
+	if let planted = plantedUnder(HELD.run, "run") {
 		printJSON(base(request, "staging-not-a-folder").merging(["where": planted]) { a, _ in a })
 		return 3
 	}
-	if let planted = plantedUnder(layout.tmp, "tmp") ?? plantedUnder(layout.export, "export") {
+	if let planted = plantedUnder(HELD.tmp, "tmp") ?? plantedUnder(HELD.export, "export") {
 		let object = base(request, "staging-not-a-folder").merging(["where": planted]) { a, _ in a }
 		if !answer(HELD.run, job, object) {
 			printJSON(object)
@@ -1035,7 +1094,7 @@ func main() -> Int32 {
 		}
 		return 0
 	}
-	// what an earlier run left in tmp/ (a database copy holds every title) goes first
+	// what an earlier build left in tmp/ (its database copy held every title) goes first; this one writes none
 	for name in names(of: HELD.tmp) where name != "." && name != ".." { removeAt(HELD.tmp, name) }
 	let object = request.verb == "screenshots" ? screenshots(request, layout) : handle(request, layout)
 	pause(request.flags, "answering")

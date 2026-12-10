@@ -4,6 +4,8 @@
 // node reader, envValue.js and the Voice Memos readers read the user file's value, as dt env reports it (source user). None
 // treats the empty or blank export as set, none falls back to its built-in default, none reports the key missing.
 // Written by the test stage from the record's steps and expected; the builder never read it.
+// Its Voice Memos half was ported by the builder of cr-modules-020 when connectors-macos 0.4.0 removed 0.3.0's
+// shell tool (its rnd/tests record says what changed); the rest is the test author's as written.
 //
 // A throwaway workspace whose .env holds none of the keys, a home of its own under DT_TEST_HOME holding them in its
 // user file, stand-ins for uv, docker and fetch, and the Voice Memos readers asked in a child node: no network, no

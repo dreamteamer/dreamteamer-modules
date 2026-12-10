@@ -382,6 +382,23 @@ describe("the screenshots verb, on the logic variant", { skip: macOnly }, () => 
     assert.ok(fs.existsSync(path.join(c, "run-moved", `${r.job}.json`)), "the answer is not in the opened run/")
   })
 
+  test("run/ swapped for a link to a folder outside C before the planted-link check: no name from outside C is said", async () => {
+    const sbx = home()
+    shot(path.join(sbx.desk, "Screenshot.png"))
+    const outside = tempDir("dt-shots-outside-")
+    fs.symlinkSync("/etc/hosts", path.join(outside, "name-from-outside-c"))
+    const pauses = tempDir("dt-shots-pause-")
+    const c = cOf(sbx.sb.home)
+    fs.mkdirSync(path.join(c, "run"), { recursive: true })
+    const r = await held(sbx.sb, pauses, "folders-held", () => {
+      fs.renameSync(path.join(c, "run"), path.join(c, "run-moved"))
+      fs.symlinkSync(outside, path.join(c, "run"))
+    })
+    const answer = fs.readFileSync(path.join(c, "run-moved", `${r.job}.json`), "utf8")
+    assert.ok(!(r.stdout + answer).includes("name-from-outside-c"), "a name from outside C was said")
+    assert.equal(JSON.parse(answer).outcome, "ok")
+  })
+
   test("export: the job's folder swapped for a link after it was made: the memo's audio still lands inside C", async () => {
     const sbx = home()
     syntheticStore(sbx.sb.home)
@@ -486,5 +503,87 @@ describe("the shipped binary knows the verb", { skip: macOnly }, () => {
       const t = startHelper(helper, ["screenshots", flag, "/x"])
       assert.equal(JSON.parse(t.stdout).reason, "unknown flag", `${flag} is in the shipped binary`)
     }
+  })
+})
+
+describe("the store read in memory, on the logic variant", { skip: macOnly }, () => {
+  const walRows = (db: string, rows: string[]) => {
+    const r = spawnSync("sqlite3", [db, ".dbconfig no_ckpt_on_close on", "PRAGMA journal_mode=WAL;", ...rows], {
+      encoding: "utf8",
+    })
+    assert.equal(r.status, 0, r.stderr)
+  }
+  const appleNow = () => Math.floor(Date.now() / 1000) - 978307200
+
+  test("a memo whose row is only in the write-ahead log is listed; the helper writes no copy and creates no file outside C", async () => {
+    const { sb } = home()
+    const { store } = syntheticStore(sb.home)
+    const db = path.join(store, "CloudRecordings.db")
+    walRows(db, [
+      `INSERT INTO ZCLOUDRECORDING VALUES('M-WAL',${appleNow() - 300},3,'only in the log','M-WAL.m4a',1,NULL);`,
+    ])
+    assert.ok(fs.statSync(`${db}-wal`).size > 32, "the row did not stay in the log")
+    const storeBefore = hashTree(store)
+    // tmp/ swapped for a link once the folders are held: the read writes nothing there, or anywhere
+    const outside = tempDir("dt-store-outside-")
+    const pauses = tempDir("dt-store-pause-")
+    const c = cOf(sb.home)
+    fs.mkdirSync(path.join(c, "tmp"), { recursive: true })
+    const r = await held(
+      sb,
+      pauses,
+      "folders-held",
+      () => {
+        fs.renameSync(path.join(c, "tmp"), path.join(c, "tmp-moved"))
+        fs.symlinkSync(outside, path.join(c, "tmp"))
+      },
+      ["list", "--folder", "Meetings"]
+    )
+    assert.equal(r.result?.outcome, "ok", r.stdout)
+    const ids = (r.result?.memos ?? []).map((m: { id: string }) => m.id)
+    assert.ok(ids.includes("M-WAL"), `the log's row is not listed: ${ids.join(", ")}`)
+    assert.ok(ids.includes("M-ONE"), "the database's own rows are not listed")
+    assert.deepEqual(fs.readdirSync(outside), [], "a file was created through the swapped tmp/")
+    assert.deepEqual(fs.readdirSync(path.join(c, "tmp-moved")), [], "a database copy was written")
+    assert.deepEqual(hashTree(store), storeBefore, "a file of the store changed")
+  })
+
+  test("a log whose last frame is torn is read up to its last whole transaction", () => {
+    const { sb } = home()
+    const { store } = syntheticStore(sb.home)
+    const db = path.join(store, "CloudRecordings.db")
+    walRows(db, [
+      `INSERT INTO ZCLOUDRECORDING VALUES('M-FIRST',${appleNow() - 300},3,'first','M-FIRST.m4a',1,NULL);`,
+      `INSERT INTO ZCLOUDRECORDING VALUES('M-TORN',${appleNow() - 200},3,'second','M-TORN.m4a',1,NULL);`,
+    ])
+    const wal = `${db}-wal`
+    fs.truncateSync(wal, fs.statSync(wal).size - 100)
+    const job = `s-${process.pid}-${++jobs}`
+    const r = startHelper(
+      buildLogicVariant(),
+      ["list", "--job", job, "--folder", "Meetings", "--test-home", sb.home],
+      sandboxed({ ...sb.env })
+    )
+    const result = read(sb, job, r).result
+    assert.equal(result?.outcome, "ok", r.stdout)
+    const ids = (result?.memos ?? []).map((m: { id: string }) => m.id)
+    assert.ok(ids.includes("M-FIRST") && !ids.includes("M-TORN"), ids.join(", "))
+  })
+})
+
+describe("a bad argument on the logic variant", { skip: macOnly }, () => {
+  test("writes its answer under the test home, never under the real one", () => {
+    const { sb } = home()
+    const run = path.join(cOf(sb.home), "run")
+    fs.mkdirSync(run, { recursive: true })
+    const job = `s-${process.pid}-${++jobs}`
+    const r = startHelper(
+      buildLogicVariant(),
+      ["screenshots", "--job", job, "--from", "yesterday", "--to", iso(Date.now()), "--test-home", sb.home],
+      sandboxed({ ...sb.env })
+    )
+    assert.equal(r.status, 2, r.stdout)
+    const answer = JSON.parse(fs.readFileSync(path.join(run, `${job}.json`), "utf8"))
+    assert.equal(answer.outcome, "bad-argument")
   })
 })

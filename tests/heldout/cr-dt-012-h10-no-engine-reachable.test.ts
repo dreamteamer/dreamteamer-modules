@@ -7,6 +7,8 @@
 // proceeds with a built-in default: envValue.js's exit is distinguishable from "no layer holds it" (1), and
 // dt-voice-memos stops rather than copying with its default VOICE_MEMOS_STORE or VOICE_MEMOS_STATE.
 // Written by the test stage from the record's steps and expected; the builder never read it.
+// Its Voice Memos half was ported by the builder of cr-modules-020 when connectors-macos 0.4.0 removed 0.3.0's
+// shell tool (its rnd/tests record says what changed); the rest is the test author's as written.
 //
 // A throwaway workspace whose .env holds synthetic values, a home of its own under DT_TEST_HOME whose user file holds
 // the same keys with other values, the process environment holding none, stand-ins for uv, docker and osascript.

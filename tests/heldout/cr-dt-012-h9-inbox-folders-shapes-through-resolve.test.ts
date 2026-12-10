@@ -8,6 +8,8 @@
 // never writes into a folder named literally '~'. envValue.js exits 0 and prints the layered value byte for byte, as
 // dt env lists it (source user). The space case reads the same from the workspace .env as from the user file.
 // Written by the test stage from the record's steps and expected; the builder never read it.
+// Its Voice Memos half was ported by the builder of cr-modules-020 when connectors-macos 0.4.0 removed 0.3.0's
+// shell tool (its rnd/tests record says what changed); the rest is the test author's as written.
 //
 // A throwaway workspace with recordings and connectors-macos installed, folders and a home of its own under
 // DT_TEST_HOME, a stand-in osascript and no helper.
