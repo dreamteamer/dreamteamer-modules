@@ -1,18 +1,29 @@
 // dt-voice-memos-helper — helper version 1, frozen.
 //
-// The one program a person grants Full Disk Access to read the Apple Voice Memos store. It takes no path:
-// the home comes from the system's user database, the store and its own folder (C) are compiled in, and the
-// folder it reads is the caller's `--folder <name>` (exactly that name, after NFC) or `--all-folders` (every live
-// memo, in a folder or in none; amendment A of cr-modules-020). It reads the store, writes only inside C, and never
-// changes: a different file is a different program to macOS, so the grant holds only while the bytes do.
-// Foundation, the system's SQLite3 and CommonCrypto; no network, no child process, no third-party code.
+// The one program a person grants Full Disk Access, with two jobs and no third (decision 15 of cr-modules-020): to
+// read the Apple Voice Memos store, and to copy screenshots from the top level of the Desktop. It takes no path:
+// the home comes from the system's user database, the store, the Desktop and its own folder (C) are compiled in,
+// and the Voice Memos folder it reads is the caller's `--folder <name>` (exactly that name, after NFC) or
+// `--all-folders` (every live memo, in a folder or in none; amendment A of cr-modules-020). It reads those two
+// places, writes only inside C, and never changes: a different file is a different program to macOS, so the grant
+// holds only while the bytes do. Foundation, the system's SQLite3 and CommonCrypto; no network, no child process,
+// no third-party code.
 //
 //   dt-voice-memos-helper version
 //   dt-voice-memos-helper probe  --job <id> (--folder <name> | --all-folders)
 //   dt-voice-memos-helper list   --job <id> (--folder <name> | --all-folders)
 //   dt-voice-memos-helper export --job <id> (--folder <name> | --all-folders) --id <uuid> [--id <uuid> …]   (1 to 50)
+//   dt-voice-memos-helper screenshots --job <id> --from <instant> --to <instant> [--skip <filename> …]
 //
 // Exactly one of --folder and --all-folders; a name is 1 to 255 characters with no control character (Cc).
+// `screenshots` copies, into C/export/<job>/, each regular file at the top level of the Desktop that macOS marked
+// as a screenshot (the extended attribute com.apple.metadata:kMDItemIsScreenCapture, true, read from the open
+// file), that is a PNG, JPEG, HEIC or TIFF under 50 MB, and was born inside the window: --to after --from, at most
+// 24 hours apart, --from no earlier than 14 days before the helper's clock and --to no later than an hour after it.
+// The Desktop is opened once, by handle, and never through a link; nothing in a subfolder or a package is read.
+// The screenshot location setting (com.apple.screencapture location) is read once, only to refuse: unset, or the
+// Desktop's own path in words, it passes; anything else answers source-out-of-bounds, and its path is never opened.
+// Of a file it does not copy, only a count by reason leaves the helper, never its name.
 //
 // Each answer is one JSON object, written whole to C/run/<job>.json.part and renamed to C/run/<job>.json
 // (`version`, which has no job, prints it). Exit 0 when the verb answered, whatever it answered; 2 for
@@ -37,17 +48,37 @@ let MAX_FOLDER = 255
 let ALL_FOLDERS = "--all-folders"
 /** A memo whose audio changed less than this long ago may still be recording or syncing. */
 let SETTLE_SECONDS: Double = 120
+/** The screenshots verb's window: at most a day long, from at most 14 days back, to at most an hour ahead. */
+let WINDOW_MAX: Double = 24 * 3600
+let LOOKBACK: Double = 14 * 24 * 3600
+let AHEAD: Double = 3600
+/** The largest screenshot copied. */
+let MAX_IMAGE: Int64 = 50 * 1024 * 1024
+/** The mark macOS writes on a screenshot it takes, whatever the system's language (measured on macOS 26.6). */
+let SCREENSHOT_MARK = "com.apple.metadata:kMDItemIsScreenCapture"
 
 // ── the test-only part: compiled into the logic variant, absent from the shipped binary ─────────────────
 
 #if DT_HELPER_TEST
-let EXTRA_FLAGS: Set<String> = ["--test-home"]
+// --test-home re-roots the store, the Desktop and C; --test-location stands for the screenshot location setting
+// (absent: unset; the variant never reads the real one); --test-pause <dir> holds the screenshots verb at a named
+// point while <dir>/<point>.want exists: it writes <point>.held and waits (at most 20 s) for <point>.go.
+let EXTRA_FLAGS: Set<String> = ["--test-home", "--test-location", "--test-pause"]
 let EXTRA_VERBS: Set<String> = ["whoami"]
 func rootFor(home: String, flags: [String: [String]]) -> String { flags["--test-home"]?.first ?? home }
-func extraFlagValid(_ flag: String, _ value: String) -> Bool { value.hasPrefix("/") && !value.contains("\0") }
+func extraFlagValid(_ flag: String, _ value: String) -> Bool {
+	flag == "--test-location" ? !value.contains("\0") : value.hasPrefix("/") && !value.contains("\0")
+}
 func runExtraVerb(_ verb: String, home: String) -> Int32 {
 	printJSON(["home": home, "c": home + C_SUFFIX])
 	return 0
+}
+func screenshotLocation(_ flags: [String: [String]]) -> String? { flags["--test-location"]?.first }
+func pause(_ flags: [String: [String]], _ point: String) {
+	guard let dir = flags["--test-pause"]?.first, FileManager.default.fileExists(atPath: dir + "/" + point + ".want")
+	else { return }
+	FileManager.default.createFile(atPath: dir + "/" + point + ".held", contents: nil)
+	for _ in 0..<400 where !FileManager.default.fileExists(atPath: dir + "/" + point + ".go") { usleep(50_000) }
 }
 #else
 let EXTRA_FLAGS: Set<String> = []
@@ -55,6 +86,14 @@ let EXTRA_VERBS: Set<String> = []
 func rootFor(home: String, flags: [String: [String]]) -> String { home }
 func extraFlagValid(_ flag: String, _ value: String) -> Bool { false }
 func runExtraVerb(_ verb: String, home: String) -> Int32 { 2 }
+/** The screenshot location setting, read once and only compared as text: nil when unset, "" when not a string. */
+func screenshotLocation(_ flags: [String: [String]]) -> String? {
+	guard let value = CFPreferencesCopyAppValue("location" as CFString, "com.apple.screencapture" as CFString) else {
+		return nil
+	}
+	return (value as? String) ?? ""
+}
+func pause(_ flags: [String: [String]], _ point: String) {}
 #endif
 
 // ── output ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -104,7 +143,22 @@ struct Request {
 	var folder: String?
 	var allFolders = false
 	var ids: [String] = []
+	/** screenshots: the window, as given, and the names already staged */
+	var from: Date?
+	var to: Date?
+	var skip: Set<String> = []
 	var flags: [String: [String]] = [:]
+}
+
+/** An instant as `2026-12-10T09:30:00Z` or with an offset (`+02:00`); nil for anything else. */
+func parseInstant(_ s: String) -> Date? {
+	guard s.unicodeScalars.count <= 40 else { return nil }
+	return ISO.date(from: s)
+}
+/** A bare file name: 1 to 255 bytes of UTF-8, no `/`, no NUL, not starting with a dot (so not `.` or `..`). */
+func isBareName(_ s: String) -> Bool {
+	let bytes = s.utf8.count
+	return (1...255).contains(bytes) && !s.contains("/") && !s.contains("\0") && !s.hasPrefix(".")
 }
 
 /** The parsed request, or the reason it is a bad argument. A job that parsed is kept so the answer can be written. */
@@ -115,6 +169,7 @@ func parse(_ argv: [String]) -> (Request?, String, String?) {
 	case "version": allowed = EXTRA_FLAGS
 	case "probe", "list": allowed = Set(["--job", "--folder", ALL_FOLDERS]).union(EXTRA_FLAGS)
 	case "export": allowed = Set(["--job", "--folder", ALL_FOLDERS, "--id"]).union(EXTRA_FLAGS)
+	case "screenshots": allowed = Set(["--job", "--from", "--to", "--skip"]).union(EXTRA_FLAGS)
 	default:
 		if EXTRA_VERBS.contains(verb) { allowed = [] } else { return (nil, "unknown verb", nil) }
 	}
@@ -132,7 +187,7 @@ func parse(_ argv: [String]) -> (Request?, String, String?) {
 		}
 		guard i + 1 < argv.count else { reason = "a value is missing"; break }
 		let value = argv[i + 1]
-		if flag != "--id", flags[flag] != nil { reason = "a repeated flag"; break }
+		if flag != "--id", flag != "--skip", flags[flag] != nil { reason = "a repeated flag"; break }
 		flags[flag, default: []].append(value)
 		i += 2
 	}
@@ -142,6 +197,20 @@ func parse(_ argv: [String]) -> (Request?, String, String?) {
 		if !extraFlagValid(flag, values[0]) { return (nil, "a value is not allowed", job) }
 	}
 	var request = Request(verb: verb, flags: flags)
+	if verb == "screenshots" {
+		guard let jobValue = flags["--job"]?.first else { return (nil, "--job is missing", nil) }
+		guard isJob(jobValue) else { return (nil, "--job is not a job id", nil) }
+		request.job = jobValue
+		guard let from = flags["--from"]?.first.flatMap(parseInstant) else { return (nil, "--from is not an instant", job) }
+		guard let to = flags["--to"]?.first.flatMap(parseInstant) else { return (nil, "--to is not an instant", job) }
+		request.from = from
+		request.to = to
+		for name in flags["--skip"] ?? [] {
+			guard isBareName(name) else { return (nil, "a --skip is not a bare file name", job) }
+			request.skip.insert(name)
+		}
+		return (request, "", job)
+	}
 	if verb == "probe" || verb == "list" || verb == "export" {
 		guard let jobValue = flags["--job"]?.first else { return (nil, "--job is missing", nil) }
 		guard isJob(jobValue) else { return (nil, "--job is not a job id", nil) }
@@ -538,6 +607,194 @@ func exportOne(_ entry: Entry, to folder: String) -> [String: Any] {
 	return ["id": id, "state": "exported", "size": total, "sha256": hex(digest)]
 }
 
+// ── screenshots ────────────────────────────────────────────────────────────────────────────────────────
+
+/** Whether the screenshot location setting lets the Desktop be read: unset, or the Desktop's own path in words. */
+func locationAllows(_ value: String?, home: String) -> Bool {
+	guard var v = value else { return true }
+	if v == "~" { v = home } else if v.hasPrefix("~/") { v = home + String(v.dropFirst(1)) }
+	if v.count > 1 && v.hasSuffix("/") { v.removeLast() }
+	return v == home + "/Desktop"
+}
+
+/** Whether the open file carries macOS's screenshot mark, a property list whose one value is true. */
+func markedAsScreenshot(_ fd: Int32) -> Bool {
+	let size = fgetxattr(fd, SCREENSHOT_MARK, nil, 0, 0, 0)
+	guard size > 0, size <= 4096 else { return false }
+	var bytes = [UInt8](repeating: 0, count: size)
+	guard fgetxattr(fd, SCREENSHOT_MARK, &bytes, size, 0, 0) == size,
+		let value = try? PropertyListSerialization.propertyList(from: Data(bytes), options: [], format: nil)
+	else { return false }
+	return CFGetTypeID(value as CFTypeRef) == CFBooleanGetTypeID() && (value as? Bool) == true
+}
+
+/** Whether the first bytes are a PNG's, a JPEG's, a HEIC's or a TIFF's. */
+func isImage(_ fd: Int32) -> Bool {
+	var head = [UInt8](repeating: 0, count: 16)
+	guard pread(fd, &head, 16, 0) == 16 else { return false }
+	if head.starts(with: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) { return true }
+	if head.starts(with: [0xFF, 0xD8, 0xFF]) { return true }
+	if head.starts(with: [0x49, 0x49, 0x2A, 0x00]) || head.starts(with: [0x4D, 0x4D, 0x00, 0x2A]) { return true }
+	let ftyp = String(bytes: head[4..<8], encoding: .ascii)
+	let brand = String(bytes: head[8..<12], encoding: .ascii) ?? ""
+	return ftyp == "ftyp" && ["heic", "heix", "hevc", "hevx", "mif1", "msf1"].contains(brand)
+}
+
+let SF_DATALESS_FLAG: UInt32 = 0x4000_0000
+
+/** The names at the top level of an open folder, read through its handle, never by path. */
+func names(of dirfd: Int32) -> [String] {
+	let copy = dup(dirfd)
+	guard copy >= 0, let dir = fdopendir(copy) else {
+		if copy >= 0 { close(copy) }
+		return []
+	}
+	defer { closedir(dir) }
+	var found: [String] = []
+	while let entry = readdir(dir) {
+		let name = withUnsafePointer(to: entry.pointee.d_name) {
+			$0.withMemoryRebound(to: CChar.self, capacity: Int(MAXNAMLEN) + 1) { String(cString: $0) }
+		}
+		found.append(name)
+	}
+	return found.sorted()
+}
+
+/** Copy the open file whole to a new file at `target`, its sha256 taken as it goes; nil when it moved or failed. */
+func copyOpen(_ src: Int32, to target: String, expect: stat) -> (Int64, String)? {
+	let dst = createExclusive(target)
+	guard dst >= 0 else { return nil }
+	var context = CC_SHA256_CTX()
+	CC_SHA256_Init(&context)
+	var buffer = [UInt8](repeating: 0, count: 1 << 16)
+	var total: Int64 = 0
+	var offset: off_t = 0
+	var ok = true
+	while true {
+		let n = pread(src, &buffer, buffer.count, offset)
+		if n < 0 {
+			if errno == EINTR { continue }
+			ok = false
+			break
+		}
+		if n == 0 { break }
+		buffer.withUnsafeBytes { _ = CC_SHA256_Update(&context, $0.baseAddress, CC_LONG(n)) }
+		guard writeAll(dst, Data(buffer[0..<n])) else {
+			ok = false
+			break
+		}
+		total += Int64(n)
+		offset += off_t(n)
+	}
+	if ok && fsync(dst) != 0 { ok = false }
+	close(dst)
+	var after = stat()
+	let same =
+		fstat(src, &after) == 0 && after.st_size == expect.st_size
+		&& after.st_mtimespec.tv_sec == expect.st_mtimespec.tv_sec
+		&& after.st_mtimespec.tv_nsec == expect.st_mtimespec.tv_nsec
+	guard ok, same, total == Int64(expect.st_size) else {
+		removeEntry(target)
+		return nil
+	}
+	var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
+	CC_SHA256_Final(&digest, &context)
+	return (total, hex(digest))
+}
+
+func screenshots(_ request: Request, _ layout: Layout) -> [String: Any] {
+	guard let from = request.from, let to = request.to else { return base(request, "bad-argument") }
+	// the window first: nothing is opened for a call outside it
+	let clock = now()
+	let a = from.timeIntervalSince1970
+	let b = to.timeIntervalSince1970
+	guard b > a, b - a <= WINDOW_MAX, a >= clock - LOOKBACK, b <= clock + AHEAD else {
+		return base(request, "window-out-of-bounds")
+	}
+	// the setting, only to refuse, compared as text: its path is never opened
+	guard locationAllows(screenshotLocation(request.flags), home: layout.root) else {
+		return base(request, "source-out-of-bounds")
+	}
+	// the Desktop, opened once by handle from the home's, never through a link
+	let homefd = open(layout.root, O_RDONLY | O_DIRECTORY)
+	guard homefd >= 0 else { return base(request, "source-out-of-bounds") }
+	let deskfd = openat(homefd, "Desktop", O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+	close(homefd)
+	guard deskfd >= 0 else { return base(request, "source-out-of-bounds") }
+	defer { close(deskfd) }
+	var desk = stat()
+	guard fstat(deskfd, &desk) == 0, (desk.st_mode & S_IFMT) == S_IFDIR, desk.st_uid == getuid() else {
+		return base(request, "source-out-of-bounds")
+	}
+	pause(request.flags, "desktop-opened")
+
+	var skipped: [String: Int] = [:]
+	var copied: [[String: Any]] = []
+	var folderReady = false
+	let target = layout.export + "/" + (request.job ?? "")
+	for name in names(of: deskfd) where !name.hasPrefix(".") {
+		// a look at the entry itself (never through a link): not a regular file, or one iCloud has not downloaded
+		// (opening it would fetch it over the network), is passed over before it is opened
+		var entry = stat()
+		guard fstatat(deskfd, name, &entry, AT_SYMLINK_NOFOLLOW) == 0, (entry.st_mode & S_IFMT) == S_IFREG else {
+			skipped["not-a-plain-file", default: 0] += 1
+			continue
+		}
+		if entry.st_flags & SF_DATALESS_FLAG != 0 {
+			skipped["not-downloaded", default: 0] += 1
+			continue
+		}
+		pause(request.flags, "file-checked")
+		let fd = openat(deskfd, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+		guard fd >= 0 else {
+			skipped["not-a-plain-file", default: 0] += 1
+			continue
+		}
+		defer { close(fd) }
+		var st = stat()
+		guard fstat(fd, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG, st.st_nlink == 1,
+			st.st_dev == entry.st_dev, st.st_ino == entry.st_ino, st.st_flags & SF_DATALESS_FLAG == 0
+		else {
+			skipped["not-a-plain-file", default: 0] += 1
+			continue
+		}
+		let born = Double(st.st_birthtimespec.tv_sec) + Double(st.st_birthtimespec.tv_nsec) / 1e9
+		guard born >= a, born <= b else {
+			skipped["outside-window", default: 0] += 1
+			continue
+		}
+		guard markedAsScreenshot(fd) else {
+			skipped["not-a-screenshot", default: 0] += 1
+			continue
+		}
+		guard Int64(st.st_size) < MAX_IMAGE, isImage(fd) else {
+			skipped["not-an-image", default: 0] += 1
+			continue
+		}
+		if request.skip.contains(name) {
+			skipped["skipped", default: 0] += 1
+			continue
+		}
+		if !folderReady {
+			removeEntry(target)
+			folderReady = mkdir(target, 0o700) == 0
+		}
+		guard folderReady, let (size, sha) = copyOpen(fd, to: target + "/" + name, expect: st) else {
+			skipped["moved", default: 0] += 1
+			continue
+		}
+		copied.append([
+			"name": name, "size": size, "sha256": sha,
+			"born": ISO.string(from: Date(timeIntervalSince1970: born.rounded(.down))),
+		])
+	}
+	var r = base(request, "ok")
+	r["window"] = ["from": ISO.string(from: from), "to": ISO.string(from: to)]
+	r["copied"] = copied
+	r["skipped"] = skipped
+	return r
+}
+
 // ── the verbs ───────────────────────────────────────────────────────────────────────────────────────────
 
 func sysctlString(_ name: String) -> String? {
@@ -709,7 +966,7 @@ func main() -> Int32 {
 	for name in (try? FileManager.default.contentsOfDirectory(atPath: layout.tmp)) ?? [] {
 		removeEntry(layout.tmp + "/" + name)
 	}
-	let object = handle(request, layout)
+	let object = request.verb == "screenshots" ? screenshots(request, layout) : handle(request, layout)
 	if !answer(layout, job, object) {
 		var safe = base(request, "staging-not-a-folder")
 		safe["where"] = "run"

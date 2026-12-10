@@ -24,12 +24,17 @@ Read this before the grant step.
 - Why Full Disk Access: without it macOS refuses the read; with it the read works. A narrower route (a sandboxed
   program reading a folder you pick once) was not tried. This module uses Full Disk Access because its owner
   decided so.
-- What keeps the grant narrow is the program: four verbs, one place read (the Voice Memos store), no path taken,
-  writes only inside its own folder, signed so no other code can be loaded into it.
+- What keeps the grant narrow is the program: five verbs, two places read (the Voice Memos store, and screenshots
+  at the top level of your Desktop), no path taken, writes only inside its own folder, signed so no other code can
+  be loaded into it.
 - What any program running as you can get through the helper: the titles, dates and lengths of every live memo in
   Voice Memos, and a copy of any of them — memos whose title starts with your personal marker included, whatever
   `VOICE_MEMOS_FOLDER` says. The setting chooses what this package copies; it is not a wall between your
   programs. A person who needs that wall should not install this unit.
+- And the screenshots macOS took that sit at the top level of your Desktop, created in the last 14 days, a day at a
+  time: nothing in a Desktop subfolder, in Documents, in Pictures or in a Photos library, and no other file. A
+  screenshot is known by the mark macOS writes on it, whatever your Mac's language. This release ships that verb
+  for the meeting pipeline's next release and does not call it.
 - The grant is tied to the exact file. A different file at the same path is not granted. The grant lasts until
   you remove it: `npx dt-voice-memos uninstall` deletes the helper and names the entry to remove.
 
@@ -129,10 +134,11 @@ waits in its spool and how to file it; run `npx dt-voice-memos auto off` there. 
 
 ## From 0.2.0 (or 0.1.x)
 
-0.2.0 built its own helper on the Mac, `voice-memos-helper`, which takes paths and reads every folder. 0.3.0
-retires it, after its own helper works.
+0.2.0 built its own helper on the Mac, `voice-memos-helper`, which takes paths and reads every folder. 0.4.0
+retires it, after its own helper works. 0.3.0 built the same helper at the same place and kept the same list, so
+every step below that names 0.2.0 holds for a Mac set up with 0.3.0 as well.
 
-1. Upgrade every workspace on this Mac that has the connector to 0.3.0 first (`dt install
+1. Upgrade every workspace on this Mac that has the connector to 0.4.0 first (`dt install
    @dreamteamer/connectors-macos`, then `dt compile`, in each). A workspace left on 0.2.0 would build the old
    helper again at its next run.
 2. In a terminal of your own: `npx dt-voice-memos setup`. It places the new helper and names the earlier one and
@@ -140,7 +146,7 @@ retires it, after its own helper works.
 3. Compare the sha256 it printed with the one under "The helper" in the package's README at its release tag.
 4. Grant Full Disk Access to the new helper, `dt-voice-memos-helper`, as in "From install to the first copy" step
    4.
-5. The folder: 0.2.0 read every folder when `VOICE_MEMOS_FOLDER` was unset; 0.3.0 reads `Meetings`. To keep every
+5. The folder: 0.2.0 read every folder when `VOICE_MEMOS_FOLDER` was unset; 0.4.0 reads `Meetings`. To keep every
    folder, add `VOICE_MEMOS_FOLDER="*"` to the workspace's `.env`.
 6. The first read: `/fetch-voice-memos --dry-run`, until it exits 0.
 7. The first copy: `/fetch-voice-memos`, not `--dry-run`, once in every workspace on this Mac that has the
@@ -179,7 +185,7 @@ working copy until they do. `setup` asks `RETIRE` only after the new helper has 
 | `platform` | `ready` on macOS. Off a Mac it is `configured` ("not a Mac, nothing to set up here; /fetch-voice-memos is skipped") and it is the only row: nothing is missing and nothing blocks. |
 | `tools` | `configured` when `launchctl` and `afinfo` are there (both ship with macOS). `blocked` names what is missing. A missing `ffmpeg` or `ffprobe` is said and does not block: only a `.qta` memo needs them, at filing. |
 | `helper` | `missing`: no helper is placed on this Mac; the fix is `npx dt-voice-memos setup` in a terminal of your own, then the grant. `configured`: helper 1, its full sha256, equal to the package's, with its path. `blocked`: the file at the helper's path differs from the package's helper, so every run refuses it; a person removes that file and its Full Disk Access entry, then runs `setup`. |
-| `earlier helper` | `ready`: none on this Mac. `blocked`: a helper built by 0.1.x or 0.2.0 is still on disk, named with the setting that pointed there; the fix is the order of "From 0.2.0": the new helper's first read, the old entry removed, every workspace on 0.3.0, then `setup` and `RETIRE`. `configured`: only 0.2.0's list or note remains (they hold file names, which hold titles); `setup` and `FORGET` remove them. |
+| `earlier helper` | `ready`: none on this Mac. `blocked`: a helper built by 0.1.x or 0.2.0 is still on disk, named with the setting that pointed there; the fix is the order of "From 0.2.0": the new helper's first read, the old entry removed, every workspace on 0.4.0, then `setup` and `RETIRE`. `configured`: only 0.2.0's list or note remains (they hold file names, which hold titles); `setup` and `FORGET` remove them. |
 | `system protection` | What `csrutil status` reports, read only. `configured`: System Integrity Protection is on, so macOS enforces the helper's hardened runtime. `blocked`: it is off, so macOS does not enforce the hardened runtime and a program of this user can run its own code inside the helper; nothing in this package changes it, and the copy still runs. `unverified`: macOS gave no plain answer. |
 | `Voice Memos folder` | `configured`: the folder this workspace reads (`Meetings (default)`, a name, or `every folder`) with the live-memo count of its last read, or `(not read yet)`, and the line "a folder named * exists; * means every folder" when one does. It names no other folder. `blocked`: the last run found no folder of that name; a name the helper does not take; or another workspace on this Mac reads an overlapping folder (`npx dt-voice-memos folder release` in that workspace). |
 | `Voice Memos access` | What the last run proved about the helper placed now. `ready`: this helper, by its sha256, read the store at the time shown, with the counts. `unverified`: no run is recorded, or the last run was not by the helper placed now. `missing`: the helper's read was refused; add its file under Full Disk Access and switch it on, or, when its entry is already listed and on, switch it off and on. `blocked`: the last run failed. Each fix ends with the first read: `dt run @dreamteamer/connectors-macos voice-memos-step --dry-run`. |

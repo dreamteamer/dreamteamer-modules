@@ -1,4 +1,4 @@
-// CONNECTORS-MACOS 0.3.0 (cr-modules-020, spec 8.1, 13, 14, 23): what the package tells a person and a session.
+// CONNECTORS-MACOS 0.4.0 (cr-modules-020, spec 8.1, 13, 14, 23): what the package tells a person and a session.
 //
 // line 17: the README, SETUP.md and the skill give the same six numbered lists — install to the first copy,
 // switching on, switching off, moving intake, from 0.2.0, uninstalling with the grant taken back — and removing any
@@ -107,7 +107,7 @@ export const LISTS: Record<string, Step[]> = {
     S("the commit and push from the new Mac", /commit and push the intake file, as `auto on` prints it/),
   ],
   "From 0.2.0 (or 0.1.x)": [
-    S("every workspace on 0.3.0 before RETIRE", /[Uu]pgrade every workspace on this Mac/, /0\.3\.0 first/),
+    S("every workspace on 0.4.0 before RETIRE", /[Uu]pgrade every workspace on this Mac/, /0\.4\.0 first/),
     S("setup names the earlier helper", /npx dt-voice-memos setup`/, /earlier one/),
     S("compare the sha256", /[Cc]ompare the sha256/),
     S("the grant step, to the new helper", /Full Disk Access to the new helper/, /dt-voice-memos-helper/),
@@ -185,7 +185,7 @@ for (const [doc, text] of Object.entries(DOCS))
       const at = (re: RegExp) => list.findIndex(s => re.test(s))
       assert.ok(at(/new helper/) < at(/The first read/), "the grant comes before the first read")
       assert.ok(at(/The first read/) < at(/`RETIRE`/), "the first read comes before RETIRE")
-      assert.ok(at(/0\.3\.0 first/) < at(/`RETIRE`/), "every workspace is upgraded before RETIRE")
+      assert.ok(at(/0\.4\.0 first/) < at(/`RETIRE`/), "every workspace is upgraded before RETIRE")
       // test-stage finding: FORGET waits for a real run in every workspace, and the list had none
       assert.ok(at(/not `--dry-run`/) > at(/The first read/), "the first copy comes after the first read")
       assert.ok(at(/not `--dry-run`/) < at(/`FORGET`/), "the first copy comes before FORGET")
@@ -211,11 +211,13 @@ const GRANT_SENTENCES = [
   "Why Full Disk Access: without it macOS refuses the read; with it the read works.",
   "A narrower route (a sandboxed program reading a folder you pick once) was not tried.",
   // 8.1, third
-  "What keeps the grant narrow is the program: four verbs, one place read (the Voice Memos store), no path taken, writes only inside its own folder, signed so no other code can be loaded into it.",
+  // decision 15 of cr-modules-020: one helper, two verbs, granted once
+  "What keeps the grant narrow is the program: five verbs, two places read (the Voice Memos store, and screenshots at the top level of your Desktop), no path taken, writes only inside its own folder, signed so no other code can be loaded into it.",
   // 23.3, which replaces 8.1's fourth bullet
   "What any program running as you can get through the helper: the titles, dates and lengths of every live memo in Voice Memos, and a copy of any of them — memos whose title starts with your personal marker included, whatever `VOICE_MEMOS_FOLDER` says.",
   "The setting chooses what this package copies; it is not a wall between your programs.",
   "A person who needs that wall should not install this unit.",
+  "And the screenshots macOS took that sit at the top level of your Desktop, created in the last 14 days, a day at a time: nothing in a Desktop subfolder, in Documents, in Pictures or in a Photos library, and no other file.",
   // 8.1, fifth
   "The grant is tied to the exact file. A different file at the same path is not granted.",
   "The grant lasts until you remove it: `npx dt-voice-memos uninstall` deletes the helper and names the entry to remove.",
@@ -257,7 +259,7 @@ for (const [doc, text] of Object.entries(DOCS))
   })
 
 // ── SETUP.md: the doctor's rows ───────────────────────────────────────────────────────────────────────
-test("SETUP.md names every row the doctor prints in 0.3.0, and none of Release 1's", () => {
+test("SETUP.md names every row the doctor prints in 0.4.0, and none of Release 1's", () => {
   const rows = section(DOCS["SETUP.md"], "The rows")
   for (const title of [
     "platform",
@@ -376,7 +378,7 @@ describe("what the package ships: one program, the frozen helper; nothing that r
       "the slices are assembled, not shipped"
     )
   })
-  test("the manifest has the one command, no install script, and says what 0.3.0 does", () => {
+  test("the manifest has the one command, no install script, and says what 0.4.0 does", () => {
     assert.deepEqual(Object.keys(pkg.bin ?? {}), ["dt-voice-memos"])
     for (const hook of ["preinstall", "install", "postinstall", "prepare"])
       assert.ok(!(hook in (pkg.scripts ?? {})), `the manifest carries a ${hook} script`)

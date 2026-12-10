@@ -1,4 +1,4 @@
-// CONNECTORS-MACOS 0.3.0: the frozen helper (spec sections 7 and 8; acceptance lines 9 and 11).
+// CONNECTORS-MACOS 0.4.0: the frozen helper (spec sections 7 and 8; acceptance lines 9 and 11).
 //
 // The shipped binary is checked as a file: its pin, its two architectures, its signature, the strings in it and
 // a rebuild of its source. Its logic runs as the logic variant (main.swift compiled with -D DT_HELPER_TEST and
@@ -330,7 +330,8 @@ test("line 11: main.swift takes no path from the environment, and holds #if DT_H
     "ProcessInfo",
     "environment",
     "UserDefaults",
-    "CFPreferences",
+    // CFPreferences: the one read of the screenshot location setting, held to exactly once and to its domain and key
+    // by helper-screenshots.test.ts; it chooses no path (the Desktop is compiled in), it can only refuse
     "CFFIXED_USER_HOME",
     '"HOME"',
     "Process(",
