@@ -1,11 +1,15 @@
 #!/usr/bin/env node
-// The transcriber's node entry: reads the workspace .env (TRANSCRIPTION_HOME, HF_HUB_OFFLINE…), sets
-// UV_PROJECT_ENVIRONMENT from it and only then spawns uv in the compiled skill folder — uv picks its
-// environment before Python starts, so the variable cannot be set from inside the Python code. The
+// The transcriber's node entry: reads the keys its env records declare (env/TRANSCRIPTION_HOME,
+// env/TRANSCRIPTION_LANGUAGE), and HF_HUB_OFFLINE, which no record declares — each a non-empty process value
+// first, then the engine's layered value (this workspace's .env, then the user file: cr-dt-012), never by opening
+// .env here — sets UV_PROJECT_ENVIRONMENT from them and only then spawns uv in the compiled skill folder — uv picks
+// its environment before Python starts, so the variable cannot be set from inside the Python code. The
 // skill's own SKILL.md used to ask every shell for an export line; this file is that line.
 //
 //   node <this> sync                      uv sync (the venv)
-//   node <this> setup                     uv run python transcribe_meeting.py setup (the models)
+//   node <this> setup [<item>]            uv run python transcribe_meeting.py setup [<item>]: one model, as its
+//                                         env item pins it (whisper-model, diarization-segmentation,
+//                                         diarization-embedding, transcription-gpu-weights), or the CPU pass's three
 //   node <this> verify                    transcribe lib/clip.wav on the CPU; prints the transcript
 //   node <this> run <record.md> <audio> … uv run python transcribe_meeting.py run …
 import fs from "node:fs"
@@ -14,6 +18,7 @@ import path from "node:path"
 import { spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { findWorkspace } from "../lib/findWorkspace.ts"
+import { engineFor, NoEngine } from "../lib/engine.ts"
 
 const root = findWorkspace(process.cwd())
 if (!root) {
@@ -22,21 +27,24 @@ if (!root) {
   )
   process.exit(2)
 }
-const dotenv = (() => {
-  try {
-    return Object.fromEntries(
-      fs
-        .readFileSync(path.join(root, ".env"), "utf8")
-        .split("\n")
-        .map(l => /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$/.exec(l))
-        .filter(Boolean)
-        .map(m => [m[1], m[2].replace(/^"(.*)"$/, "$1").replace(/^'(.*)'$/, "$1")])
-    )
-  } catch {
-    return {}
+/** The keys the transcriber's Python reads, each passed to uv from the first layer that holds it: every key record
+ *  of recordings' `env-items/` the transcribing skill needs (the record's id is its key), and HF_HUB_OFFLINE. */
+const KEYS = ["TRANSCRIPTION_HOME", "TRANSCRIPTION_LANGUAGE", "HF_HUB_OFFLINE"]
+const env: NodeJS.ProcessEnv = { ...process.env }
+try {
+  const layered = engineFor(root).layeredEnv({ root }, process.env)
+  for (const key of KEYS) {
+    const own = process.env[key]
+    if (own !== undefined && own.trim() !== "") continue
+    const held = layered.get(key)?.value
+    if (held !== undefined) env[key] = held
+    else delete env[key]
   }
-})()
-const env = { ...dotenv, ...process.env }
+} catch (e) {
+  if (!(e instanceof NoEngine)) throw e
+  console.error(`✖ ${e.message} — the transcriber reads its settings through the engine; nothing was run`)
+  process.exit(1)
+}
 const home =
   env.TRANSCRIPTION_HOME && env.TRANSCRIPTION_HOME.trim()
     ? path.resolve(env.TRANSCRIPTION_HOME.replace(/^~(?=$|\/)/, os.homedir()))
@@ -48,11 +56,14 @@ if (!fs.existsSync(path.join(skill, "transcribe_meeting.py"))) {
   console.error(`✖ the transcribing-recordings skill is not compiled at ${path.relative(root, skill)} — dt compile`)
   process.exit(1)
 }
+/** The downloads the skill makes, each named by the id of the env item that pins it. */
+const DOWNLOADS = ["whisper-model", "diarization-segmentation", "diarization-embedding", "transcription-gpu-weights"]
 const uv = (args: string[]) => spawnSync("uv", args, { cwd: skill, env, stdio: "inherit" })
 const [verb, ...rest] = process.argv.slice(2)
 let r
 if (verb === "sync") r = uv(["sync"])
-else if (verb === "setup") r = uv(["run", "python", "transcribe_meeting.py", "setup"])
+else if (verb === "setup" && rest.length <= 1 && (!rest[0] || DOWNLOADS.includes(rest[0])))
+  r = uv(["run", "python", "transcribe_meeting.py", "setup", ...rest])
 else if (verb === "run") r = uv(["run", "python", "transcribe_meeting.py", "run", ...rest])
 else if (verb === "verify") {
   // a throwaway recording record in a temp folder, the shipped clip, the CPU engine; the transcript is
@@ -95,7 +106,7 @@ else if (verb === "verify") {
   r = { status: 0 }
 } else {
   console.error(
-    "usage: dreamteamer run @dreamteamer/recordings transcribe sync | setup | verify | run <record.md> <audio> [--engine …] [--language …] [--speakers N]"
+    `usage: dreamteamer run @dreamteamer/recordings transcribe sync | setup [${DOWNLOADS.join(" | ")}] | verify | run <record.md> <audio> [--engine …] [--language …] [--speakers N]`
   )
   process.exit(2)
 }

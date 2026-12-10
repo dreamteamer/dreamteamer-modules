@@ -60,6 +60,10 @@ entry.
 `npx dreamteamer doctor` shows each drive's state on this machine; `npx dreamteamer check` reports an
 entry whose id disagrees with its drive and path.
 
+## 0.5.0 — the doctor names a drive by its key (cr-dt-012)
+
+Needs engine 0.57.0. The doctor names a drive and its key, never its folder (cr-dt-012). A drive whose folder cannot be read reads bad, and its fix names the file that holds the key.
+
 ## 0.3.1 — the nav is nav.yaml (cr-dt-008)
 
 `display.nav.order` and `display.nav.section` removed from its two descriptors — the nav is `nav.yaml` at the workspace root (engine 0.49), which you arrange; `display.nav.icon` stays. Nothing to do.

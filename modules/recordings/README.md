@@ -29,28 +29,35 @@ A file handed straight to a session, or a pasted transcript, skips the inbox: th
 | needs | for |
 |---|---|
 | `@dreamteamer/meetings` (and what it needs) | the meeting a recording belongs to |
-| `INBOX_FOLDERS` and `FILES_FOLDER`, declared in your workspace's `dreamteamer.vars` | where recordings arrive (a newline-separated list of roots) and where they are archived (a local folder) |
+| `INBOX_FOLDERS` and `FILES_FOLDER`, declared by this module's env items (`reference: true` keeps them in `dreamteamer.vars`) | where recordings arrive (one root, or several separated by commas or newlines) and where they are archived (a local folder) |
 | `ffmpeg`, `ffprobe`, `uv` and about 1.6 GB of models, downloaded once | transcribing audio; a pasted transcript needs only `uv` |
+| optional: `TRANSCRIPTION_LANGUAGE` (`auto`, `he` or `en`), default `auto` | the language a run assumes when it names none; `auto` detects it, and a run's `--language` still wins |
 | optional: `TRANSCRIPTION_HOME`, default `~/.cache/dreamteamer/transcription` | the one folder the transcriber keeps outside the package: `models/` (`diarization/`, `whisper-ct2/`, `whisper-ggml/`), `venv/` (reaching uv as `UV_PROJECT_ENVIRONMENT`, which the skill's preamble exports) and `asr/`, the raw recognizer output of each run. Copy `models/` to bring a machine up; delete the folder to uninstall |
-| optional, on Apple Silicon: `whisper-cli` (`brew install whisper-cpp`) and 1.6 GB more of weights, which the model download fetches when the binary is there | the GPU pass — recognition on Metal, four to five times faster than the CPU pass on an M4 Pro; without it the CPU pass runs as before, and `auto` says why in one line, the summary and the record |
+| optional, on Apple Silicon: `whisper-cli` (`brew install whisper-cpp`) and 1.6 GB more of weights, which `download-gpu-weights` fetches once the binary is there | the GPU pass — recognition on Metal, four to five times faster than the CPU pass on an M4 Pro; without it the CPU pass runs as before, and `auto` says why in one line, the summary and the record |
 
 ## setup
 
 Recording records, inbox ingestion and matching work with no setup. Transcribing audio needs this
-machine prepared once, and the module declares that as its setup unit, `recordings`:
+machine prepared once. The module declares each requirement as an env item (`npx dreamteamer list env`, one
+record per id), and its setup unit, `recordings`, provisions the files:
 
 ```bash
-npx dreamteamer setup recordings --input files_folder=<folder> --allow download --allow machine
+npx dreamteamer setup recordings --input FILES_FOLDER=<folder> --allow download --allow machine
 npx dreamteamer setup recordings --verify --allow machine    # one CPU transcription of a shipped synthetic clip
 npx dreamteamer status                                       # the unit's line: configured, blocked or ready
 ```
 
-`ffmpeg` and `uv` have to be on PATH first; the unit reads `blocked` until they are. The first command
-writes `FILES_FOLDER` and `TRANSCRIPTION_HOME` into `.env` (and `INBOX_FOLDERS`, given
-`--input inbox_folders=…`), provisions the Python environment and downloads the models; each download
-or machine change waits for its own `--allow`. [SETUP.md](SETUP.md) lists the inputs, the checks and
-what each status means, and the `ingesting-recordings` and `transcribing-recordings` skills carry the
+`ffmpeg` and `uv` have to be on PATH first; each reads `missing` on its own row until it is. The first command
+writes `FILES_FOLDER` into `.env` (and `TRANSCRIPTION_HOME`, `INBOX_FOLDERS` or `TRANSCRIPTION_LANGUAGE`,
+each given as `--input <KEY>=…`), provisions the Python environment and downloads each model, one action
+per file; each download or machine change waits for its own `--allow`, and the consent prompt prints the
+download's source, size, revision or checksum and licence. [SETUP.md](SETUP.md) lists the items, the
+actions and what each status means, and the `ingesting-recordings` and `transcribing-recordings` skills carry the
 procedures behind the three slash commands of the flow.
+
+## 0.7.0 — the pipeline's requirements are env records; keys read through the engine's layers (cr-dt-011, cr-dt-012)
+
+Needs engine 0.57.0. Every requirement of the pipeline is an `env` record (cr-dt-011): `FILES_FOLDER`, `INBOX_FOLDERS`, `TRANSCRIPTION_HOME`, the new `TRANSCRIPTION_LANGUAGE` setting, `ffmpeg`, `uv`, the Python environment and each model download, pinned and with its source, size and licence. `dt list env`, `dt doctor` and `dt get env/<id>` show each one's state on this machine, and every download or machine change waits for its own `--allow`. The transcriber and the inbox scan read their keys through the engine's layered reader (cr-dt-012), the shell, then the workspace's `.env`, then the user file `~/.config/dreamteamer/env`, and setup and doctor details name keys, never paths. Run `dt update @dreamteamer/recordings`, then `dt compile` and `dt doctor`.
 
 ## 0.6.4 — a Metal run survives a raw control character in whisper-cli's JSON (cr-modules-027)
 

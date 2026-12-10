@@ -2,16 +2,24 @@
 // (setup contribution, version 1). It wraps the module's own inspect / plan / apply (googleSetup.mjs):
 // the checks are the same rows, the actions the same actions, with each effect as { kind, detail } and
 // the planned action handed back to apply verbatim (its preview carries the target and parent id the
-// apply is bound to). One action is the unit's own: the two paths the person named are recorded in the
-// workspace `.env` — an ENV ACTION the engine writes (cr-dt-007, D61), so the next `dt status` and the
-// next `dt setup` read them back rather than forget them. Sign-in and the live read stay the owner's — runBy 'owner', run only under
+// apply is bound to). One action is the unit's own: a path the person names with --input (or the declared default
+// store the setup creates) is recorded in this workspace's `.env` — an ENV ACTION the engine writes (cr-dt-007, D61),
+// so the next `dt status` and the next `dt setup` read it back rather than forget it. A key the engine's layered
+// reader already finds — the shell, this workspace's .env, the user file — is satisfied, whatever its source, and
+// never copied into .env (cr-dt-012, ENV Q1, D16, D18). Sign-in and the live read stay the owner's — runBy 'owner', run only under
 // `dt setup google-workspace --authorize` in a terminal — and a successful live read leaves a dated
 // receipt the next inspect turns into `ready`, for as long as that account's credential is still stored.
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { spawnSync } from "node:child_process"
-import { inspect as inspectLocal, plan as planLocal, apply as applyLocal, type CheckRow } from "./googleSetup.ts"
+import {
+  inspect as inspectLocal,
+  plan as planLocal,
+  apply as applyLocal,
+  STORE_NAMED,
+  type CheckRow,
+} from "./googleSetup.ts"
 import { credentialPath } from "./access.ts"
 
 /** What the engine hands a setup unit. */
@@ -138,26 +146,42 @@ export function inspect(ctx: SetupContext) {
   }
 }
 
-/** The unit's own action: the paths the person named, as an env action — the two keys in one action, so a
- *  half-written .env cannot happen; whether .env already holds them, and the write, are the engine's. */
+const filled = (v: unknown) => v !== undefined && v !== null && String(v).trim() !== ""
+/** A path as the engine reads it: a leading `~` against the unit's home, then resolved. */
+const asPath = (v: unknown, home: string) => path.resolve(String(v).replace(/^~(?=$|[\\/])/, home))
+
+/** The unit's own action: the paths the person gave, as an env action — every given key in one action, so a
+ *  half-written .env cannot happen; whether .env already holds them, and the write, are the engine's. The engine
+ *  fills an input from the layered value when no flag gives one (`unitEnv`, the shell over this workspace's .env
+ *  over the user file), so an input equal to the value a layer already holds is no new value: that key is
+ *  satisfied where it is, and never copied into .env (ENV D16). */
 function settingsAction(ctx: SetupContext, inputs: Inputs = {}): UnitAction {
-  const want = {
-    [KEYS.credentials_dir]: inputs.credentials_dir ?? ctx.env?.WORKSPACE_MCP_CREDENTIALS_DIR,
-    [KEYS.client_secret]: inputs.client_secret ?? ctx.env?.GOOGLE_CLIENT_SECRET_PATH,
+  const home = homeOf(ctx)
+  const env: Record<string, string> = {}
+  for (const [id, key] of Object.entries(KEYS) as [keyof typeof KEYS, string][]) {
+    const given = inputs[id]
+    if (!filled(given)) continue
+    const held = ctx.env?.[key]
+    if (filled(held) && asPath(held, home) === asPath(given, home)) continue
+    env[key] = String(given)
   }
-  const env = Object.fromEntries(
-    Object.entries(want)
-      .filter(([k, v]) => k === KEYS.credentials_dir || v)
-      .map(([k, v]) => [k, v ? String(v) : undefined])
-  )
   const action = {
     id: "record-settings",
-    title: "record the credential store and the OAuth client file in the workspace .env",
-    env,
+    title: "record the credential store and the OAuth client file the person gave in this workspace's .env",
   }
-  return want[KEYS.credentials_dir]
-    ? { ...action, state: "ready" }
-    : { ...action, state: "needs-input", reason: "credentials_dir is required" }
+  if (Object.keys(env).length) return { ...action, env, state: "ready" }
+  if (filled(ctx.env?.[KEYS.credentials_dir]))
+    return {
+      ...action,
+      state: "done",
+      reason: `${KEYS.credentials_dir} is already set where the engine reads it; nothing is copied between files`,
+    }
+  return {
+    ...action,
+    env: { [KEYS.credentials_dir]: undefined },
+    state: "needs-input",
+    reason: "credentials_dir is required",
+  }
 }
 
 export function plan(ctx: SetupContext, inputs: Inputs = {}) {
@@ -200,18 +224,20 @@ export function apply(
       const r = applyLocal({
         root: ctx.root,
         action: action.id,
-        target: action.preview?.creates,
+        targetId: action.preview?.targetId,
         parentId: action.preview?.parentId,
         workspace: ctx.root,
         env,
         home: homeOf(ctx),
       })
-      const also = action.preview?.also ?? []
+      // the key, never the path (cr-dt-012, line 3), in the message and in `changed` alike: dt setup --json prints
+      // `changed` whole, and the engine stages only paths inside the workspace from it, which these folders never are
+      const also = r.changed ? r.made.length - 1 : 0
       return {
         ok: true,
-        changed: r.changed ? [...also, action.preview.creates] : [],
+        changed: [],
         message: r.changed
-          ? `created ${action.preview.creates} (owner-only${also.length ? `, with ${also.length} parent folder(s)` : ""})`
+          ? `created ${STORE_NAMED} (owner-only${also ? `, with ${also} parent folder(s)` : ""})`
           : `nothing to do — ${r.reason}`,
       }
     }

@@ -1,6 +1,6 @@
 {
 	"name": "@dreamteamer/files",
-	"version": "0.4.2",
+	"version": "0.5.0",
 	"description": "Files on mounted drives as records: one index record per file or folder, kept level by dt files sync, with your notes on each.",
 	"license": "Apache-2.0",
 	"type": "module",
@@ -29,7 +29,7 @@
 	"dreamteamer": {
 		"extension": "./dist/src/activate.js",
 		"title": "Files",
-		"engine": ">=0.48.0",
+		"engine": ">=0.57.0",
 		"description": "Indexes the files under mounted folders, such as a synced drive, as records; `dt files sync` keeps them level with disk.",
 		"vars": [
 			"FILES_FOLDER"

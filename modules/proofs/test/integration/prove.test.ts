@@ -27,6 +27,8 @@ import {
   dtIn,
   api,
   writeProof,
+  ENGINE_COMMANDS,
+  ENGINE_BINDINGS,
 } from "../helpers.ts"
 import {
   artifactRefs,
@@ -248,11 +250,15 @@ describe("compile validates proofs", () => {
   // that the denominators are the artifacts this workspace actually compiled — a regex that
   // tolerated `skills 0/0` would pass on a broken enumerator counting nothing. What the base
   // fixture ships, measured: ONE skill (`using-dreamteamer`, from node_modules/dreamteamer) and
-  // ONE module script (that package's `bin/dreamteamer.js`); no commands, no bindings. The two
-  // lines differ in exactly one place — the skill numerator — which is the whole assertion.
+  // ONE module script (that package's `bin/dreamteamer.js`), and the commands and bindings the
+  // engine itself ships (none before 0.57.0; its three setup commands bound to `env` since), counted
+  // off the engine's package by ENGINE_COMMANDS and ENGINE_BINDINGS, not off proofs' enumerator. The
+  // two lines differ in exactly one place — the skill numerator — which is the whole assertion.
   // the skills: the engine's using-dreamteamer and this package's own two
-  const COVERED = "proofs: 1 declared · commands 0/0 · skills 1/2 · scripts 0/2 · bindings 0/0"
-  const UNCOVERED = "proofs: 0 declared · commands 0/0 · skills 0/2 · scripts 0/2 · bindings 0/0"
+  const C = ENGINE_COMMANDS.length
+  const B = ENGINE_BINDINGS.length
+  const COVERED = `proofs: 1 declared · commands 0/${C} · skills 1/2 · scripts 0/2 · bindings 0/${B}`
+  const UNCOVERED = `proofs: 0 declared · commands 0/${C} · skills 0/2 · scripts 0/2 · bindings 0/${B}`
 
   test("an about that names no artifact FAILS compile, listing the four forms", () => {
     const ws = workspace({ compile: false })
@@ -370,7 +376,7 @@ describe("compile validates proofs", () => {
     assert.equal(second.code, 0, second.stdout + second.stderr)
     assert.doesNotMatch(second.stdout, /no proof yet for commands\/hello/)
     // still COUNTED, though — an artifact stops being new, it does not stop being uncovered
-    assert.ok(second.stdout.includes("commands 0/1"), second.stdout)
+    assert.ok(second.stdout.includes(`commands 0/${1 + ENGINE_COMMANDS.length}`), second.stdout)
   })
 
   test("a new command that HAS a proof is not nudged at all", () => {
@@ -386,7 +392,7 @@ describe("compile validates proofs", () => {
     const res = ws.dt("compile")
     assert.equal(res.code, 0, res.stdout + res.stderr)
     assert.doesNotMatch(res.stdout, /no proof yet/)
-    assert.ok(res.stdout.includes("commands 1/1"), res.stdout)
+    assert.ok(res.stdout.includes(`commands 1/${1 + ENGINE_COMMANDS.length}`), res.stdout)
   })
 
   // core no longer nudges at `add skills` itself; the skill is a NEW artifact to the gate compile
@@ -428,14 +434,15 @@ describe("compile validates proofs", () => {
       ["skills/proving-artifacts", "skills/using-dreamteamer"],
       "a skill is its FOLDER, not its references/*.md"
     )
-    assert.deepEqual(fromEntries.commands, ["commands/hello"])
-    assert.deepEqual(fromEntries.bindings, [])
+    assert.deepEqual(fromEntries.commands, ["commands/hello", ...ENGINE_COMMANDS].sort())
+    assert.deepEqual(fromEntries.bindings, ENGINE_BINDINGS)
     assert.deepEqual(
       fromEntries.scripts,
       ["dreamteamer/bin/dreamteamer.js", "dreamteamer/bin/dt-hook.sh"],
       "a module script is <module-id>/bin/<file> — EVERY file in bin/, the sh shim included"
     )
-    assert.equal(fromEntries.all.size, 5) // 2 skills · 1 command · 2 scripts
+    // 2 skills · 1 command · 2 scripts, and the engine's own commands and bindings
+    assert.equal(fromEntries.all.size, 5 + ENGINE_COMMANDS.length + ENGINE_BINDINGS.length)
   })
 
   // ⚠ THE ROOT LAYOUT, which every path-slicing derivation gets wrong. With no `workspace_module`
@@ -1176,10 +1183,12 @@ describe("dt prove — _delta is judged against a FRESH store", () => {
     assert.equal(countMatching(stale, "notes", {}, null), 3, "the before-count, which memoizes the index")
 
     fs.writeFileSync(path.join(sub, "y.note.md"), "---\nname: y\nstatus: open\n---\n")
-    assert.equal(
-      countMatching(stale, "notes", {}, null),
-      3,
-      "the SAME Store still serves the memoized index — this IS the trap"
+    // the SAME Store serves the memoized index on an engine whose id memo misses a deep write (3);
+    // engine 0.56.2 and later already see it (4). Either way the runner must not depend on which,
+    // so what is pinned is the answer a FRESH Store gives — the one `dt prove` reads its after-count from.
+    assert.ok(
+      [3, 4].includes(countMatching(stale, "notes", {}, null)),
+      "the SAME Store answers the memoized index or the disk, nothing else"
     )
     assert.equal(countMatching(new Store(ws), "notes", {}, null), 4, "a FRESH Store walks disk")
   })
@@ -2420,10 +2429,11 @@ describe("proof read surfaces — dt prove --list", () => {
     assert.ok(Array.isArray(missing) && missing.every(m => typeof m === "string"), res.stdout)
     // this module's own skill is an artifact nothing in the fixture proves — named, as they must be
     assert.deepEqual(missing, [
-      "commands/open-note",
+      ...["commands/open-note", ...ENGINE_COMMANDS].sort(),
       "skills/proving-artifacts",
       "dreamteamer/bin/dreamteamer.js",
       "dreamteamer/bin/dt-hook.sh",
+      ...ENGINE_BINDINGS,
     ])
   })
 

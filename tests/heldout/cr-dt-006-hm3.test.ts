@@ -1,6 +1,11 @@
-// held-out cr-dt-006-hm3 — a TRANSCRIPTION_HOME that is a symlink into the workspace is refused by set-home, and
-// nothing of the unit lands inside the workspace — whether the link's target already exists or not (a dangling link
-// is still a path into the tree: mkdir -p through it creates the target). rnd/tests/cr-dt-006-hm3.
+// held-out cr-dt-006-hm3 — a TRANSCRIPTION_HOME that is a symlink into the workspace blocks every recordings
+// action, and nothing of the unit lands inside the workspace — whether the link's target already exists or not (a
+// dangling link is still a path into the tree: mkdir -p through it creates the target). rnd/tests/cr-dt-006-hm3.
+//
+// Adapted for cr-dt-011: the unit has no set-home and no inputs; TRANSCRIPTION_HOME and FILES_FOLDER are
+// env records (env/TRANSCRIPTION_HOME, env/FILES_FOLDER) the engine writes, given by their keys
+// (`--input TRANSCRIPTION_HOME=…`). The unit still judges the home named before any machine action. No item
+// value is printed (ESI), so the refusal names the key, not the path.
 import { test, describe, after } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
@@ -24,7 +29,7 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 describe("hm3", { skip: skipUnless("recordings") }, () => {
   let from
   for (const existing of [true, false]) {
-    test(`a symlink into the workspace (target ${existing ? "existing" : "not yet created"}): set-home refuses naming the path, nothing provisioned inside; an outside folder succeeds`, () => {
+    test(`a symlink into the workspace (target ${existing ? "existing" : "not yet created"}): the home is refused naming its key, .env untouched, nothing provisioned inside; an outside folder succeeds`, () => {
       from ??= packedInto(tmp("dtm-from-"), ...closure("recordings"))
       const root = virginWorkspace()
       if (existing) fs.mkdirSync(path.join(root, "models"))
@@ -40,9 +45,9 @@ describe("hm3", { skip: skipUnless("recordings") }, () => {
         "--from",
         from,
         "--input",
-        `files_folder=${files}`,
+        `FILES_FOLDER=${files}`,
         "--input",
-        `transcription_home=${home}`,
+        `TRANSCRIPTION_HOME=${home}`,
         "--allow",
         "machine",
         "--no-input",
@@ -50,10 +55,9 @@ describe("hm3", { skip: skipUnless("recordings") }, () => {
       const r = dt(root, args(link), env)
       assert.ok(r.code === 0 || r.code === 1, r.stderr + r.stdout.slice(-500))
       const out = r.stdout + r.stderr
-      assert.doesNotMatch(out, /✔ set-home/, `set-home did not write:\n${out.slice(-800)}`)
-      assert.match(out, /set-home \(blocked\)/, "the unit line reads blocked")
-      assert.match(out, /inside the workspace|resolves inside/i, "naming the reason")
-      assert.match(out, new RegExp(esc(link)), "and the path")
+      assert.doesNotMatch(out, /✔ item:TRANSCRIPTION_HOME/, `the home was not written:\n${out.slice(-800)}`)
+      assert.match(out, /TRANSCRIPTION_HOME resolves inside the workspace/, "naming the reason, by its key")
+      assert.doesNotMatch(out, new RegExp(esc(link)), "and never the path: no item value is printed (cr-dt-011)")
       const envText = fs.existsSync(path.join(root, ".env")) ? fs.readFileSync(path.join(root, ".env"), "utf8") : ""
       assert.ok(
         !new RegExp(`^TRANSCRIPTION_HOME=.*(${esc(link)}|${esc(root)})`, "m").test(envText),
@@ -77,9 +81,9 @@ describe("hm3", { skip: skipUnless("recordings") }, () => {
           "setup",
           "recordings",
           "--input",
-          `files_folder=${files}`,
+          `FILES_FOLDER=${files}`,
           "--input",
-          `transcription_home=${outside}`,
+          `TRANSCRIPTION_HOME=${outside}`,
           "--allow",
           "machine",
           "--no-input",
@@ -87,7 +91,8 @@ describe("hm3", { skip: skipUnless("recordings") }, () => {
         env
       )
       assert.equal(ok.code, 0, ok.stderr + ok.stdout.slice(-500))
-      assert.match(ok.stdout, /✔ set-home — wrote \.env/)
+      assert.match(ok.stdout, /✔ item:TRANSCRIPTION_HOME — wrote \.env \(TRANSCRIPTION_HOME\)/)
+      assert.match(ok.stdout, /✔ provision-venv/)
       assert.match(
         fs.readFileSync(path.join(root, ".env"), "utf8"),
         new RegExp(`^TRANSCRIPTION_HOME="?${esc(outside)}"?$`, "m")

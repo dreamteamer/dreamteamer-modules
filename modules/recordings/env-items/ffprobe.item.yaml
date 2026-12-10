@@ -1,0 +1,9 @@
+# Installed with ffmpeg; the import step reads each file's duration with it.
+name: ffprobe
+description: Reads each incoming recording's duration when it is imported.
+kind: tool
+needed: required
+needed_by: [skills/ingesting-recordings]
+tool:
+  name: ffprobe
+instructions: It comes with ffmpeg — brew install ffmpeg (macOS).

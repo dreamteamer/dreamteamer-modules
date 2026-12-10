@@ -8,12 +8,11 @@
 //   `*`                            every live memo: every folder, and memos in no folder (`--all-folders`)
 //   any other text                 the one folder whose name equals it, compared by the helper after NFC, exactly
 //
-// The process's own variable first (a value of spaces only counts as unset), then the workspace's .env: the last
-// `VOICE_MEMOS_FOLDER=` line, `export ` allowed in front, spaces allowed around the `=`, one pair of matching quotes
-// taken off, then the value trimmed of surrounding spaces (`=" Meetings "` is `Meetings`, `=* ` is `*`); a quote
-// inside a name kept. An empty value, or no line, is null (the default, Meetings).
-import fs from "node:fs"
-import path from "node:path"
+// The process's own variable first (a value of spaces only counts as unset), then the engine's layered value: this
+// workspace's .env, then the user file (cr-dt-012), read by the engine and never by opening .env here; the value is
+// trimmed of surrounding spaces (`=" Meetings "` is `Meetings`, `=* ` is `*`), a quote inside a name kept. An empty
+// value, or no layer holding one, is null (the default, Meetings).
+import { fileValueOf } from "./layers.ts"
 
 export const FOLDER_SETTING = "VOICE_MEMOS_FOLDER"
 /** The folder read when the setting is unset or empty. */
@@ -41,33 +40,25 @@ export function settingLine(setting: string, line: string): string | null | unde
 export const folderLine = (line: string): string | null | undefined => settingLine(FOLDER_SETTING, line)
 
 /**
- * The last line of the workspace's .env that sets `setting`: its value, null when that line's value is empty,
- * undefined when no line sets it (or there is no .env, or no workspace).
+ * The setting as the engine reads it from this workspace's .env, then the user file (cr-dt-012; never by opening
+ * .env here): its value trimmed, null when the layer that holds it sets it empty or to spaces, undefined when no
+ * layer holds it (or there is no workspace).
  */
 export function envFileSetting(root: string | null | undefined, setting: string): string | null | undefined {
-  if (!root) return undefined
-  let text: string
-  try {
-    text = fs.readFileSync(path.join(root, ".env"), "utf8").replace(/^\uFEFF/, "")
-  } catch {
-    return undefined
-  }
-  let value: string | null | undefined = undefined
-  for (const line of text.split(/\r?\n/)) {
-    const v = settingLine(setting, line)
-    if (v !== undefined) value = v
-  }
-  return value
+  const held = fileValueOf(setting, root)
+  if (held === undefined) return undefined
+  const v = held.trim()
+  return v === "" ? null : v
 }
 
-/** VOICE_MEMOS_FOLDER: the process's own variable first, then the workspace's .env; null when neither sets it. */
+/** VOICE_MEMOS_FOLDER: the process's own variable first, then the engine's layers; null when none sets it. */
 export function folderSetting({ env, root }: { env: Env; root: string | null | undefined }): string | null {
   const own = env[FOLDER_SETTING]?.trim()
   if (own) return own
   return envFileFolder(root)
 }
 
-/** The workspace's .env line alone; null when it sets none. */
+/** The setting in the workspace's .env or the user file, the process left out; null when neither sets it. */
 export function envFileFolder(root: string | null | undefined): string | null {
   return envFileSetting(root, FOLDER_SETTING) ?? null
 }

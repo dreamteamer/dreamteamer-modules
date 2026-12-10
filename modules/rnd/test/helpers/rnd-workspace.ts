@@ -21,6 +21,23 @@ export function rndWorkspace() {
   fs.cpSync(base, root, { recursive: true, verbatimSymlinks: true })
   return root
 }
+/** An rnd workspace with the workflows module installed beside rnd (cr-rnd-005: a journey names its workflow).
+ *  Built once per process, copied per test, like `rndWorkspace`. */
+let wfBase = null
+export function rndWorkflowsWorkspace() {
+  if (!wfBase) {
+    wfBase = virginWorkspace()
+    installCopied(wfBase, ["rnd", "workflows"])
+    fs.writeFileSync(path.join(wfBase, "package-lock.json"), "{}\n")
+    const c = run(wfBase, ["compile"])
+    if (c.status !== 0) throw new Error(`compile failed:\n${c.stderr}\n${c.stdout}`)
+  }
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "rnd-wf-ws-"))
+  made.push(root)
+  fs.cpSync(wfBase, root, { recursive: true, verbatimSymlinks: true })
+  return root
+}
+
 /** An rnd workspace whose own rnd has no `stage` field (its copy under modules/rnd, recompiled): a workspace
  *  still on an rnd that predates the field. */
 export function stagelessWorkspace() {
@@ -76,7 +93,7 @@ export function seedNorthwind(root) {
     put(
       root,
       `data/rnd/user-stories/2026-01-10--${key}.user-story.md`,
-      `---\nkey: ${key}\nname: As a ${persona} I ${key.replace(/-/g, " ")}\nscreen: rnd/screens/${screenKey}\npersonas:\n  - rnd/personas/${persona}\n${extra}---\n`
+      `---\nkey: ${key}\nname: As a ${persona} I ${key.replace(/-/g, " ")}\nscreen: rnd/screens/${screenKey}\nuser_roles:\n  - rnd/personas/${persona}\n${extra}---\n`
     )
   story("open-the-portal", "gp-home", "applicant")
   story("submit-an-application", "gp-apply", "applicant")
@@ -109,7 +126,7 @@ name: Apply for a grant
 products:
   - rnd/products/grantee-portal
   - rnd/products/back-office
-personas:
+user_roles:
   - rnd/personas/applicant
 steps:
   - screen: rnd/screens/gp-home

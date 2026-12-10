@@ -1,0 +1,10 @@
+# 0.4.0's helper ships built and is placed at a path compiled into it. This key is read only by setup and uninstall,
+# to find a helper 0.2.x or 0.3.0 built where it pointed and name its Full Disk Access entry to remove.
+name: Voice Memos helper folder of 0.3.0 and earlier
+description: The folder 0.2.x or 0.3.0 built its helper in, read by setup to find and retire it.
+kind: env-var
+needed: optional
+needed_by: [skills/importing-voice-memos]
+os: [darwin]
+input: path
+default: ~/Library/Application Support/dreamteamer/voice-memos-helper

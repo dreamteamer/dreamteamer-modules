@@ -22,22 +22,28 @@ import sys
 import tempfile
 import urllib.request
 
+import downloads  # stdlib only, beside this file
+
 ENGINES = ("auto", "metal", "cpu")
 
-# The ivrit-ai turbo fine-tune in ggml, pinned to one upstream commit so a re-upload never changes
-# the weights under a running workspace. The size and sha256 are that commit's LFS object.
-GGML_REPO = "ivrit-ai/whisper-large-v3-turbo-ggml"
-GGML_REVISION = "2130c78e4a9cb4914cc4df91a1c3031407789705"
-GGML_REMOTE_FILE = "ggml-model.bin"
+# The ivrit-ai turbo fine-tune in ggml. Its pin (repository, commit, byte count, sha256) is the env item
+# `transcription-gpu-weights`, read back through pins.json (downloads.py), so a re-upload never changes the weights under a
+# running workspace and this file holds no pin of its own. Only where it lands is decided here.
 GGML_SUBDIR = "whisper-ggml"
 GGML_FILE = "ggml-ivrit-large-v3-turbo.bin"
-GGML_SIZE = 1_624_555_275
-GGML_SHA256 = "c8090411113357097bfafc2b8e228ec1639fa7f5fe4ecb5d054ac0ccef8641b1"
+GPU_ITEM = "transcription-gpu-weights"
+CPU_ITEM = "whisper-model"
 
-LABELS = {
-    "cpu": "faster-whisper · ivrit-ai/whisper-large-v3-turbo-ct2 (int8)",
-    "metal": f"whisper.cpp · {GGML_REPO}@{GGML_REVISION[:8]} (metal)",
-}
+
+def gpu_pin(pins=None):
+    return downloads.pin(GPU_ITEM, pins)
+
+
+def label(engine, pins=None):
+    """The engine a transcript records: the recognizer, and the repository and commit its weights were pinned at."""
+    p = downloads.pin(CPU_ITEM if engine == "cpu" else GPU_ITEM, pins)
+    pinned = f"{downloads.hf_repo(p)}@{p['revision'][:8]}"
+    return f"faster-whisper · {pinned} (int8)" if engine == "cpu" else f"whisper.cpp · {pinned} (metal)"
 
 
 class EngineUnavailable(Exception):
@@ -48,14 +54,28 @@ def ggml_path(models_dir):
     return os.path.join(models_dir, GGML_SUBDIR, GGML_FILE)
 
 
-def ggml_url():
-    return f"https://huggingface.co/{GGML_REPO}/resolve/{GGML_REVISION}/{GGML_REMOTE_FILE}"
+def ggml_url(pin=None, endpoint=downloads.HF_ENDPOINT):
+    pin = pin or gpu_pin()
+    return downloads.hf_file_url(pin, pin["files"][0], endpoint)
 
 
-def ggml_ready(models_dir):
-    """The weights are there AND whole — a half-copied or cloud-evicted file exists at the wrong size."""
+def ggml_ready(models_dir, pin=None):
+    """The weights are there AND whole — a half-copied or cloud-evicted file exists at the wrong size. Without a
+    pins file (a bare checkout) nothing is ready."""
     p = ggml_path(models_dir)
-    return os.path.isfile(p) and os.path.getsize(p) == GGML_SIZE
+    if not os.path.isfile(p):
+        return False
+    try:
+        pin = pin or gpu_pin()
+    except SystemExit:
+        return False
+    return os.path.getsize(p) == pin["size"]
+
+
+def download_gpu_weights(models_dir, pin=None, endpoint=downloads.HF_ENDPOINT):
+    """The GPU pass's weights at the item's revision, checked against its byte count and sha256."""
+    pin = pin or gpu_pin()
+    download_verified(ggml_url(pin, endpoint), ggml_path(models_dir), pin["size"], downloads.checksum_hex(pin))
 
 
 def apple_silicon(system=None, machine=None):
@@ -73,7 +93,7 @@ def _metal_missing(whisper_cli, ggml_present, apple_gpu):
     if not whisper_cli:
         missing.append("whisper-cli on PATH (macOS: brew install whisper-cpp)")
     if not ggml_present:
-        missing.append(f"the ggml weights ({GGML_SUBDIR}/{GGML_FILE}; `transcribe_meeting.py setup` fetches them)")
+        missing.append(f"the ggml weights ({GGML_SUBDIR}/{GGML_FILE}; `transcribe_meeting.py setup transcription-gpu-weights` fetches them)")
     return missing
 
 
@@ -258,7 +278,8 @@ def download_verified(url, dst, size, sha256):
     """
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     part = dst + ".part"
-    print(f"  downloading {url} -> {dst}", file=sys.stderr)
+    # the source only: the destination lies under TRANSCRIPTION_HOME, and no item value is printed (ESI)
+    print(f"  downloading {url}", file=sys.stderr)
     h = hashlib.sha256()
     got = 0
     try:

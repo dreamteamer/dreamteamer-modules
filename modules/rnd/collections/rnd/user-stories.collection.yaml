@@ -97,10 +97,11 @@ fields:
     type: rnd/user-journeys
     description: End-to-end journeys served by this story.
     many: true
-  personas:
+  user_roles:
     type: rnd/personas
-    description: The personas — product roles or panels — this story serves.
     many: true
+    title: User roles
+    description: The user roles this story targets.
   change_requests:
     type: rnd/change-requests
     description: Changes this story implements.
@@ -124,6 +125,7 @@ display:
   list:
     columns:
       - name
+      - user_roles
       - last_modified
       - status
       - tags

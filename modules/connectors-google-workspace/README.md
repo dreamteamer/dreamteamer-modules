@@ -120,6 +120,10 @@ In pinned upstream 2.4.2, new default read-only authorization requests exactly t
 
 The three identity scopes are not document read scopes. Existing credentials can still carry broader prior grants; dispatch restrictions do not revoke them. New-account `auth --allow-write` additionally requests upstream `gmail.send`, `gmail.compose`, `gmail.modify`, `gmail.labels`, `gmail.settings.basic`, `drive`, `drive.file`, `calendar`, and `calendar.events` (each prefixed `https://www.googleapis.com/auth/`). These are broad service permissions, not permission for one action. Inspect and approve the actual consent screen separately; no live grant has been verified by offline tests.
 
+## 0.6.0 — the credential keys read through the engine's layers (cr-dt-012)
+
+Needs engine 0.57.0. `dt google-setup`, `dt-google` and the calendar sync read `GOOGLE_CLIENT_SECRET_PATH`, `WORKSPACE_MCP_CREDENTIALS_DIR` and `WORK_CALENDARS` through the engine's layered reader (cr-dt-012), the shell, then the workspace's `.env`, then the user file `~/.config/dreamteamer/env`. Setup never copies a value another layer holds into `.env`, and never prints the credential store's folder. `WORK_CALENDARS` is declared `scope: workspace`, as rows, so `dt env set` keeps it in this workspace's `.env`.
+
 ## 0.4.0 — renamed from @dreamteamer/google-workspace; the calendar sync moved in from meetings
 
 This is `@dreamteamer/google-workspace` 0.3.0 under a new name, plus the Google Calendar sync that

@@ -1,0 +1,12 @@
+# Where imported recordings are archived (`${env:FILES_FOLDER}/meeting-recordings/<id>.<ext>`). Shared with
+# the files module, so `reference: true` keeps it in dreamteamer.vars and `${env:FILES_FOLDER}` still renders.
+# Its state is the unit check recordings.files-folder, which judges the folder as the files unit does, so the
+# two rows read the same state (a set folder that is not there reads blocked on both); the engine writes it.
+name: Recordings archive folder
+description: The folder imported recordings are archived under, in its meeting-recordings subfolder.
+kind: path
+needed: required
+needed_by: [skills/ingesting-recordings]
+input: path
+reference: true
+check: recordings.files-folder

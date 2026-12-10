@@ -23,6 +23,7 @@ import {
   run,
   cleanup,
   engineMeets,
+  ENGINE,
   ENGINE_VERSION,
 } from "./helpers/workspace.ts"
 import { atLeast } from "./helpers/atLeast.ts"
@@ -52,6 +53,9 @@ const CORE_011 = {
   vars: ["FILES_FOLDER", "INBOX_FOLDERS", "SESSIONS_FOLDER"],
 }
 /** The env keys that left core 0.13.0 (cr-modules-018), each with the connector that declares it now. */
+/** The key names a package's `dreamteamer.env` declares: a bare string, or an entry object's `name` (cr-dt-012). */
+const envNames = (m: string): string[] =>
+  (pkgOf(m).dreamteamer.env ?? []).map((e: string | { name: string }) => (typeof e === "string" ? e : e.name))
 const LEFT_013 = { LINKEDIN_USER_AGENT: "connectors-linkedin", WORK_CALENDARS: "connectors-google-workspace" }
 const COLLECTIONS_011 = JSON.parse(
   fs.readFileSync(path.join(ROOT, "tests", "fixtures", "core-0.11-collections.json"), "utf8")
@@ -83,17 +87,35 @@ describe("the preset map", () => {
     assert.deepEqual([...pkg.files].sort(), ["README.md", "UPDATING.md", "nav.yaml"])
   })
   test("the members declare TRANSCRIPTION_HOME and the three vars; no member declares LINKEDIN_USER_AGENT or WORK_CALENDARS, which the connectors do", () => {
-    const env = new Set(MEMBERS.flatMap(m => pkgOf(m).dreamteamer.env ?? []))
-    const vars = new Set(MEMBERS.flatMap(m => pkgOf(m).dreamteamer.vars ?? []))
+    // a key is declared in package.json or by one of the member's env items, whose id is the key (cr-dt-011, ESI
+    // D17): compile writes it into env, or into vars when the item is `reference: true`
+    const items = (m: string): { id: string; reference?: boolean }[] => {
+      const dir = path.join(ROOT, "modules", m, "env-items")
+      return fs.existsSync(dir)
+        ? fs
+            .readdirSync(dir)
+            .filter(f => f.endsWith(".item.yaml"))
+            .map(f => ({
+              id: f.replace(/\.item\.yaml$/, ""),
+              ...(yaml.load(fs.readFileSync(path.join(dir, f), "utf8")) as { reference?: boolean }),
+            }))
+        : []
+    }
+    const keyed = (m: string, reference: boolean) =>
+      items(m)
+        .filter(i => /^[A-Z][A-Z0-9_]*$/.test(i.id) && Boolean(i.reference) === reference)
+        .map(i => i.id)
+    const env = new Set(MEMBERS.flatMap(m => [...envNames(m), ...keyed(m, false)]))
+    const vars = new Set(MEMBERS.flatMap(m => [...(pkgOf(m).dreamteamer.vars ?? []), ...keyed(m, true)]))
     for (const k of CORE_011.env.filter(k => !(k in LEFT_013))) assert.ok(env.has(k), `no member declares env ${k}`)
     for (const k of CORE_011.vars) assert.ok(vars.has(k), `no member declares var ${k}`)
     for (const [k, connector] of Object.entries(LEFT_013)) {
       assert.deepEqual(
-        MEMBERS.filter(m => (pkgOf(m).dreamteamer.env ?? []).includes(k)),
+        MEMBERS.filter(m => envNames(m).includes(k)),
         [],
         `a core member still declares ${k}`
       )
-      assert.ok((pkgOf(connector).dreamteamer.env ?? []).includes(k), `${connector} does not declare ${k}`)
+      assert.ok(envNames(connector).includes(k), `${connector} does not declare ${k}`)
     }
   })
   test("the tarball ships exactly README.md, UPDATING.md, nav.yaml and package.json", () => {
@@ -136,7 +158,12 @@ describe("dt install @dreamteamer/core on the candidate", { skip: onCandidate },
       .filter(f => f.endsWith(".collection.yaml"))
       .map(f => f.replace(/\.collection\.yaml$/, ""))
       .sort()
-    assert.deepEqual(compiled, COLLECTIONS_011)
+    // the frozen 0.49 snapshot plus any engine kind added since (env, engine 0.57.0), read off the engine under test
+    const engineKinds = fs
+      .readdirSync(path.join(ENGINE, "collections"))
+      .filter(f => f.endsWith(".collection.yaml"))
+      .map(f => f.replace(/\.collection\.yaml$/, ""))
+    assert.deepEqual(compiled, [...new Set([...COLLECTIONS_011, ...engineKinds])].sort())
     const listed = run(root, ["list", "modules"])
     assert.equal(listed.status, 0, listed.stderr)
     assert.match(listed.stdout, /^core\s+preset · 17 members\b/m)

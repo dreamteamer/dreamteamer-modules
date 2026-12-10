@@ -11,6 +11,12 @@ npx dreamteamer check
 
 ---
 
+## 0.15.0 — recordings 0.7.0, meetings 0.6.0 and files 0.5.0, on engine 0.57.0
+
+The three members move to the releases that read env values through the engine's layered reader (cr-dt-012), and `recordings` declares its requirements as `env` records (cr-dt-011). Each needs engine 0.57.0, so update the engine first (`npx dreamteamer update --engine`), then core as above. On an older engine the three are refused by their floor, naming it; the other members install as before.
+
+---
+
 ## 0.14.5 — recordings 0.6.4, Metal transcription survives whisper's control characters
 
 `recordings` moves to 0.6.4: a Metal run no longer dies at the end on a raw control character in whisper-cli's JSON (cr-modules-027). Nothing to do but the update above.

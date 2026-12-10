@@ -13,6 +13,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseWorkCalendars, type CalendarRow } from "../skills/fetching-meetings/bin/gcal.mts"
 import type { CheckRow, PlanAction } from "./googleSetup.ts"
+import { engineFor } from "./engine.ts"
 
 /** What the engine hands a setup unit. */
 export interface SetupContext {
@@ -49,31 +50,20 @@ const credentialFile = (dir: string, email: string) =>
   path.resolve(dir, `${encodeURIComponent(email).replace(/%40/g, "@")}.json`)
 const lineNumbers = (errors: string[]) => errors.map(e => Number(/line (\d+)/.exec(e)?.[1])).filter(Number.isFinite)
 
-/** Where WORK_CALENDARS comes from, as gcal.mjs reads it: a nonempty process value, else `.env`. */
+/** How a check names the layer a value is read from. */
+const SOURCE = { shell: "environment", workspace: ".env", user: "user file" } as const
+
+/** Where WORK_CALENDARS comes from, as gcal.mjs reads it: a non-empty value in `env` (the shell), else the engine's
+ *  layered value — this workspace's .env, then the user file (cr-dt-012). Nothing here opens .env. */
 function workCalendars(root: string, env: NodeJS.ProcessEnv): { source: string; text: string } {
-  if (env[KEY]) return { source: "environment", text: env[KEY] }
-  let text: string | null = null
-  try {
-    text = fs.readFileSync(path.join(root, ".env"), "utf8")
-  } catch {
-    return { source: "none", text: "" }
-  }
-  const found = dotenvValues(text, KEY)
-  return found.length ? { source: ".env", text: found.at(-1) } : { source: "none", text: "" }
+  const held = engineFor(root).layeredEnv({ root }, env).get(KEY)
+  return held ? { source: SOURCE[held.source], text: held.value } : { source: "none", text: "" }
 }
 
-/** Every value `.env` text assigns to `key`, read the way the engine reads `.env` (KEY=value, an optional
- *  `export `, a single- or double-quoted value that may span lines). Read-only: the write is the engine's. */
-function dotenvValues(text: unknown, key: string): string[] {
-  const out: string[] = []
-  for (const m of String(text).matchAll(
-    /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=("(?:[^"\\]|\\.)*"|'[^']*'|[^\n]*)$/gm
-  )) {
-    if (m[1] !== key) continue
-    const v = m[2].trim()
-    out.push((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'")) ? v.slice(1, -1) : v)
-  }
-  return out
+/** Is WORK_CALENDARS set in the shell this process runs in, above both files? Then a row written to .env would be
+ *  hidden, and the rows action blocks. The engine's own layered reader answers, over the real process environment. */
+function shellHolds(root: string, env: NodeJS.ProcessEnv): boolean {
+  return engineFor(root).layeredEnv({ root }, env).get(KEY)?.source === "shell"
 }
 
 /** Every local fact, without the network, a process or any credential's contents. Rows carry counts
@@ -227,27 +217,16 @@ function calendarRowsAction(root: string, env: NodeJS.ProcessEnv, inputs: string
     }
   // a mixed batch: the valid rows go in, the malformed ones are named by input number and left out
   const parsed = parsedAll.filter(Boolean)
-  if (env[KEY])
+  if (shellHolds(root, env))
     return {
       ...action,
       state: "blocked",
       reason:
         "WORK_CALENDARS is set in the process environment, which takes precedence over .env; change it where it is set instead.",
     }
-  let text = ""
-  try {
-    text = fs.readFileSync(path.join(root, ".env"), "utf8")
-  } catch {
-    /* no .env yet */
-  }
-  const found = dotenvValues(text, KEY)
-  if (found.length > 1)
-    return {
-      ...action,
-      state: "blocked",
-      reason: "WORK_CALENDARS is assigned more than once in .env; resolve that by hand first.",
-    }
-  const current = found[0] ?? ""
+  // the rows this workspace's .env holds itself, through the engine: rows held in the user file are never copied
+  // into .env (ENV D16), and a key assigned twice is the engine's writer's refusal, not a second parse here
+  const current = engineFor(root).readEnvLayer({ root }, "workspace").get(KEY) ?? ""
   const existing = parseWorkCalendars(current)
   if (existing.errors.length)
     return {
@@ -354,22 +333,13 @@ export const calendarsDigest = (rows: { calendar: string; account: string }[]) =
     )
     .digest("hex")
     .slice(0, 16)
-/** The environment the module's own functions read. The engine lays the workspace .env UNDER the
- *  process environment, so a WORK_CALENDARS it merged from .env would read here as a shadowing process
- *  value and block every later row: a value equal to what .env holds is .env's, and is left out. A
- *  genuinely different process value still wins, as the calendar reader reads it. */
+/** The environment the module's own functions read. The engine hands a unit its layered values flat (the shell,
+ *  this workspace's .env, the user file), so a WORK_CALENDARS read from a file would look here like a shadowing
+ *  process value and block every later row. The engine's layered reader says which layer holds it: only a value
+ *  the shell holds stays, as the calendar reader reads it; a file's value is read again from its layer. */
 function moduleEnv(ctx: SetupContext): NodeJS.ProcessEnv {
   const env = { ...ctx.env }
-  if (env[KEY] !== undefined) {
-    let text = ""
-    try {
-      text = fs.readFileSync(path.join(ctx.root, ".env"), "utf8")
-    } catch {
-      /* no .env */
-    }
-    const found = dotenvValues(text, KEY)
-    if (found.length && String(found.at(-1)).trim() === String(env[KEY]).trim()) delete env[KEY]
-  }
+  if (env[KEY] !== undefined && !shellHolds(ctx.root, process.env)) delete env[KEY]
   return env
 }
 const unitEffect = (text: string) => {

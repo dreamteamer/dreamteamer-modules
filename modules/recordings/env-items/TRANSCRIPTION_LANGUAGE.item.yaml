@@ -1,0 +1,9 @@
+# The language a transcription run uses when it names none. `auto` detects it from the audio; a run's own
+# --language still wins.
+name: Transcription language
+description: The language a transcription run assumes when it names none; auto detects it.
+kind: env-var
+needed: optional
+needed_by: [skills/transcribing-recordings]
+values: [auto, he, en]
+default: auto

@@ -1,0 +1,22 @@
+# The CPU pass's weights. The unit performs it: `download-whisper-model` fetches each file at the revision
+# below and refuses a response that names another commit; the size is the five files' total, measured from
+# the source's own metadata at that revision.
+name: Hebrew transcription model (CPU pass)
+description: The ivrit-ai Whisper turbo weights in CTranslate2 form, which the CPU pass transcribes with.
+kind: cache
+needed: required
+needed_by: [skills/transcribing-recordings]
+depends_on:
+  - env/transcription-python-env
+  - env/TRANSCRIPTION_HOME
+check: recordings.whisper-model
+action: download-whisper-model
+effects:
+  - kind: download
+    detail: the CTranslate2 model into TRANSCRIPTION_HOME/models/whisper-ct2, at the pinned revision
+download:
+  source: huggingface.co/ivrit-ai/whisper-large-v3-turbo-ct2
+  size: 1621665181
+  revision: 72ad623a37947395efcc3933132353790e5a12f5
+  licence: Apache-2.0
+  files: [config.json, model.bin, preprocessor_config.json, tokenizer.json, vocabulary.json]

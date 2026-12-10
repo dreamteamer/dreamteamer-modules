@@ -17,16 +17,23 @@ source is optional and a run says which it could not reach. Chain the record gua
 
 ## setup
 
-Optional, and one input: an Asana personal access token, so tickets can be read. The module's setup
-unit, `perspective`, has the engine write it into `.env` as `ASANA_PAT`; the value is never shown or
-committed.
+Optional, and one input: an Asana personal access token, so tickets can be read, kept as `ASANA_PAT`. The
+token is declared a secret, so it is never on a command line: a person types it in a terminal, where it is
+asked for and never echoed. `dt env set` keeps it in the user file, which every workspace on this computer
+reads; `dt setup perspective`, run in a terminal, asks for it and has the engine write it into this
+workspace's `.env`. The value is never shown or committed, and a token one of those files already holds is
+never copied into the other.
 
 ```bash
-npx dreamteamer setup perspective --input asana_pat=<token>
+npx dreamteamer env set ASANA_PAT
 ```
 
 Without it tickets stay out of the perspective and everything else runs.
 [SETUP.md](SETUP.md) says what the unit's status line means.
+
+## 0.6.0 — ASANA_PAT is a secret, set with dt env set (cr-dt-012)
+
+Needs engine 0.57.0. `ASANA_PAT` is declared `secret: true`: set it with `dt env set ASANA_PAT`, typed at a hidden prompt, never `--input`. The perspective reads it through the engine's layered reader (cr-dt-012), the shell, then the workspace's `.env`, then the user file `~/.config/dreamteamer/env`, and never copies it between files.
 
 ## 0.4.1 — the nav is nav.yaml (cr-dt-008)
 

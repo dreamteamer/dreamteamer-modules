@@ -1,6 +1,6 @@
 {
 	"name": "@dreamteamer/recordings",
-	"version": "0.6.4",
+	"version": "0.7.0",
 	"description": "Meeting recordings for a dreamteamer workspace — imported by content hash, matched to their meeting, and transcribed offline in Hebrew and English.",
 	"license": "Apache-2.0",
 	"type": "module",
@@ -23,23 +23,17 @@
 		"collections",
 		"command-bindings",
 		"commands",
-		"dist"
+		"dist",
+		"env-items"
 	],
 	"dreamteamer": {
 		"title": "Recordings",
 		"description": "Meeting audio and transcripts: inbox audio is deduped, archived, matched to its meeting and transcribed offline.",
-		"engine": ">=0.50.0",
+		"engine": ">=0.57.0",
 		"dependencies": [
 			"@dreamteamer/meetings"
 		],
 		"extension": "./dist/lib/activate.js",
-		"env": [
-			"TRANSCRIPTION_HOME"
-		],
-		"vars": [
-			"FILES_FOLDER",
-			"INBOX_FOLDERS"
-		],
 		"skills": "dist/skills",
 		"scripts": {
 			"transcribe": "dist/bin/transcribe.js"

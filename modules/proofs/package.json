@@ -1,6 +1,6 @@
 {
 	"name": "@dreamteamer/proofs",
-	"version": "0.2.3",
+	"version": "0.3.0",
 	"description": "Behaviour proofs for a dreamteamer workspace's skills, commands, command-bindings and module scripts.",
 	"license": "Apache-2.0",
 	"type": "module",
@@ -23,7 +23,7 @@
 		"extension": "./dist/src/activate.js",
 		"title": "Proofs",
 		"description": "Shows that skills, commands and module scripts work: `dt prove` runs a behaviour proof and answers with an exit code.",
-		"engine": ">=0.33.0"
+		"engine": ">=0.57.0"
 	},
 	"scripts": {
 		"prepack": "node ../../scripts/build.ts --module=proofs"

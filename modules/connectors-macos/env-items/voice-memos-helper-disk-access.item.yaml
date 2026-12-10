@@ -1,0 +1,18 @@
+# The grant is the owner's own act in System Settings, to the helper and to nothing else: never a terminal, an
+# editor, node or an agent. No action of this module performs it.
+name: Voice Memos helper's Full Disk Access
+description: Full Disk Access for the Voice Memos helper alone, so it can read the Voice Memos store.
+kind: permission
+performer: owner
+needed: required
+needed_by: [skills/importing-voice-memos]
+os: [darwin]
+depends_on:
+  - env/voice-memos-helper
+grant: full-disk-access
+grants_to: dt-voice-memos-helper
+check: macos.voice-memos-access
+instructions: >-
+  System Settings > Privacy & Security > Full Disk Access: add the file dt-voice-memos-helper whose path
+  npx dt-voice-memos setup printed, and switch it on. Grant it to that one file only, never to a terminal, an
+  editor or node. Then dt run @dreamteamer/connectors-macos voice-memos-step --dry-run proves it.

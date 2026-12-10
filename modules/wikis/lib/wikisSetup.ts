@@ -41,8 +41,9 @@ export function inspect(ctx: SetupContext) {
               id: "wikis.tool",
               status: "blocked",
               title: "qmd on PATH",
-              detail: `qmd is on PATH but not executable (${found.file})`,
-              fix: `chmod +x ${found.file}`,
+              // the tool by name, never its path (cr-dt-012, line 3)
+              detail: "qmd is on PATH but not executable",
+              fix: "chmod +x on the qmd file on PATH, or reinstall it: npm install -g @tobilu/qmd",
             }
           : {
               id: "wikis.tool",

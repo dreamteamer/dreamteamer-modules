@@ -13,10 +13,15 @@ import type { Config } from "./config.ts"
 export const VERSION = JSON.parse(
   fs.readFileSync(path.join(packageRoot(import.meta.url), "package.json"), "utf8")
 ).version
-export const STEP_KEYS = ["screen", "story", "persona", "system", "caption", "scope_rows", "open"]
+// `branch` (cr-rnd-006) is accepted on a step and not exported: the player draws no flowchart
+export const STEP_KEYS = ["screen", "command", "story", "persona", "system", "caption", "branch", "scope_rows", "open"]
 export const DENY = ["content", "source_files", "source", "creation_context", "author", "reads", "writes"]
 const DONE = new Set(["resolved", "obsolete"])
 const cut = (s: unknown, n: number) => (typeof s === "string" && s.length > n ? `${s.slice(0, n - 1)}…` : s)
+/** A value read as a list: null, undefined and [] are none, a scalar is one. */
+const asList = (v: unknown): unknown[] => (v == null ? [] : Array.isArray(v) ? v : [v])
+/** A journey's roles: `user_roles` (cr-rnd-006), falling back to the `personas` it replaced, through 0.13.x only. */
+const rolesOf = (j: Row): unknown[] => asList(j.user_roles ?? j.personas)
 const idOf = (ref: unknown, collection: string): string | null =>
   typeof ref === "string" && ref.startsWith(`${collection}/`) ? ref.slice(collection.length + 1) : null
 
@@ -132,8 +137,10 @@ export function build(
       for (const k of Object.keys(s ?? {})) if (!STEP_KEYS.includes(k)) errors.push(`${at}: unknown key "${k}"`)
       for (const k of ["scope_rows", "open"])
         if (s?.[k] != null && !Array.isArray(s[k])) errors.push(`${at}: ${k} is not a list`)
+      // a system step that names its command and shows no screen (cr-rnd-005): listed, never played
+      const screenless = s?.screen == null && s?.system === true && typeof s?.command === "string"
       const sid = idOf(s?.screen, "rnd/screens")
-      if (!sid || !S.has(sid)) {
+      if (!screenless && (!sid || !S.has(sid))) {
         errors.push(`${at}: screen ${s?.screen ?? "(none)"} resolves to no record`)
         return
       }
@@ -146,7 +153,7 @@ export function build(
         }
         if (!storyUse.has(story.id)) storyUse.set(story.id, [])
         storyUse.get(story.id).push({ journey: j, n: i + 1 })
-        if (story.screen && story.screen !== s.screen)
+        if (!screenless && story.screen && story.screen !== s.screen)
           warnings.push(`${at}: story ${story.key} is on ${story.screen}, the step on ${s.screen}`)
         if (!(story.journeys ?? []).includes(where))
           warnings.push(`${at}: story ${story.key} does not list ${where} in its journeys`)
@@ -162,20 +169,25 @@ export function build(
         else relevantQ.add(q)
       }
       if (s.persona) usedPersonas.add(personaKey(s.persona))
-      const info = screenInfo.get(sid)
+      const info = screenless ? null : screenInfo.get(sid)
       const step: Record<string, any> = {
         n: i + 1,
         story: story ? story.key : null,
         sentence: story ? story.name : null,
         caption: s.caption ?? null,
         persona: s.persona ? personaKey(s.persona) : null,
-        screen: info ? info.key : c.screenKey(S.get(sid).key ?? sid),
+        screen: screenless ? null : info ? info.key : c.screenKey(S.get(sid).key ?? sid),
         portal: info ? info.portal : null,
         rules: Array.isArray(s.scope_rows) ? s.scope_rows : [],
         open: open.map((o: unknown) => idOf(o, "rnd/open-questions")),
         system: s.system === true,
       }
-      if (!info) {
+      if (s.command != null) step.command = s.command
+      if (screenless) {
+        step.outOfScope = true
+        step.portal = null
+        step.screenless = true
+      } else if (!info) {
         step.outOfScope = true
         step.portal = null
         warnings.push(`${at}: screen ${s.screen} is outside the prototype — exported outOfScope`)
@@ -183,7 +195,7 @@ export function build(
       out.push(step)
     })
     if (out.length !== steps.length) continue
-    for (const p of j.personas ?? []) {
+    for (const p of rolesOf(j)) {
       const k = personaKey(p)
       if (k) usedPersonas.add(k)
     }
@@ -196,7 +208,7 @@ export function build(
       group: null,
       entry: j.entry ?? null,
       outcome: j.outcome ?? null,
-      personas: (j.personas ?? []).map(personaKey).filter(Boolean),
+      personas: rolesOf(j).map(personaKey).filter(Boolean),
       acceptance: j.acceptance ?? [],
       failures: j.failures ?? [],
       open: jOpen,
@@ -313,7 +325,7 @@ export function build(
     return v
   }
   const prose = (v: unknown) => deepScrub(v, scrub)
-  const ID_STEP = ["story", "persona", "screen", "portal"]
+  const ID_STEP = ["story", "persona", "screen", "portal", "command"]
   const J = {
     groups: groups.map(g => ({ key: id(g.key, "group"), label: prose(g.label) })),
     personas: Object.fromEntries(Object.entries(personas).map(([k, v]) => [id(k, "persona"), prose(v)])),

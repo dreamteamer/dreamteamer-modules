@@ -27,6 +27,31 @@ SKILL = pathlib.Path(__file__).resolve().parents[2] / "skills" / "transcribing-r
 sys.path.insert(0, str(SKILL))
 import transcribe_meeting as tm  # noqa: E402
 
+# The skill reads its pins from pins.json, which the package's build writes from the env items
+# (cr-dt-011); a source checkout has none, so the whole module runs on a synthetic one.
+CT2_REV = "e" * 40
+SYNTHETIC_PINS = {
+    "whisper-model": {"source": "huggingface.co/synthetic-org/synthetic-ct2", "size": 64, "revision": CT2_REV,
+                      "licence": "Apache-2.0", "files": ["model.bin"]},
+    "transcription-gpu-weights": {"source": "huggingface.co/synthetic-org/synthetic-ggml", "size": 32, "revision": "c" * 40,
+                    "checksum": "sha256:" + "d" * 64, "licence": "Apache-2.0", "files": ["ggml-model.bin"]},
+}
+_PINS_DIR = tempfile.mkdtemp(prefix="dtm-pins-")
+_pins_patch = mock.patch.object(tm.downloads, "PINS_FILE", os.path.join(_PINS_DIR, "pins.json"))
+
+
+def setUpModule():
+    import json
+    with open(os.path.join(_PINS_DIR, "pins.json"), "w") as f:
+        json.dump(SYNTHETIC_PINS, f)
+    _pins_patch.start()
+
+
+def tearDownModule():
+    _pins_patch.stop()
+    shutil.rmtree(_PINS_DIR, True)
+
+
 REAL_FFMPEG = shutil.which("ffmpeg")
 
 STAND_IN = textwrap.dedent('''\
@@ -142,7 +167,7 @@ class RunLeavesNoDecodedAudio(unittest.TestCase):
         self.assertIn(f"engine: cpu — {why}", err.getvalue())
         self.assertEqual(summary["engine_fallback"], why)
         self.assertEqual(self.written["transcription"]["engine_fallback"], why)
-        self.assertEqual(self.written["transcription"]["engine"], tm.engines.LABELS["cpu"])
+        self.assertEqual(self.written["transcription"]["engine"], tm.engines.label("cpu"))
 
     def test_a_run_that_raises_in_recognition_leaves_no_temp_folder(self):
         def boom(wav, language=None, engine="cpu"):
@@ -226,6 +251,7 @@ class MissingModelsStopTheRun(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.d, True)
         self.seg, self.emb = os.path.join(self.d, "segmentation.onnx"), os.path.join(self.d, "embedding.onnx")
         self.ct2 = os.path.join(self.d, "whisper-ct2")
+        self.weights = os.path.join(self.ct2, "models--synthetic-org--synthetic-ct2", "snapshots", CT2_REV)
 
     def put(self, *paths):
         for p in paths:
@@ -236,23 +262,28 @@ class MissingModelsStopTheRun(unittest.TestCase):
         return tm.missing_models(engine, speakers, seg=self.seg, emb=self.emb, whisper_dir=self.ct2)
 
     def test_everything_present_is_nothing_missing(self):
-        self.put(self.seg, self.emb, os.path.join(self.ct2, "models--x", "snapshots", "r", "model.bin"))
+        self.put(self.seg, self.emb, os.path.join(self.weights, "model.bin"))
         self.assertEqual(self.missing("cpu", 2), [])
 
+    def test_ct2_weights_at_another_revision_are_missing(self):
+        self.put(self.seg, self.emb, os.path.join(self.ct2, "models--synthetic-org--synthetic-ct2", "snapshots",
+                                                  "f" * 40, "model.bin"))
+        self.assertEqual(self.missing("cpu", 2), [self.weights])
+
     def test_diarization_models_are_needed_unless_the_run_is_solo(self):
-        self.put(os.path.join(self.ct2, "model.bin"))
+        self.put(os.path.join(self.weights, "model.bin"))
         self.assertEqual(self.missing("cpu", 2), [self.seg, self.emb])
         self.assertEqual(self.missing("cpu", None), [self.seg, self.emb])
         self.assertEqual(self.missing("cpu", 1), [])
 
     def test_an_empty_onnx_file_counts_as_missing(self):
-        self.put(os.path.join(self.ct2, "model.bin"), self.emb)
+        self.put(os.path.join(self.weights, "model.bin"), self.emb)
         pathlib.Path(self.seg).write_bytes(b"")
         self.assertEqual(self.missing("cpu", 2), [self.seg])
 
     def test_the_ct2_weights_are_needed_by_the_cpu_engine_only(self):
         self.put(self.seg, self.emb)
-        self.assertEqual(self.missing("cpu", 2), [self.ct2])
+        self.assertEqual(self.missing("cpu", 2), [self.weights])
         self.assertEqual(self.missing("metal", 2), [])
 
     def test_run_stops_before_decoding_and_names_the_files(self):

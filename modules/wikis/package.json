@@ -1,6 +1,6 @@
 {
 	"name": "@dreamteamer/wikis",
-	"version": "0.3.3",
+	"version": "0.4.0",
 	"description": "Local wikis for a dreamteamer workspace — corpora of markdown committed in the repo, grepped with nothing installed and asked by meaning once qmd is.",
 	"license": "Apache-2.0",
 	"type": "module",
@@ -34,7 +34,7 @@
 	"dreamteamer": {
 		"title": "Wikis",
 		"description": "Local wikis: folders of markdown sources an agent greps and cites; `dt-wiki` mirrors NotebookLM and lists gaps.",
-		"engine": ">=0.50.0",
+		"engine": ">=0.57.0",
 		"peer_collections": [
 			"notebooks"
 		],

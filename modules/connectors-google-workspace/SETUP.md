@@ -21,7 +21,7 @@ directory, and each account's consent and live read. Does not own: which calenda
 |---|---|
 | `npx dreamteamer google-setup inspect [--json]` | Local checks only. No write, no network, no process, no secret read. |
 | `npx dreamteamer google-setup plan [--account <email>]… [--json]` | The checks plus next actions, each with its effects, state and exact command. Writes nothing. |
-| `npx dreamteamer google-setup apply create-credential-store --target <dir> --parent-id <id> --workspace <root> [--json]` | Creates exactly the previewed credential directory, owner-only. The only write this module performs. Copy the argv from the plan's `command`. |
+| `npx dreamteamer google-setup apply create-credential-store --target-id <id> --parent-id <id> --workspace <root> [--json]` | Creates exactly the previewed credential directory, owner-only. The only write this module performs. Copy the argv from the plan's `command`. |
 | `npx dt-google doctor --json` | The original four-row report, from the same inspect. |
 | `npx dreamteamer doctor` | Shows this module's local rows under `google-workspace`. Missing setup is a warning, never a failure; the never-locally-verifiable authorization row is left out. |
 
@@ -36,12 +36,13 @@ person means before acting.
   workspace and outside synced folders.
 - Each account to connect, named explicitly. Never infer an account.
 
-The engine's `dt install` / `dt setup google-workspace` take both as `--input credentials_dir=…` and
-`--input client_secret=…` (or from the environment, or the declared default for the store) and record
-them in the workspace `.env` (`record-settings`), so `dt status` and the next `dt setup` read them
-back. `dt-google` itself, run by hand, reads the **process environment** only: export the two keys in
-the shell that runs it, or run the owner's steps through `dt setup google-workspace --authorize`,
-which hands the `.env` values to `dt-google`.
+Each key is read as the engine reads it: a non-empty value in the shell first, then this workspace's
+`.env`, then the user file (`dt env set` writes the user file by default). A key one of them already
+holds is satisfied: `dt setup google-workspace` never copies it into `.env`. A path you give with
+`--input credentials_dir=…` or `--input client_secret=…` (or the declared default store the setup
+creates) is recorded in this workspace's `.env` (`record-settings`), so `dt status` and the next
+`dt setup` read it back. `dt google-setup`, `dt-google`, `dt-google-calendar` and `dt-google-drive`
+read the two keys the same way, so a value set once with `dt env set` reaches each of them.
 
 ## Reading a check
 
@@ -77,8 +78,10 @@ Re-run `plan` after every action: state comes from what is on disk, never from a
    - the path is inside the workspace, or holds a file or symlink;
    - a directory already exists there but other users can access it. Restrict it yourself after
      reviewing it; it is never reported `done`.
-   An owner-only existing directory is `done`. The preview binds the canonical target and the
-   parent's identity (`--target`, `--parent-id`). `apply` refuses as stale, changing nothing, when the
+   An owner-only existing directory is `done`. The preview binds the canonical target, by a digest of
+   its path, and the parent's identity (`--target-id`, `--parent-id`); it names the store by its key,
+   WORKSPACE_MCP_CREDENTIALS_DIR, never by its path, and `apply` reads the path from that key (`--target
+   <dir>` is still accepted in place of `--target-id`). `apply` refuses as stale, changing nothing, when the
    configured path no longer matches the target, the parent was replaced, or anything appeared at the
    path before the directory was created.
 2. **`authorize-account`** — `runBy: owner`, live. Effects: network (starts the pinned server through
@@ -105,7 +108,7 @@ action for anything not ready. Never include a path, token, file listing or mess
 
 - Local checks prove presence, never consent, expiry or scopes.
 - Windows: the MCP bridge refuses to start; `authorize-account` is reported blocked there.
-- `google-setup` and `dt-google` read the process environment only; the engine's `dt setup` is what carries the `.env` values to them.
+- `google-setup` and `dt-google` read the two keys from the shell, then this workspace's `.env`, then the user file, through the engine; with no engine to load they stop with a message.
 - Offline tests use synthetic files and a mock server; they prove no live Google access.
 
 ## The meetings unit — work calendars
@@ -171,9 +174,9 @@ numbers, never a calendar id, account address or path.
    row reports `verdict: full`, and a dated receipt makes the line `ready · verified`. The output names
    private calendars: report only how many rows are `full`, `free-busy` or `absent`.
 
-The calendar reader reads `GOOGLE_CLIENT_SECRET_PATH` and `WORKSPACE_MCP_CREDENTIALS_DIR` from the
-**process environment** (defaults under `~/.config`), and `WORK_CALENDARS` from the environment or
-`.env`. Inspect looks exactly where the reader will.
+The calendar reader reads `GOOGLE_CLIENT_SECRET_PATH`, `WORKSPACE_MCP_CREDENTIALS_DIR` (defaults under
+`~/.config`) and `WORK_CALENDARS` from the shell, then this workspace's `.env`, then the user file.
+Inspect looks exactly where the reader will.
 
 ### Final report
 

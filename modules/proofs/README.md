@@ -30,6 +30,10 @@ is deliberate: a proof nothing validates is a claim nothing checks.
 with no proof yet, and one orientation sentence. The `proving-artifacts` skill carries the method:
 how a proof is written, run and read. Engine `>=0.33.0`. Apache-2.0.
 
+## 0.3.0 — requires.env keys read through the engine's layers (cr-dt-012)
+
+Needs engine 0.57.0. `dt prove` reads a proof's `requires.env` keys through the engine's layered reader (cr-dt-012), the shell, then the workspace's `.env`, then the user file `~/.config/dreamteamer/env`; an empty value counts as unset. The coverage line now counts the engine's own setup commands and bindings, as it already counted its skill.
+
 ## 0.1.1 — the nav is nav.yaml (cr-dt-008)
 
 `display.nav.order` and `display.nav.section` removed from its descriptor — the nav is `nav.yaml` at the workspace root (engine 0.49), which you arrange; `display.nav.icon` stays. Nothing to do.

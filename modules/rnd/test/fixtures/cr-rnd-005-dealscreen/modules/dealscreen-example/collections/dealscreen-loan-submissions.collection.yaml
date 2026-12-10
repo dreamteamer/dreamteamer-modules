@@ -1,0 +1,17 @@
+name: dealscreen-loan-submissions
+description: A loan submission in the DealScreen example, the case its workflow walks; it holds no records.
+use_when: a design needs the DealScreen example's case; nothing runs on it.
+fields:
+  name:
+    type: string
+    required: true
+    description: The submission, as the broker names it.
+  status:
+    type: string
+    default: received
+    enum: [received, intake-confirmed, screened, decided]
+    description: Where the submission stands in the example's pipeline.
+  decision:
+    type: string
+    enum: [pursue, decline]
+    description: The credit team's decision, once made.

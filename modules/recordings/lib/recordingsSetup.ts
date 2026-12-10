@@ -1,14 +1,24 @@
 // The recordings SETUP UNIT — what `dt install`, `dt setup` and `dt status` drive (setup contribution,
-// version 1). It owns the machine side of offline transcription: where the models and the venv live
-// (TRANSCRIPTION_HOME, outside the workspace and outside node_modules, so neither compile nor npm
-// wipes them), the two folders the recordings pipeline reads (FILES_FOLDER, INBOX_FOLDERS), the two
-// tools it needs on PATH (ffmpeg, uv), and the one live proof that counts: a CPU transcription of a
+// version 1). It owns the machine side of offline transcription: the two tools it needs on PATH (ffmpeg, uv),
+// the Python venv, each model it fetches, and the one live proof that counts: a CPU transcription of a
 // shipped synthetic clip (`lib/clip.wav`, generated speech, nobody's voice) that leaves a dated receipt.
 //
-// The three .env keys are an ENV ACTION the engine writes (confined, fingerprinted, refused when git would
-// commit .env, never printed — cr-dt-007, D61); `apply` runs the machine steps only.
+// ONE CHECK PER REQUIREMENT, ONE ACTION PER FILE (cr-dt-011, ESI D8). Each of the module's env items that
+// the unit performs names exactly one check and one action here: `recordings.ffmpeg` and `recordings.uv` (the
+// venv waits on both), `recordings.venv` and `provision-venv`, and one check and one download per model —
+// `whisper-model`, `diarization-segmentation`, `diarization-embedding` and, where the GPU pass can run,
+// `recordings.gpu-weights` (the transcription-gpu-weights item) and the `recordings.whisper-cli` it waits on.
+// Those two GPU-pass rows are optional: not there, they read missing, and the engine's fold skips them, so they
+// never hold the unit's line back. The keys TRANSCRIPTION_HOME, FILES_FOLDER and INBOX_FOLDERS are items the
+// engine probes and writes into .env itself, so the unit asks for no input and writes no key; it only judges a home the person
+// names (`--input TRANSCRIPTION_HOME=…`) before the engine writes it, so nothing is provisioned inside the
+// workspace.
 //
-// Every command runs through `bin/transcribe.mjs`, the node entry that reads the workspace `.env`, sets
+// THE ITEM IS THE ONE SOURCE OF A DOWNLOAD'S FACTS (ESI D11). The build writes the items' download blocks into
+// dist/skills/transcribing-recordings/pins.json; the checks read the pinned revision and checksum from there,
+// and no action title states a size — the engine prints the item's size, source, pin and licence at consent.
+//
+// Every command runs through `bin/transcribe.ts`, the node entry that reads the workspace `.env`, sets
 // UV_PROJECT_ENVIRONMENT from TRANSCRIPTION_HOME and only then spawns uv — uv picks its environment
 // before Python starts, so the variable cannot come from inside the Python code.
 import fs from "node:fs"
@@ -25,11 +35,10 @@ interface SetupContext {
   receiptDir?: string
 }
 
-/** The inputs this unit declares, as `dt setup` collects them. */
+/** The inputs the engine collects for this unit's items, keyed by their .env key; the unit reads only the home. */
 interface Inputs {
-  transcription_home?: string
-  files_folder?: string
-  inbox_folders?: string
+  TRANSCRIPTION_HOME?: string
+  [key: string]: unknown
 }
 
 /** One check row of `inspect`. */
@@ -50,15 +59,56 @@ interface Action {
   command?: string[] | null
 }
 
+/** A download's facts as its item states them. */
+export interface Pin {
+  source: string
+  size: number
+  revision?: string
+  checksum?: string
+  licence: string
+  files?: string[]
+}
+
+/** The machine the checks read, which a test sets: the GPU pass runs on Apple Silicon only. */
+interface Machine {
+  platform?: string
+  arch?: string
+}
+
 export const UNIT_ID = "recordings"
 const DEFAULT_HOME = path.join(os.homedir(), ".cache", "dreamteamer", "transcription")
 const RECEIPT = "cpu-run.verified.json"
-/** The three model paths the CPU pass needs; the ggml weights (Apple Silicon + whisper-cli only) are evidence, never required. */
-const MODELS = (home: string): Record<string, string> => ({
-  "whisper-ct2": path.join(home, "models", "whisper-ct2"),
-  "segmentation.onnx": path.join(home, "models", "diarization", "segmentation.onnx"),
-  "embedding.onnx": path.join(home, "models", "diarization", "embedding.onnx"),
+const SKILL = "transcribing-recordings"
+const CPU_MODELS = ["whisper-model", "diarization-segmentation", "diarization-embedding"] as const
+/** A download as the unit names it: its own check and action, and the id of the env item that pins it, by which
+ *  the setup verb fetches it and pins.json keys it. A CPU-pass model's three names agree; the GPU pass's do not. */
+interface Download {
+  check: string
+  action: string
+  item: string
+}
+const cpuDownload = (m: (typeof CPU_MODELS)[number]): Download => ({
+  check: `recordings.${m}`,
+  action: `download-${m}`,
+  item: m,
 })
+const GPU: Download = {
+  check: "recordings.gpu-weights",
+  action: "download-gpu-weights",
+  item: "transcription-gpu-weights",
+}
+
+/** The download pins the build wrote from this module's env items, keyed by item id; {} when the package was not built. */
+export function readPins(): Record<string, Pin> {
+  try {
+    return JSON.parse(
+      fs.readFileSync(path.join(packageRoot(import.meta.url), "dist", "skills", SKILL, "pins.json"), "utf8")
+    )
+  } catch {
+    return {}
+  }
+}
+const identity = (p: Pin) => p.checksum ?? p.revision
 
 const onPath = (env: NodeJS.ProcessEnv, bin: string) =>
   (env.PATH ?? "").split(path.delimiter).some(d => {
@@ -72,7 +122,7 @@ const onPath = (env: NodeJS.ProcessEnv, bin: string) =>
   })
 const expand = (p: string) => (p && (p === "~" || p.startsWith("~/")) ? path.join(os.homedir(), p.slice(1)) : p)
 const homeOf = (ctx: SetupContext, inputs: Inputs = {}) =>
-  expand(inputs.transcription_home ?? ctx.env.TRANSCRIPTION_HOME ?? DEFAULT_HOME)
+  expand(String(inputs.TRANSCRIPTION_HOME ?? ctx.env.TRANSCRIPTION_HOME ?? DEFAULT_HOME))
 const exists = (p: string) => {
   try {
     fs.statSync(p)
@@ -89,19 +139,50 @@ const isFileAt = (p: string) => {
     return false
   }
 }
-/** Whether a file of that name sits anywhere under the folder (the hub cache nests the weights a few levels down) — a half-downloaded model folder holds none. Linked folders are not walked. */
-const holds = (dir: string, name: string, depth = 6): boolean => {
+const sizeAt = (p: string) => {
   try {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (e.name === name && (e.isFile() || (e.isSymbolicLink() && isFileAt(path.join(dir, e.name))))) return true
-      if (e.isDirectory() && depth > 0 && holds(path.join(dir, e.name), name, depth - 1)) return true
+    return fs.statSync(p).size
+  } catch {
+    return -1
+  }
+}
+const readText = (p: string) => {
+  try {
+    return fs.readFileSync(p, "utf8").trim()
+  } catch {
+    return null
+  }
+}
+
+/** Where each model lands under the transcription home — the same layout the skill's downloads.py writes. */
+const where = {
+  whisperRoot: (home: string) => path.join(home, "models", "whisper-ct2"),
+  snapshot: (home: string, p: Pin) =>
+    path.join(
+      home,
+      "models",
+      "whisper-ct2",
+      `models--${p.source.replace(/^huggingface\.co\//, "").replace("/", "--")}`,
+      "snapshots",
+      p.revision ?? ""
+    ),
+  seg: (home: string) => path.join(home, "models", "diarization", "segmentation.onnx"),
+  emb: (home: string) => path.join(home, "models", "diarization", "embedding.onnx"),
+  ggml: (home: string) => path.join(home, "models", "whisper-ggml", "ggml-ivrit-large-v3-turbo.bin"),
+}
+/** Whether any revision of the CPU model sits under the folder (a model.bin at some snapshot). */
+const anyRevision = (root: string): boolean => {
+  try {
+    for (const repo of fs.readdirSync(root)) {
+      const snaps = path.join(root, repo, "snapshots")
+      for (const rev of exists(snaps) ? fs.readdirSync(snaps) : [])
+        if (isFileAt(path.join(snaps, rev, "model.bin"))) return true
     }
   } catch {
     /* absent */
   }
   return false
 }
-const newest = (paths: string[]) => Math.max(0, ...paths.filter(exists).map(p => fs.statSync(p).mtimeMs))
 const receiptOf = (ctx: SetupContext) => {
   try {
     return JSON.parse(fs.readFileSync(path.join(ctx.receiptDir, RECEIPT), "utf8"))
@@ -123,86 +204,190 @@ function entry(root: string): string | null {
   ].find(f => fs.existsSync(f))
   return own ? path.relative(root, own).split(path.sep).join("/") : null
 }
-const clip = () => fileURLToPath(new URL("./clip.wav", import.meta.url))
+/** Apple Silicon: the one machine the GPU pass (whisper.cpp on Metal) runs on. */
+const appleSilicon = (m: Machine) =>
+  (m.platform ?? process.platform) === "darwin" && (m.arch ?? process.arch) === "arm64"
+const fetchFix = (item: string) => `dt setup recordings --item ${item} --allow download`
 
-export function inspect(ctx: SetupContext): { checks: Check[] } {
+/** A tool reads as the engine's own tool probe reads one (ffprobe, whisper-cli): ready on PATH, else missing. */
+function toolCheck(env: NodeJS.ProcessEnv, bin: string): Check {
+  return onPath(env, bin)
+    ? { id: `recordings.${bin}`, status: "ready", title: bin, detail: "on PATH" }
+    : {
+        id: `recordings.${bin}`,
+        status: "missing",
+        title: bin,
+        detail: `${bin} is not on PATH`,
+        fix: `install ${bin} (macOS: brew install ${bin})`,
+      }
+}
+
+/** A diarization file: whole, and beside the pin it was verified against. A file with no pin file was fetched before the pin. */
+function pinnedFileCheck(id: string, title: string, file: string, p: Pin | undefined, item: string): Check {
+  if (!p)
+    return {
+      id,
+      status: "blocked",
+      title,
+      detail: "the package's pins.json is missing",
+      fix: "reinstall @dreamteamer/recordings",
+    }
+  if (!isFileAt(file) || sizeAt(file) === 0)
+    return { id, status: "missing", title, detail: "not downloaded", fix: fetchFix(item) }
+  const verified = readText(file + ".pin")
+  if (verified !== identity(p) || (p.checksum && sizeAt(file) !== p.size))
+    return {
+      id,
+      status: "missing",
+      title,
+      detail:
+        verified === null ? "on disk, not the pinned file (fetched before the pin)" : "on disk, not the pinned file",
+      fix: fetchFix(item),
+    }
+  return { id, status: "configured", title, detail: "the pinned file is on disk" }
+}
+
+/** The GPU pass's weights, whole at their pinned size: the one thing that makes download-gpu-weights done. */
+function gpuWeightsWhole(home: string, pins: Record<string, Pin>): boolean {
+  const gpu = pins[GPU.item]
+  return Boolean(gpu) && sizeAt(where.ggml(home)) === gpu.size
+}
+
+/** FILES_FOLDER, which the files module's own unit still checks: read with that unit's own judgment, so the two
+ *  rows read the same state (design, clarification 2). The engine's path probe would read a set folder that is
+ *  not there as missing, where files reads it blocked. The value is never printed. */
+function filesFolderCheck(env: NodeJS.ProcessEnv): Check {
+  const base = { id: "recordings.files-folder", title: "Recordings archive folder" }
+  const v = env.FILES_FOLDER
+  if (!v || !v.trim())
+    return {
+      ...base,
+      status: "missing",
+      detail: "FILES_FOLDER is unset",
+      fix: "dt setup recordings --item FILES_FOLDER --input FILES_FOLDER=<folder>",
+    }
+  let there = false
+  try {
+    there = fs.statSync(expand(v)).isDirectory()
+  } catch {
+    /* not there */
+  }
+  return there
+    ? { ...base, status: "configured", detail: "set, and the folder exists" }
+    : {
+        ...base,
+        status: "blocked",
+        detail: "set, but the folder is not there (a drive not mounted, a path mistyped)",
+        fix: "mount it, or dt setup recordings --item FILES_FOLDER --input FILES_FOLDER=<folder>",
+      }
+}
+
+export function inspect(ctx: SetupContext, machine: Machine = {}): { checks: Check[] } {
   const env = ctx.env ?? {}
   const home = homeOf(ctx)
-  const checks: Check[] = []
-  const missingTools = ["ffmpeg", "uv"].filter(b => !onPath(env, b))
-  checks.push(
-    missingTools.length
-      ? {
-          id: "recordings.tools",
-          status: "blocked",
-          title: "ffmpeg and uv",
-          detail: `${missingTools.join(" and ")} not on PATH`,
-          fix: `install ${missingTools.join(" and ")} (macOS: brew install ${missingTools.join(" ")})`,
-        }
-      : { id: "recordings.tools", status: "configured", title: "ffmpeg and uv", detail: "both on PATH" }
-  )
-  // the two folders transcription cannot do without gate the check; INBOX_FOLDERS is optional and only noted
-  const unset = ["TRANSCRIPTION_HOME", "FILES_FOLDER"].filter(k => !env[k] || String(env[k]).trim() === "")
-  const inbox =
-    env.INBOX_FOLDERS && String(env.INBOX_FOLDERS).trim()
-      ? "INBOX_FOLDERS set"
-      : "INBOX_FOLDERS unset (optional: nothing is ingested from an inbox)"
-  checks.push(
-    unset.length
-      ? {
-          id: "recordings.home",
-          status: "missing",
-          title: "folders",
-          detail: `${unset.join(", ")} not set`,
-          fix: "dt setup recordings",
-        }
-      : {
-          id: "recordings.home",
-          status: "configured",
-          title: "folders",
-          detail: `TRANSCRIPTION_HOME and FILES_FOLDER set · ${inbox}`,
-          evidence: { home: path.basename(home) },
-        }
-  )
+  const pins = readPins()
+  const checks: Check[] = [toolCheck(env, "ffmpeg"), toolCheck(env, "uv"), filesFolderCheck(env)]
   checks.push(
     exists(path.join(home, "venv", "bin", "python"))
       ? {
           id: "recordings.venv",
           status: "configured",
           title: "python venv",
-          detail: "present under TRANSCRIPTION_HOME",
+          detail: "present in the transcription home",
         }
       : {
           id: "recordings.venv",
           status: "missing",
           title: "python venv",
           detail: "not provisioned",
-          fix: "dt setup recordings --allow machine",
+          fix: "dt setup recordings --item transcription-python-env --allow machine",
         }
   )
-  const models = MODELS(home)
-  const absent = Object.keys(models).filter(k =>
-    k === "whisper-ct2" ? !holds(models[k], "model.bin") : !exists(models[k])
+  const cpu = pins["whisper-model"]
+  checks.push(
+    !cpu
+      ? {
+          id: "recordings.whisper-model",
+          status: "blocked",
+          title: "CPU model",
+          detail: "the package's pins.json is missing",
+          fix: "reinstall @dreamteamer/recordings",
+        }
+      : isFileAt(path.join(where.snapshot(home, cpu), "model.bin"))
+        ? {
+            id: "recordings.whisper-model",
+            status: "configured",
+            title: "CPU model",
+            detail: `on disk at the pinned revision ${cpu.revision.slice(0, 8)}`,
+          }
+        : {
+            id: "recordings.whisper-model",
+            status: "missing",
+            title: "CPU model",
+            detail: anyRevision(where.whisperRoot(home))
+              ? `on disk at another revision, not the pinned ${cpu.revision.slice(0, 8)}`
+              : "not downloaded",
+            fix: fetchFix("whisper-model"),
+          }
   )
   checks.push(
-    absent.length
-      ? {
-          id: "recordings.models",
-          status: "missing",
-          title: "models",
-          detail: `${absent.join(", ")} not downloaded`,
-          fix: "dt setup recordings --allow download",
-        }
-      : {
-          id: "recordings.models",
-          status: "configured",
-          title: "models",
-          detail: "the CPU pass's weights are on disk",
-          evidence: { ggml: exists(path.join(home, "models", "whisper-ggml")) },
-        }
+    pinnedFileCheck(
+      "recordings.diarization-segmentation",
+      "segmentation model",
+      where.seg(home),
+      pins["diarization-segmentation"],
+      "diarization-segmentation"
+    ),
+    pinnedFileCheck(
+      "recordings.diarization-embedding",
+      "embedding model",
+      where.emb(home),
+      pins["diarization-embedding"],
+      "diarization-embedding"
+    )
   )
+  // The GPU pass's two optional requirements have rows only where the GPU pass can run; elsewhere their items read
+  // not needed here. Not there, each reads missing, what it is: its item is optional with no default, so the
+  // engine's fold skips the row and the unit's status line never counts it (ESI Q12). whisper-cli is a check of
+  // the unit, not the engine's probe, because download-gpu-weights waits on it (ESI D8: a precondition is split,
+  // never dropped).
+  if (appleSilicon(machine)) {
+    const cli = onPath(env, "whisper-cli")
+    checks.push(
+      cli
+        ? { id: "recordings.whisper-cli", status: "ready", title: "whisper-cli", detail: "on PATH" }
+        : {
+            id: "recordings.whisper-cli",
+            status: "missing",
+            title: "whisper-cli",
+            detail: "not on PATH; without it transcription takes the CPU pass",
+            fix: "brew install whisper-cpp",
+          }
+    )
+    checks.push(
+      gpuWeightsWhole(home, pins)
+        ? {
+            id: "recordings.gpu-weights",
+            status: "configured",
+            title: "GPU model",
+            detail: "the pinned weights are on disk",
+          }
+        : {
+            id: "recordings.gpu-weights",
+            status: "missing",
+            title: "GPU model",
+            detail: cli
+              ? "not downloaded"
+              : "not downloaded; the GPU pass also needs whisper-cli, which is not on PATH",
+            // the download waits on whisper-cli, so the fix says so
+            fix: cli ? fetchFix(GPU.item) : `brew install whisper-cpp, then ${fetchFix(GPU.item)}`,
+          }
+    )
+  }
   const receipt = receiptOf(ctx)
-  const fresh = receipt && new Date(receipt.atMs ?? 0).getTime() >= newest(Object.values(models))
+  const models = [...(cpu ? [path.join(where.snapshot(home, cpu), "model.bin")] : []), where.seg(home), where.emb(home)]
+  const newest = Math.max(0, ...models.filter(exists).map(p => fs.statSync(p).mtimeMs))
+  const fresh = receipt && new Date(receipt.atMs ?? 0).getTime() >= newest
   checks.push(
     fresh
       ? {
@@ -221,52 +406,6 @@ export function inspect(ctx: SetupContext): { checks: Check[] } {
         }
   )
   return { checks }
-}
-
-/** INBOX_FOLDERS is a newline-separated list of roots (README); the prompt takes them comma-separated. Each line is
- *  trimmed and blanks dropped; a line that is not an existing path and holds a comma is split on commas — so a folder
- *  whose name holds a comma stays one root. The ingest script reads the variable by the same rule. */
-export function inboxList(value: unknown): string {
-  return String(value)
-    .split("\n")
-    .map(l => l.trim())
-    .filter(Boolean)
-    .flatMap(l =>
-      l.includes(",") && !fs.existsSync(l)
-        ? l
-            .split(",")
-            .map(p => p.trim())
-            .filter(Boolean)
-        : [l]
-    )
-    .join("\n")
-}
-
-/** The env action: the three keys the person named (an optional one left out when nobody gave it), its
- *  state the unit's own verdict — needs-input without FILES_FOLDER, blocked when the home resolves inside
- *  the workspace. Whether the file already holds them, and the write, are the engine's. The engine fills an
- *  input from .env when no flag gives it, so an inbox_folders equal to the stored value IS the stored value,
- *  carried as it is: a value already in .env is never rewritten unless the person gives another. */
-function homeAction(ctx: SetupContext, inputs: Inputs) {
-  const inbox =
-    inputs.inbox_folders == null || inputs.inbox_folders === ctx.env.INBOX_FOLDERS
-      ? ctx.env.INBOX_FOLDERS
-      : inboxList(inputs.inbox_folders)
-  const want = {
-    TRANSCRIPTION_HOME: inputs.transcription_home ?? ctx.env.TRANSCRIPTION_HOME ?? DEFAULT_HOME,
-    FILES_FOLDER: inputs.files_folder ?? ctx.env.FILES_FOLDER,
-    INBOX_FOLDERS: inbox,
-  }
-  const env = Object.fromEntries(
-    Object.entries(want)
-      .filter(([k, v]) => k === "FILES_FOLDER" || (v !== undefined && v !== null && String(v) !== ""))
-      .map(([k, v]) => [k, v ? String(v) : undefined])
-  )
-  const action = { id: "set-home", title: "write TRANSCRIPTION_HOME, FILES_FOLDER and INBOX_FOLDERS into .env", env }
-  if (!want.FILES_FOLDER) return { ...action, state: "needs-input", reason: "files_folder is required" }
-  const inside = homeInsideWorkspace(ctx, want.TRANSCRIPTION_HOME)
-  if (inside) return { ...action, state: "blocked", reason: inside }
-  return { ...action, state: "ready" }
 }
 
 /** Is `child` the same as, or inside, `parent`? Both real, absolute paths. */
@@ -301,56 +440,92 @@ function realTarget(p: string, depth = 8): string {
 }
 /** The models and the venv must sit outside the workspace — compile and npm wipe what is inside it. The
  *  reason when the home resolves inside, else null; every action of the plan is gated on it. */
-function homeInsideWorkspace(ctx: SetupContext, home: string | undefined): string | null {
-  if (!home) return null
-  return within(realish(ctx.root), realTarget(expand(String(home))))
-    ? `TRANSCRIPTION_HOME resolves inside the workspace (${home}) — choose a folder outside it`
+function homeInsideWorkspace(ctx: SetupContext, home: string): string | null {
+  return within(realish(ctx.root), realTarget(expand(home)))
+    ? "TRANSCRIPTION_HOME resolves inside the workspace — choose a folder outside it"
     : null
 }
 
-/** The inputs laid over the environment — the plan judges the home the person named, not the one .env holds yet. */
-const withInputs = (ctx: SetupContext, inputs: Inputs = {}): SetupContext => ({
-  ...ctx,
-  env: {
-    ...ctx.env,
-    ...(inputs.transcription_home ? { TRANSCRIPTION_HOME: inputs.transcription_home } : {}),
-    ...(inputs.files_folder ? { FILES_FOLDER: inputs.files_folder } : {}),
-    ...(inputs.inbox_folders ? { INBOX_FOLDERS: inputs.inbox_folders } : {}),
-  },
-})
+/** Whether TRANSCRIPTION_HOME's input is one the engine would write into .env: any value but the one .env holds.
+ *  The unit's env is the shell's with .env filling what it lacks, so a value equal to the env's that the shell
+ *  itself holds is not known to be in .env, and counts as given now. */
+function givenNow(ctx: SetupContext, value: unknown): boolean {
+  if (value === undefined) return false
+  if (value !== ctx.env?.TRANSCRIPTION_HOME) return true
+  return process.env.TRANSCRIPTION_HOME === value
+}
 
-export function plan(ctx: SetupContext, inputs: Inputs = {}) {
-  const { checks } = inspect(withInputs(ctx, inputs))
-  const status = Object.fromEntries(checks.map(c => [c.id, c.status]))
+export function plan(ctx: SetupContext, inputs: Inputs = {}, machine: Machine = {}) {
   const home = homeOf(ctx, inputs)
-  const setHome = homeAction(ctx, inputs)
+  const judged = { ...ctx, env: { ...ctx.env, TRANSCRIPTION_HOME: home } }
+  const { checks } = inspect(judged, machine)
+  const status = Object.fromEntries(checks.map(c => [c.id, c.status]))
+  const ok = (id: string) => status[id] === "configured" || status[id] === "ready"
   const bin = entry(ctx.root)
-  const tools = status["recordings.tools"] === "configured"
-  const inside = homeInsideWorkspace(ctx, inputs.transcription_home ?? ctx.env.TRANSCRIPTION_HOME ?? DEFAULT_HOME)
-  const gate = (ok: boolean, reason: string) =>
-    inside ? { state: "blocked", reason: inside } : ok ? {} : { state: "blocked", reason }
+  const tools = ok("recordings.ffmpeg") && ok("recordings.uv")
+  const venv = tools && ok("recordings.venv")
+  const inside = homeInsideWorkspace(ctx, home)
+  // A home the person gives now is written into .env by the engine (the TRANSCRIPTION_HOME item), and that
+  // write does not wait on this unit's actions. Refusing the plan is the one way to keep an inside home out of
+  // .env, where every other reader of TRANSCRIPTION_HOME (the transcriber's own entry) would build inside the
+  // workspace. The engine fills the input from the unit's env too, so a home .env already holds arrives here
+  // as the input: it reads as blocked actions instead, so `dt setup` still lists them (the engine's write of a
+  // value .env already holds is done, not run). Given now means a flag or a prompt (a value other than the
+  // env's), or the shell's own environment, which the engine would copy into .env.
+  if (inside && givenNow(ctx, inputs.TRANSCRIPTION_HOME)) throw new Error(`${inside} — nothing was written`)
+  const gate = (pass: boolean, reason: string) =>
+    inside ? { state: "blocked", reason: inside } : pass ? {} : { state: "blocked", reason }
+  const have = (d: Download) => ok(d.check)
+  const download = (d: Download, title: string, detail: string, pass = venv, reason = "the venv first") => ({
+    id: d.action,
+    title,
+    effects: [{ kind: "download", detail }],
+    runBy: "engine",
+    command: bin ? ["node", bin, "setup", d.item] : null,
+    state: have(d) ? "done" : "ready",
+    ...(have(d) && !inside ? {} : gate(pass, reason)),
+  })
+  const cli = onPath(ctx.env ?? {}, "whisper-cli")
   const actions = [
-    setHome,
     {
       id: "provision-venv",
       title: "provision the pinned Python venv (uv sync)",
-      effects: [{ kind: "machine", detail: `${home}/venv — a Python environment from the skill's uv.lock` }],
-      runBy: "engine",
-      command: bin ? ["node", bin, "sync"] : null,
-      state: status["recordings.venv"] === "configured" ? "done" : "ready",
-      ...gate(tools, "ffmpeg and uv must be on PATH first"),
-    },
-    {
-      id: "download-models",
-      title: "download the transcription models (~1.6 GB)",
       effects: [
-        { kind: "download", detail: `${home}/models — the CPU pass's weights from the sources the skill names` },
+        { kind: "machine", detail: "a Python environment under TRANSCRIPTION_HOME (venv/), from the skill's uv.lock" },
       ],
       runBy: "engine",
-      command: bin ? ["node", bin, "setup"] : null,
-      state: status["recordings.models"] === "configured" ? "done" : "ready",
-      ...gate(tools && status["recordings.venv"] === "configured", "the venv first"),
+      command: bin ? ["node", bin, "sync"] : null,
+      state: ok("recordings.venv") ? "done" : "ready",
+      ...gate(tools, "ffmpeg and uv must be on PATH first"),
     },
+    download(
+      cpuDownload("whisper-model"),
+      "download the CPU pass's transcription model",
+      "a model under TRANSCRIPTION_HOME (models/whisper-ct2/)"
+    ),
+    download(
+      cpuDownload("diarization-segmentation"),
+      "download the speaker segmentation model",
+      "a model under TRANSCRIPTION_HOME (models/diarization/segmentation.onnx)"
+    ),
+    download(
+      cpuDownload("diarization-embedding"),
+      "download the speaker embedding model",
+      "a model under TRANSCRIPTION_HOME (models/diarization/embedding.onnx)"
+    ),
+    // only on Apple Silicon, the one machine the GPU pass runs on, and only once whisper-cli is there to run
+    // it: the weights are worth nothing to a machine whose `auto` never picks the GPU pass
+    ...(appleSilicon(machine)
+      ? [
+          download(
+            GPU,
+            "download the GPU pass's transcription model",
+            "a model under TRANSCRIPTION_HOME (models/whisper-ggml/)",
+            venv && cli,
+            venv ? "whisper-cli must be on PATH first (brew install whisper-cpp)" : "the venv first"
+          ),
+        ]
+      : []),
     {
       id: "verify-cpu",
       title: "transcribe the synthetic clip on the CPU and keep the receipt",
@@ -364,14 +539,10 @@ export function plan(ctx: SetupContext, inputs: Inputs = {}) {
       runBy: "engine",
       command: bin ? ["node", bin, "verify"] : null,
       state: status["recordings.cpu-run"] === "ready" ? "done" : "ready",
-      ...gate(
-        tools && status["recordings.venv"] === "configured" && status["recordings.models"] === "configured",
-        "the venv and the models first"
-      ),
+      ...gate(venv && CPU_MODELS.every(m => ok(`recordings.${m}`)), "the venv and the three CPU-pass models first"),
     },
   ]
-  const needs = inputs.files_folder || ctx.env.FILES_FOLDER ? [] : ["files_folder"]
-  return { checks, actions, needs }
+  return { checks, actions, needs: [] as string[] }
 }
 
 export function apply(
@@ -385,7 +556,7 @@ export function apply(
     if (action.state && action.state !== "ready")
       return { ok: false, changed: [], message: action.reason ?? action.state }
     if (!action.command) return { ok: false, changed: [], message: "this module's node entry is not installed" }
-    const env = { ...withInputs(ctx, inputs).env, TRANSCRIPTION_HOME: homeOf(ctx, inputs) }
+    const env = { ...ctx.env, TRANSCRIPTION_HOME: homeOf(ctx, inputs) }
     const r = spawnSync(process.execPath, action.command.slice(1), {
       cwd: ctx.root,
       env,
@@ -437,33 +608,7 @@ export function apply(
 export const SETUP_UNIT = Object.freeze({
   id: UNIT_ID,
   version: 1,
-  inputs: [
-    {
-      id: "transcription_home",
-      kind: "path",
-      env: "TRANSCRIPTION_HOME",
-      required: false,
-      default: DEFAULT_HOME,
-      title: "transcription home",
-      prompt: "Where should the transcription models and venv live (outside the workspace)?",
-    },
-    {
-      id: "files_folder",
-      kind: "path",
-      env: "FILES_FOLDER",
-      required: true,
-      title: "files folder",
-      prompt: "The folder recordings and documents are archived under (FILES_FOLDER)",
-    },
-    {
-      id: "inbox_folders",
-      kind: "string",
-      env: "INBOX_FOLDERS",
-      required: false,
-      title: "inbox folders",
-      prompt: "Inbox roots new recordings land in (INBOX_FOLDERS), comma-separated",
-    },
-  ],
+  inputs: [],
   inspect,
   plan,
   apply,

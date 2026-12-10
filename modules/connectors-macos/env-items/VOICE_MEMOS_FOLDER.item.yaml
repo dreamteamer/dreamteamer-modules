@@ -1,0 +1,11 @@
+# The unit's folder row already reads this key (with the note the last run left), so the item names that check:
+# one requirement, one row. Unset, the copy takes the folder named Meetings: the default says so, and keeps compile
+# from warning about an optional key at every run (no probe reads it; the check does).
+name: Voice Memos folder
+description: 'The Voice Memos folder the copy takes: unset, Meetings; a name, that folder; "*", every folder.'
+kind: env-var
+needed: optional
+needed_by: [skills/importing-voice-memos]
+os: [darwin]
+default: Meetings
+check: macos.voice-memos-folder

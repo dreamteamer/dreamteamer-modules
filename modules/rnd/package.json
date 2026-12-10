@@ -1,6 +1,6 @@
 {
 	"name": "@dreamteamer/rnd",
-	"version": "0.12.3",
+	"version": "0.14.0",
 	"description": "What a workspace builds and investigates — products, designs, plans, stories, screens, prototypes, changes, tests, reviews — and the lifecycle that moves them.",
 	"license": "Apache-2.0",
 	"type": "module",
@@ -57,7 +57,8 @@
 			"migrate-change-request-stage": "dist/bin/migrate-change-request-stage.js",
 			"migrate-journey-steps": "dist/bin/migrate-journey-steps.js",
 			"migrate-personas": "dist/bin/migrate-personas.js",
-			"migrate-session-bindings": "dist/bin/migrate-session-bindings.js"
+			"migrate-session-bindings": "dist/bin/migrate-session-bindings.js",
+			"migrate-user-roles": "dist/bin/migrate-user-roles.js"
 		}
 	},
 	"scripts": {

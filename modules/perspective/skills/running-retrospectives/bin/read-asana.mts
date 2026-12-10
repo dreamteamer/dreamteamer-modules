@@ -13,7 +13,7 @@
 // of the same `{data:[…]}` shape, which is how the test runs offline and with no token at all.
 import fs from "node:fs"
 import path from "node:path"
-import { DATA, readEnv, slug } from "../lib/workspace.mts"
+import { DATA, envOrExit, slug } from "../lib/workspace.mts"
 import { recordPath, writeRecord, contributorOf, writeSource } from "../lib/records.mts"
 import { upsertCollaborators } from "../lib/upsertCollaborators.mts"
 
@@ -82,7 +82,7 @@ const STORY_FIELDS = "resource_subtype,text,created_at,created_by.name,created_b
 /** How many story requests are in flight at once. Polite, and enough for a board of a thousand tasks. */
 const STORY_CONCURRENCY = 6
 
-const token = fixture ? "" : process.env.ASANA_PAT || readEnv().ASANA_PAT || ""
+const token = fixture ? "" : process.env.ASANA_PAT || envOrExit().ASANA_PAT || ""
 if (!fixture && !token) {
   console.error(
     "ASANA_PAT is not set — add it to the workspace .env (see .env.sample) or export it for one command.\n" +

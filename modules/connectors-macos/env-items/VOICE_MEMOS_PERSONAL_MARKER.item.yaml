@@ -1,0 +1,9 @@
+# A memo whose title starts with the marker (any letter case, after leading spaces) is never copied. Set empty or
+# to spaces only it is refused, not taken as "no marker": every title would then be personal, or none.
+name: Voice Memos personal marker
+description: A memo whose title starts with this word is never copied; unset, Personal.
+kind: env-var
+needed: optional
+needed_by: [skills/importing-voice-memos]
+os: [darwin]
+default: Personal

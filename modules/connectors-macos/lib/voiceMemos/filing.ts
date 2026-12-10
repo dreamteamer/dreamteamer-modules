@@ -25,6 +25,7 @@ import { removeCopies, RETRY_MS } from "./engine.ts"
 import type { Lock } from "./lock.ts"
 import { isPersonal } from "./personal.ts"
 import { errorLine } from "./errors.ts"
+import { fileValueOf } from "./layers.ts"
 
 type Env = Record<string, string | undefined>
 
@@ -68,38 +69,15 @@ const expandHome = (p: string, env: Env) =>
   p === "~" || p.startsWith("~/") ? path.join(env.HOME ?? "", p.slice(1)) : p
 
 /**
- * The recordings inbox root: VOICE_MEMOS_INBOX, else the first root of the workspace's `.env` line
- * `INBOX_FOLDERS=` (quoted across lines or not, comma- or newline-separated, `~` for the home), as Release 1 read it.
+ * The recordings inbox root: VOICE_MEMOS_INBOX, else the first root of INBOX_FOLDERS (comma- or newline-separated,
+ * `~` for the home), each read as the process holds it, else as the engine reads this workspace's .env and then the
+ * user file (cr-dt-012; never by opening .env here).
  */
 export function inboxRoot({ env, root }: { env: Env; root: string | null | undefined }): string | null {
-  const own = env.VOICE_MEMOS_INBOX?.trim()
+  const own = env.VOICE_MEMOS_INBOX?.trim() || fileValueOf("VOICE_MEMOS_INBOX", root)?.trim()
   if (own) return expandHome(own, env)
-  if (!root) return null
-  let text: string
-  try {
-    text = fs.readFileSync(path.join(root, ".env"), "utf8").replace(/^\uFEFF/, "")
-  } catch {
-    return null
-  }
-  const lines = text.split(/\r?\n/)
-  let value: string | null = null
-  for (let i = 0; i < lines.length; i++) {
-    const m = /^\s*(?:export\s+)?INBOX_FOLDERS\s*=(.*)$/.exec(lines[i])
-    if (!m) continue
-    let v = m[1].trim()
-    const q = v[0]
-    if ((q === '"' || q === "'") && !(v.length >= 2 && v.endsWith(q))) {
-      // a quoted value that goes on over the next lines, to the line that closes it
-      while (i + 1 < lines.length) {
-        v += "\n" + lines[++i]
-        if (lines[i].trimEnd().endsWith(q)) break
-      }
-    }
-    v = v.trim()
-    if (v.length >= 2 && (v[0] === '"' || v[0] === "'") && v.endsWith(v[0])) v = v.slice(1, -1)
-    value = v
-  }
-  if (value === null) return null
+  const value = env.INBOX_FOLDERS?.trim() || fileValueOf("INBOX_FOLDERS", root)
+  if (value == null) return null
   const first = value
     .split(/[,\n]/)
     .map(s => s.trim())

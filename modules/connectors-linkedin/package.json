@@ -1,6 +1,6 @@
 {
 	"name": "@dreamteamer/connectors-linkedin",
-	"version": "0.2.2",
+	"version": "0.3.0",
 	"description": "Fill in contacts from LinkedIn and the web: /scrape-contact, the scraping-contacts skill and two LinkedIn views.",
 	"license": "Apache-2.0",
 	"type": "module",
@@ -26,7 +26,7 @@
 	"dreamteamer": {
 		"title": "LinkedIn connector",
 		"description": "Fills `contacts` in from LinkedIn profiles and web search (`/scrape-contact`), with their company and an avatar.",
-		"engine": ">=0.50.0",
+		"engine": ">=0.57.0",
 		"dependencies": [
 			"@dreamteamer/contacts",
 			"@dreamteamer/companies",

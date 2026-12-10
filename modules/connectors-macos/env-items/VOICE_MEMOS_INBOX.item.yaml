@@ -1,0 +1,9 @@
+# Read by the step when it files a copied memo; unset, the first INBOX_FOLDERS root (recordings' key) is the inbox.
+name: Voice Memos inbox
+description: The inbox root new memos are filed into, under its meeting-recordings folder.
+kind: env-var
+needed: optional
+needed_by: [skills/importing-voice-memos]
+os: [darwin]
+input: path
+default: the first INBOX_FOLDERS root

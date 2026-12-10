@@ -1,6 +1,6 @@
 {
 	"name": "@dreamteamer/connectors-google-workspace",
-	"version": "0.5.2",
+	"version": "0.6.0",
 	"description": "Google Workspace connector: explicit-account access through a local MCP bridge, read-only by default, and the Google Calendar sync into meetings.",
 	"license": "Apache-2.0",
 	"type": "module",
@@ -35,12 +35,18 @@
 	"dreamteamer": {
 		"extension": "./dist/lib/activate.js",
 		"title": "Google Workspace connector",
-		"engine": ">=0.50.0",
+		"engine": ">=0.57.0",
 		"description": "Google account access through a local read-only workspace-mcp bridge; `/fetch-meetings` syncs work calendars.",
 		"env": [
 			"GOOGLE_CLIENT_SECRET_PATH",
 			"WORKSPACE_MCP_CREDENTIALS_DIR",
-			"WORK_CALENDARS"
+			{
+				"name": "WORK_CALENDARS",
+				"description": "The work calendars the meetings fetch reads, one row per calendar: calendar id | company | the account that reads it. A workspace's own list: kept in this workspace's .env.",
+				"example": "team@northwind.example | northwind | dana@northwind.example",
+				"scope": "workspace",
+				"input": "rows"
+			}
 		],
 		"dependencies": [
 			"@dreamteamer/meetings"

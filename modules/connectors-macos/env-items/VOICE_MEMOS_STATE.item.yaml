@@ -1,0 +1,10 @@
+# 0.4.0 keeps its own list of copied memos in its own folder. This key is read only by setup, to find the list
+# 0.2.x and 0.3.0 kept where it points, seed the new list from it so no memo is copied twice, and retire it.
+name: Voice Memos copy record of 0.3.0 and earlier
+description: Where 0.2.x or 0.3.0 kept its list of copied memos, read once by setup to carry it over.
+kind: env-var
+needed: optional
+needed_by: [skills/importing-voice-memos]
+os: [darwin]
+input: path
+default: ~/.local/state/dreamteamer/voice-memos-copied.tsv

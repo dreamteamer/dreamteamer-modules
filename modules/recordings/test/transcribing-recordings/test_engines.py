@@ -281,19 +281,41 @@ class WhisperCli(unittest.TestCase):
         self.assertIn("failed to load model", str(cm.exception))
 
 
+# The pins come from the env items through pins.json (cr-dt-011); these are synthetic.
+GPU_PIN = {"source": "huggingface.co/synthetic-org/synthetic-ggml", "size": 32, "revision": "c" * 40,
+           "checksum": "sha256:" + "d" * 64, "licence": "Apache-2.0", "files": ["ggml-model.bin"]}
+CPU_PIN = {"source": "huggingface.co/synthetic-org/synthetic-ct2", "size": 64, "revision": "e" * 40,
+           "licence": "Apache-2.0", "files": ["model.bin"]}
+PINS = {"transcription-gpu-weights": GPU_PIN, "whisper-model": CPU_PIN}
+
+
 class Ggml(unittest.TestCase):
     def test_path_and_pinned_url(self):
         self.assertEqual(E.ggml_path("/models"), os.path.join("/models", "whisper-ggml", "ggml-ivrit-large-v3-turbo.bin"))
-        self.assertIn(f"/resolve/{E.GGML_REVISION}/", E.ggml_url())
-        self.assertEqual(len(E.GGML_REVISION), 40, "pin a full commit, never a branch")
+        self.assertEqual(E.ggml_url(GPU_PIN),
+                         f"https://huggingface.co/synthetic-org/synthetic-ggml/resolve/{'c' * 40}/ggml-model.bin")
 
-    def test_ready_means_present_at_the_exact_size(self):
+    def test_ready_means_present_at_the_pinned_size(self):
         with tempfile.TemporaryDirectory() as d:
-            self.assertFalse(E.ggml_ready(d))
+            self.assertFalse(E.ggml_ready(d, GPU_PIN))
             os.makedirs(os.path.dirname(E.ggml_path(d)))
             with open(E.ggml_path(d), "wb") as f:
                 f.write(b"\0" * 16)
-            self.assertFalse(E.ggml_ready(d), "a truncated file is not ready")
+            self.assertFalse(E.ggml_ready(d, GPU_PIN), "a truncated file is not ready")
+            with open(E.ggml_path(d), "wb") as f:
+                f.write(b"\0" * 32)
+            self.assertTrue(E.ggml_ready(d, GPU_PIN))
+
+    def test_the_label_names_the_pinned_repository_and_commit(self):
+        self.assertEqual(E.label("cpu", PINS), f"faster-whisper · synthetic-org/synthetic-ct2@{'e' * 8} (int8)")
+        self.assertEqual(E.label("metal", PINS), f"whisper.cpp · synthetic-org/synthetic-ggml@{'c' * 8} (metal)")
+
+    def test_no_pins_file_reads_no_weights_ready(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(E.downloads, "PINS_FILE", os.path.join(d, "none.json")):
+            os.makedirs(os.path.dirname(E.ggml_path(d)))
+            with open(E.ggml_path(d), "wb") as f:
+                f.write(b"\0" * 32)
+            self.assertFalse(E.ggml_ready(d))
 
     def test_download_lands_only_a_verified_file(self):
         with tempfile.TemporaryDirectory() as d:

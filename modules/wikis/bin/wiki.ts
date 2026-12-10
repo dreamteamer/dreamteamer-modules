@@ -38,6 +38,7 @@ import {
   searchBody,
   renderTemplate,
   envFrom,
+  loadEnv,
   pullPlan,
   vendorResult,
   MARKDOWN_EXTRA_MISSING,
@@ -1031,6 +1032,12 @@ if (__isMain()) {
     console.error(
       "Not inside a dreamteamer workspace — run this from the folder with package.json and package-lock.json."
     )
+    process.exit(1)
+  }
+  try {
+    await loadEnv(ws)
+  } catch (e) {
+    console.error(`✖ ${e.message.split("\n")[0]} — dt-wiki reads FILES_FOLDER through the engine; nothing was done`)
     process.exit(1)
   }
   process.exit(await main(process.argv.slice(2), ws))

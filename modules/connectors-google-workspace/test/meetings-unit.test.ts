@@ -9,6 +9,7 @@ import path from "node:path"
 import { execFileSync } from "node:child_process"
 import { SETUP_UNIT, calendarsDigest, type MeetingsAction } from "../lib/meetingsSetup.ts"
 import { parseWorkCalendars } from "../skills/fetching-meetings/bin/gcal.mts"
+import { tempHome } from "../../../tests/helpers/tempHome.ts"
 import {
   virginWorkspace,
   packedInto,
@@ -37,7 +38,7 @@ function repo() {
 }
 const ctxFor = (root, env = {}) => ({
   root,
-  env: { PATH: process.env.PATH, HOME: root, ...env },
+  env: { PATH: process.env.PATH, HOME: tempHome("dtm-meet-HOME-"), ...env },
   tty: false,
   receiptDir: path.join(root, ".dreamteamer", "setup", "meetings"),
 })
@@ -172,7 +173,7 @@ describe("the unit, pure", () => {
     assert.match(r.message, /ENOTDIR|not a directory|EEXIST/i)
     assert.doesNotMatch(r.message, /ReferenceError|redact is not defined/)
   })
-  test("the engine lays .env under the process env: a WORK_CALENDARS equal to .env's does not block a second row; a different process value still does", () => {
+  test("the engine hands a unit its layered values flat: a WORK_CALENDARS read from .env does not block a second row; one the shell holds still does", () => {
     const root = repo()
     fs.writeFileSync(path.join(root, ".env"), `WORK_CALENDARS=${ROW}\n`)
     const row2 = "two@example.invalid | mixed | me@example.invalid"
@@ -180,6 +181,8 @@ describe("the unit, pure", () => {
     const add = SETUP_UNIT.plan(merged, { calendar: [row2] }).actions.find(a => a.id === "add-calendar-rows")
     assert.equal(add.state, "ready", add.reason)
     assert.equal(add.env.WORK_CALENDARS, `${ROW}\n${row2}`, "the second row joins the first")
+    // the engine wrote the merged value; the next inspect reads both rows from .env through the engine's layers
+    fs.writeFileSync(path.join(root, ".env"), `WORK_CALENDARS="${ROW}\n${row2}"\n`)
     assert.equal(
       evidence(
         SETUP_UNIT.inspect(ctxFor(root, { WORK_CALENDARS: `${ROW}\n${row2}` })).checks.find(
@@ -188,12 +191,20 @@ describe("the unit, pure", () => {
       ).rows,
       2
     )
-    const shadow = ctxFor(root, { WORK_CALENDARS: "other@example.invalid | mixed | me@example.invalid" })
-    const blocked = SETUP_UNIT.plan(shadow, {
-      calendar: ["three@example.invalid | mixed | me@example.invalid"],
-    }).actions.find(a => a.id === "add-calendar-rows")
-    assert.equal(blocked.state, "blocked")
-    assert.match(blocked.reason, /process environment/)
+    // cr-dt-012: the shell is the process environment, as the engine's layered reader reads it
+    const saved = process.env.WORK_CALENDARS
+    process.env.WORK_CALENDARS = "other@example.invalid | mixed | me@example.invalid"
+    try {
+      const shadow = ctxFor(root, { WORK_CALENDARS: process.env.WORK_CALENDARS })
+      const blocked = SETUP_UNIT.plan(shadow, {
+        calendar: ["three@example.invalid | mixed | me@example.invalid"],
+      }).actions.find(a => a.id === "add-calendar-rows")
+      assert.equal(blocked.state, "blocked")
+      assert.match(blocked.reason, /process environment/)
+    } finally {
+      if (saved === undefined) delete process.env.WORK_CALENDARS
+      else process.env.WORK_CALENDARS = saved
+    }
   })
   test("a receipt counts only for the calendars it proved: a row added since makes access unverified again, naming the date", () => {
     const root = repo()

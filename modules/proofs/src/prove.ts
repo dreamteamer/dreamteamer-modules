@@ -882,7 +882,7 @@ function readOne(store: Store, collection: string, id: string) {
  * What this proof needs from THIS machine — `{ ok, missing: [{ kind, name, fix }] }`.
  *
  * No env value is ever read, compared or printed. `.env` values are credentials; the question is
- * whether the machine has the key configured, which the key name answers. `parseEnvValues` is used for its names only, and an empty value counts as declared —
+ * whether the machine has the key configured, which the key name answers. The engine's layered reader is used for its names only, and an empty value is unset —
  * judging a value would mean holding one.
  *
  * `bin` walks `PATH` with `accessSync(X_OK)` rather than shelling out to `command -v`: a proof's
@@ -908,15 +908,20 @@ export function resolveRequires(
   return { ok: !missing.length, missing }
 }
 
-/** The key names this machine's `.env` declares. Absent file → no names, which is the ordinary state
- *  in a cloud session and not an error. Exported so a caller that asks `resolveRequires` many times
- *  in a row (`dt prove --list`) can read the file ONCE and hand the set down. */
+/** The engine's layered reader, typed here: an engine of this package's floor may not carry it. */
+type LayeredEnv = (ws: { root: string }, processEnv?: NodeJS.ProcessEnv) => Map<string, { value: string }>
+
+/** The key names this machine holds a value for, through the engine's layered reader (cr-dt-012): the process
+ *  environment, this workspace's `.env` and the user file — so a key held only in the user file is met. None is
+ *  the ordinary state in a cloud session and not an error. Exported so a caller that asks `resolveRequires` many
+ *  times in a row (`dt prove --list`) can read the layers ONCE and hand the set down. */
 export function envKeys(root: string): Set<string> {
-  try {
-    return new Set(dt.parseEnvValues(fs.readFileSync(path.join(root, ".env"), "utf8")).keys())
-  } catch {
-    return new Set()
-  }
+  const layeredEnv = (dt as unknown as { layeredEnv?: LayeredEnv } | null)?.layeredEnv
+  if (typeof layeredEnv !== "function")
+    throw new Error(
+      "the running engine has no layeredEnv: dt prove reads env keys through the engine that reads the user file"
+    )
+  return new Set(layeredEnv({ root }, process.env).keys())
 }
 
 /** `accessSync(X_OK)` alone is not enough: on a directory the execute bit means "searchable", so a

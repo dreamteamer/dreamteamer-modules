@@ -119,8 +119,11 @@ export const tempDir = (prefix = "dt-voice-memos-") => {
 
 /**
  * A temporary home with the helper folder where the tool puts it by default (so the path holds a space), an
- * inbox, and the environment of a run: PATH, the home and the four folders, and nothing else of the process's
- * own, so a variable set outside the suite cannot change what a test measures.
+ * inbox, and the environment of a run: PATH, the home, the four folders and VOICE_MEMOS_VIA_HELPER=0, and nothing
+ * else of the process's own, so a variable set outside the suite cannot change what a test measures. A sandbox is
+ * no workspace, so the tool's every setting is in the process: since cr-dt-012 the tool reads VOICE_MEMOS_VIA_HELPER
+ * through the engine's layers when the process holds none, as it reads the four folders; a test that wants the
+ * helper lays "1" over the "0".
  */
 export function sandbox(homeName = "home"): Sandbox {
   const dir = tempDir()
@@ -138,6 +141,7 @@ export function sandbox(homeName = "home"): Sandbox {
     VOICE_MEMOS_STORE: store,
     VOICE_MEMOS_INBOX: inbox,
     VOICE_MEMOS_STATE: state,
+    VOICE_MEMOS_VIA_HELPER: "0",
   }
   if (process.env.TMPDIR) env.TMPDIR = process.env.TMPDIR
   return {

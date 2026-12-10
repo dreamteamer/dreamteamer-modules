@@ -248,7 +248,7 @@ describe("line 13: from 0.2.0", { skip: macOnly }, () => {
     for (const [f, from] of [
       [helpers[0], "the default path"],
       [helpers[1], "VOICE_MEMOS_HELPER_DIR (this process)"],
-      [helpers[2], "VOICE_MEMOS_HELPER_DIR (the workspace's .env)"],
+      [helpers[2], "VOICE_MEMOS_HELPER_DIR (the workspace's .env or the user file)"],
     ])
       assert.ok(
         first.out.includes(`an earlier helper (0.1.x or 0.2.0) is at ${f}, found at ${from}`),
@@ -257,7 +257,7 @@ describe("line 13: from 0.2.0", { skip: macOnly }, () => {
     for (const [f, from] of [
       [lists[0], "the default path"],
       [lists[1], "VOICE_MEMOS_STATE (this process)"],
-      [lists[2], "VOICE_MEMOS_STATE (the workspace's .env)"],
+      [lists[2], "VOICE_MEMOS_STATE (the workspace's .env or the user file)"],
     ])
       assert.ok(
         first.out.includes(`0.2.0's list of copied memos is at ${f}, found at ${from}`),
@@ -380,7 +380,7 @@ describe("line 13: from 0.2.0", { skip: macOnly }, () => {
       [
         path.join(linkE, "voice-memos-helper"),
         real(path.join(oldE, "voice-memos-helper")),
-        "VOICE_MEMOS_HELPER_DIR (the workspace's .env)",
+        "VOICE_MEMOS_HELPER_DIR (the workspace's .env or the user file)",
       ],
     ])
       assert.ok(
@@ -391,7 +391,7 @@ describe("line 13: from 0.2.0", { skip: macOnly }, () => {
       )
     for (const [at, to, from] of [
       [listP, real(realP), "VOICE_MEMOS_STATE (this process)"],
-      [listE, real(realE), "VOICE_MEMOS_STATE (the workspace's .env)"],
+      [listE, real(realE), "VOICE_MEMOS_STATE (the workspace's .env or the user file)"],
     ])
       assert.ok(
         first.out.includes(`0.2.0's list of copied memos is at ${at} (through a link, at ${to}), found at ${from}`),

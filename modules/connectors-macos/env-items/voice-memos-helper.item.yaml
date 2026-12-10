@@ -1,0 +1,12 @@
+# The one program granted Full Disk Access. It ships built, signed with the hardened runtime and pinned, inside the
+# package; `npx dt-voice-memos setup`, run by a person, places it once and never rebuilds it (a different file
+# voids the grant). Nothing is compiled on the Mac, so no unit action builds it.
+name: Voice Memos helper
+description: The small prebuilt, hardened program that alone reads the Voice Memos store, placed once on this Mac.
+kind: cache
+needed: required
+needed_by: [skills/importing-voice-memos]
+os: [darwin]
+check: macos.helper
+builds: dt-voice-memos-helper
+instructions: In a terminal of your own, from the workspace root, npx dt-voice-memos setup places it and prints its path.

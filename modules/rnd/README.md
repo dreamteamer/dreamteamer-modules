@@ -123,9 +123,13 @@ otherwise, naming each command it lacks.
 ## the prototype harness
 
 A clickable prototype that plays its journeys keeps three things apart: WHAT happens (the records — a
-journey's `steps`, each on a screen, with its story, role, caption, rule ids and open questions), HOW the
+journey's `steps`, each on a screen with its story, role, caption, `branch`, rule ids and open questions, or a system
+step naming the `command` that performs it and no screen; and the `workflow` that runs the journey, when one does), HOW the
 demo shows it (the prototype's playback module per journey: the demo user, the anchor, the actions on its
-own store), and the furniture that plays one with the other. rnd ships the furniture:
+own store), and the furniture that plays one with the other. A story and a journey name the user roles they
+target in `user_roles` (`rnd/personas` records), and each role lists them back in its generated `user_stories`
+and `journeys`; a step's `branch` labels the decision that leads into it, so a product's flowchart can be drawn
+as the union of its journeys. rnd ships the furniture:
 
 - **The browser half** — `player.js`, `playback.js`, `meta.js`, `catalog.js`, `dom.js`, `harness.css` —
   is copied into the prototype by `npx dt-prototype vendor` (a static prototype cannot import from
@@ -261,7 +265,7 @@ are required of it) or `product-role` (a product user role: `key`, `products`, `
 `restrictions`, `evidence_status`; `products` is required of it) — and lists back the `journeys` and
 `user_stories` that name it. `rnd/persona-probes` is dropped: the held-out questions a panel was scored
 against keep no collection; `fidelity` still says how a panel scored, and the questions live in its body
-or beside it. `user-stories.personas` and `user-journeys.personas` now point at `rnd/personas`. Migrate
+or beside it. `user-stories.personas` and `user-journeys.personas` now point at `rnd/personas` (0.13.0 renames both to `user_roles`). Migrate
 with `npx dreamteamer run @dreamteamer/rnd migrate-personas --dry-run` (the plan, ending in
 `records N · refs M`) and then `--write`: it moves every role to `data/rnd/personas/<id>.persona.md`
 with `kind: product-role`, stamps `kind: panel` on every persona already there, rewrites

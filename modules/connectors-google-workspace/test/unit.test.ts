@@ -142,14 +142,19 @@ describe("the unit, pure", () => {
       const ctx = ctxFor(root, { PATH: "", HOME: home })
       const create: any = plan(ctx, { credentials_dir: store }).actions.find(a => a.id === "create-credential-store")
       assert.equal(create.state, "ready", create.reason)
-      assert.deepEqual(create.preview.also, [
-        path.join(home, ".config"),
-        path.join(home, ".config", "google-workspace-mcp"),
-      ])
-      assert.match(create.effects[0].detail, /3 new owner-only folders under your home/)
+      assert.equal(create.preview.also, 2)
+      assert.match(
+        create.effects[0].detail,
+        /3 new owner-only folders under your home, the last one the folder WORKSPACE_MCP_CREDENTIALS_DIR names/
+      )
+      const { command: _argv, ...shown } = create
+      assert.ok(!JSON.stringify(shown).includes(home), "a path in the plan's details, effects or preview")
       const r = apply(ctx, create, { credentials_dir: store })
       assert.equal(r.ok, true, r.message)
-      assert.match(r.message, /created .*credentials \(owner-only, with 2 parent folder\(s\)\)/)
+      assert.match(
+        r.message,
+        /created the folder WORKSPACE_MCP_CREDENTIALS_DIR names \(owner-only, with 2 parent folder\(s\)\)/
+      )
       for (const d of [path.join(home, ".config"), path.join(home, ".config", "google-workspace-mcp"), store])
         assert.equal(fs.statSync(d).mode & 0o777, 0o700, d)
       // outside the home the old rule holds: only the last folder, inside an existing parent
@@ -172,7 +177,7 @@ describe("the unit, pure", () => {
       create.effects.map(e => e.kind),
       ["machine"]
     )
-    assert.equal(create.preview.creates, store)
+    assert.equal(create.preview.creates, "the folder WORKSPACE_MCP_CREDENTIALS_DIR names")
     assert.equal(create.runBy, "engine")
     const withAccount: any = plan(ctxFor(root, { PATH: "" }), { credentials_dir: store, account: "a@example.invalid" })
     const auth: any = withAccount.actions.find(a => a.id === "authorize-account")
@@ -190,7 +195,11 @@ describe("the unit, pure", () => {
     const create: any = p.actions.find(a => a.id === "create-credential-store")
     const r = apply(ctx, create, { credentials_dir: store })
     assert.equal(r.ok, true, r.message)
-    assert.deepEqual(r.changed, [store])
+    // the key, never the path (cr-dt-012, line 3): dt setup --json prints `changed` whole, and the store is outside
+    // the workspace, so nothing in it is a path the engine would stage
+    assert.deepEqual(r.changed, [])
+    assert.match(r.message, /WORKSPACE_MCP_CREDENTIALS_DIR/)
+    assert.ok(!r.message.includes(store))
     assert.equal(fs.statSync(store).mode & 0o777, 0o700)
     const again = apply(
       ctx,

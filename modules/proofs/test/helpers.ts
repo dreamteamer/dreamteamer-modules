@@ -14,6 +14,28 @@ export const { api, git, dt, dtStdin, dtIn, readFile, writeCollection, simpleCol
   fixture
 bind(api)
 
+/** Every `<prefix><id>` the engine under test ships in one of its own source folders: a command is
+ *  `commands/<path>` without `.command.md` (they nest: `commands/setup/run`), a binding
+ *  `command-bindings/<id>`. Read off the engine's package, never off what proofs enumerates, so a
+ *  coverage denominator is checked against an independent count. Engine 0.57.0 ships three of each
+ *  (the setup commands bound to `env`); an older engine none. */
+function engineShipped(folder: string, suffix: string): string[] {
+  const root = path.join(fixture.ENGINE_DIR, folder)
+  if (!fs.existsSync(root)) return []
+  const out: string[] = []
+  const walk = (dir: string) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name)
+      if (e.isDirectory()) walk(p)
+      else if (e.name.endsWith(suffix)) out.push(`${folder}/${path.relative(root, p).slice(0, -suffix.length)}`)
+    }
+  }
+  walk(root)
+  return out.sort()
+}
+export const ENGINE_COMMANDS = engineShipped("commands", ".command.md")
+export const ENGINE_BINDINGS = engineShipped("command-bindings", ".command-binding.yaml")
+
 /**
  * A fresh workspace with @dreamteamer/proofs installed.
  *

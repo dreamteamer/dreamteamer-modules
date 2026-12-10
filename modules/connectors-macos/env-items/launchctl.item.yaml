@@ -1,0 +1,9 @@
+name: launchctl
+description: Starts the helper as a one-shot launchd job, and loads the automatic-intake agent when a person says.
+kind: tool
+needed: required
+needed_by: [skills/importing-voice-memos]
+os: [darwin]
+tool:
+  name: launchctl
+instructions: It ships with macOS at /bin/launchctl; put /bin on PATH.

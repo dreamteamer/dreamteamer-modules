@@ -1,0 +1,22 @@
+# Who spoke when, first half. The archive is fetched from the source printed below, never through GitHub's API.
+# That source publishes no checksum for it, and its release download URL proves no asset id, so what the fetch
+# checks is its byte count, before anything is unpacked: the revision says so rather than naming an id nobody
+# verifies. A sha256 goes in `checksum` once one is measured; downloads.py checks it when it is there.
+name: Speaker segmentation model (diarization)
+description: The pyannote segmentation 3.0 model as sherpa-onnx ships it, which splits a call into speaker turns.
+kind: cache
+needed: required
+needed_by: [skills/transcribing-recordings]
+depends_on:
+  - env/transcription-python-env
+  - env/TRANSCRIPTION_HOME
+check: recordings.diarization-segmentation
+action: download-diarization-segmentation
+effects:
+  - kind: download
+    detail: the segmentation archive, unpacked to TRANSCRIPTION_HOME/models/diarization/segmentation.onnx
+download:
+  source: github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2
+  size: 6958444
+  revision: release speaker-segmentation-models, checked by its byte count (no checksum is published)
+  licence: MIT (pyannote/segmentation-3.0)

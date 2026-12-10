@@ -8,6 +8,7 @@
 // `uninstall` do after a person's typed word.
 import fs from "node:fs"
 import path from "node:path"
+import { fileValueOf } from "./layers.ts"
 import { LEGACY } from "./paths.ts"
 
 type Env = Record<string, string | undefined>
@@ -29,25 +30,11 @@ export interface Legacy {
   note: Found | null
 }
 
-/** One `NAME=value` line of a .env: the last such line, `export ` allowed, one pair of quotes taken off; null when none. */
+/** A 0.2.x path setting as the engine reads it from this workspace's .env, then the user file (cr-dt-012; never by
+ *  opening .env here); null when no layer holds it or it is set empty. */
 export function envLine(root: string | null | undefined, name: string): string | null {
-  if (!root) return null
-  let text: string
-  try {
-    text = fs.readFileSync(path.join(root, ".env"), "utf8").replace(/^\uFEFF/, "")
-  } catch {
-    return null
-  }
-  let value: string | null = null
-  const re = new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=(.*)$`)
-  for (const line of text.split(/\r?\n/)) {
-    const m = re.exec(line)
-    if (!m) continue
-    let v = m[1].trim()
-    if (v.length >= 2 && (v[0] === '"' || v[0] === "'") && v.at(-1) === v[0]) v = v.slice(1, -1)
-    value = v === "" ? null : v
-  }
-  return value
+  const v = fileValueOf(name, root)?.trim()
+  return v ? v : null
 }
 
 const expand = (p: string, h: string) => (p === "~" ? h : p.startsWith("~/") ? path.join(h, p.slice(2)) : p)
@@ -108,10 +95,10 @@ export function findLegacy({ env, root, home }: { env: Env; root: string | null;
     add(helpers, path.join(dirProcess, "voice-memos-helper"), "VOICE_MEMOS_HELPER_DIR (this process)", false)
   const dirFile = envLine(root, "VOICE_MEMOS_HELPER_DIR")
   if (dirFile)
-    add(helpers, path.join(dirFile, "voice-memos-helper"), "VOICE_MEMOS_HELPER_DIR (the workspace's .env)", false)
+    add(helpers, path.join(dirFile, "voice-memos-helper"), "VOICE_MEMOS_HELPER_DIR (the workspace's .env or the user file)", false)
   add(lists, LEGACY.list(home), "the default path", true)
   add(lists, env.VOICE_MEMOS_STATE?.trim(), "VOICE_MEMOS_STATE (this process)", true)
-  add(lists, envLine(root, "VOICE_MEMOS_STATE"), "VOICE_MEMOS_STATE (the workspace's .env)", true)
+  add(lists, envLine(root, "VOICE_MEMOS_STATE"), "VOICE_MEMOS_STATE (the workspace's .env or the user file)", true)
   const note = isFile(LEGACY.note(home)) ? { path: LEGACY.note(home), from: "the default path" } : null
   return { helpers, lists, links, note }
 }

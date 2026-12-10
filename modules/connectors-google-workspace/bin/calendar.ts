@@ -4,6 +4,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { createGoogleRequest, type GoogleRequest } from "../lib/createGoogleRequest.ts"
 import { calendarReader } from "../lib/calendarReader.ts"
+import { CREDENTIAL_KEYS, withLayered, workspaceRoot } from "../lib/engine.ts"
 export async function main(argv = process.argv.slice(2)) {
   const [command, account, ...args] = argv
   if (!command || command === "--help") {
@@ -15,7 +16,9 @@ export async function main(argv = process.argv.slice(2)) {
   if (!["calendars", "events", "event"].includes(command)) throw new Error("Unknown calendar command.")
   let request: GoogleRequest | undefined
   const reader = calendarReader(async (...params: Parameters<GoogleRequest>) => {
-    request ??= await createGoogleRequest(account, "calendar")
+    request ??= await createGoogleRequest(account, "calendar", {
+      env: withLayered(CREDENTIAL_KEYS, workspaceRoot()), // as the engine reads them (cr-dt-012)
+    })
     return request(...params)
   })
   let result

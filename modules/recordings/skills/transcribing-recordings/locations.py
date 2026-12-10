@@ -21,6 +21,8 @@ Standard library only.
 import os
 
 DEFAULT_HOME = os.path.join(".cache", "dreamteamer", "transcription")
+# The languages a run may be told, as the TRANSCRIPTION_LANGUAGE env item lists them; `auto` detects.
+LANGUAGES = ("auto", "he", "en")
 
 
 def _home_dir(env):
@@ -66,3 +68,19 @@ def inside(path, folder):
     reached through `.dreamteamer/skills/`, which links into node_modules."""
     path, folder = os.path.realpath(path), os.path.realpath(folder)
     return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
+
+
+def run_language(given=None, env=None):
+    """The language a run is told: the one it names (`--language`, any code the recognizer knows), else
+    TRANSCRIPTION_LANGUAGE, else `auto`. None means detect. The setting takes only LANGUAGES, as its item lists
+    them (case as written); anything else is refused, and the refusal never repeats the value: an env value is
+    not printed anywhere (ESI)."""
+    env = os.environ if env is None else env
+    if given is not None:
+        value = given
+    else:
+        value = (env.get("TRANSCRIPTION_LANGUAGE") or "").strip() or "auto"
+        if value not in LANGUAGES:
+            raise SystemExit(f"✖ TRANSCRIPTION_LANGUAGE is not one of {', '.join(LANGUAGES)} — fix it in .env "
+                             "(`dt doctor` lists the item)")
+    return None if value == "auto" else value

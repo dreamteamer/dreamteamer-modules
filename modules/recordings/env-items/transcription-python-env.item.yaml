@@ -1,0 +1,15 @@
+# The venv `uv sync` builds from the skill's uv.lock, under TRANSCRIPTION_HOME/venv.
+name: Transcriber Python environment
+description: The pinned Python environment the transcriber runs in, built from the skill's lock file.
+kind: cache
+needed: required
+needed_by: [skills/transcribing-recordings]
+depends_on:
+  - env/ffmpeg
+  - env/uv
+  - env/TRANSCRIPTION_HOME
+check: recordings.venv
+action: provision-venv
+effects:
+  - kind: machine
+    detail: a Python environment from the skill's uv.lock into TRANSCRIPTION_HOME/venv

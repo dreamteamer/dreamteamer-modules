@@ -6,7 +6,7 @@ import { test, describe } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
-import { workspace, writeProof } from "../helpers.ts"
+import { workspace, writeProof, ENGINE_COMMANDS } from "../helpers.ts"
 
 describe("large --json answers arrive whole through a pipe", () => {
   test("dt prove --list --json: a proof whose description alone is 250,000 characters", () => {
@@ -46,7 +46,8 @@ describe("large --json answers arrive whole through a pipe", () => {
     )
     const missing = JSON.parse(r.stdout)
     const commands = missing.filter(m => String(m.ref ?? m).startsWith("commands/"))
-    assert.equal(commands.length, n)
+    // the workspace's n, plus the commands the engine itself ships (its setup commands, since 0.57.0)
+    assert.equal(commands.length, n + ENGINE_COMMANDS.length)
     assert.ok(
       JSON.stringify(missing).includes(`listing-grows-${String(n - 1).padStart(4, "0")}`),
       "the last entry was cut"

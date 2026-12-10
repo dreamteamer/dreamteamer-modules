@@ -21,6 +21,8 @@ import { spawn, execFileSync } from "node:child_process"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import { createRequire } from "node:module"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
 const IMAGE = "stickerdaniel/linkedin-mcp-server:latest"
 const PROFILE = path.join(os.homedir(), ".linkedin-mcp")
@@ -71,20 +73,39 @@ const release = () => {
   }
 }
 
-/** read one key from the nearest ancestor .env — the workspace convention for machine config */
-function readEnvFile(key: string): string | null {
-  let dir = process.cwd()
-  for (let i = 0; i < 6; i++) {
-    const f = path.join(dir, ".env")
-    if (fs.existsSync(f)) {
-      const m = fs.readFileSync(f, "utf8").match(new RegExp(`^${key}=(.*)$`, "m"))
-      if (m) return m[1].trim().replace(/^["']|["']$/g, "")
+/**
+ * One setting: a non-empty process value, else the engine's layered value — this workspace's .env, then the user
+ * file (cr-dt-012) — read by the workspace's engine, never by opening .env here. The workspace is the nearest folder
+ * holding package-lock.json above the current folder or this script. With no engine to load, it stops: a value it
+ * cannot read is not a value it may guess.
+ */
+async function setting(key: string): Promise<string | null> {
+  const own = process.env[key]
+  if (own !== undefined && own.trim() !== "") return own
+  const up = (from: string) => {
+    for (let d = path.resolve(from); ; d = path.dirname(d)) {
+      if (fs.existsSync(path.join(d, "package-lock.json"))) return d
+      if (path.dirname(d) === d) return null
     }
-    const up = path.dirname(dir)
-    if (up === dir) break
-    dir = up
   }
-  return null
+  const here = path.dirname(fileURLToPath(import.meta.url))
+  const root = up(process.cwd()) ?? up(here)
+  if (!root) throw new Error(`no workspace above ${process.cwd()} (no package-lock.json): ${key} cannot be read`)
+  const errors: string[] = []
+  for (const from of [path.join(root, "package.json"), import.meta.url]) {
+    try {
+      const entry = createRequire(from).resolve("dreamteamer")
+      const dt = await import(pathToFileURL(entry).href)
+      if (typeof dt.layeredEnv !== "function") throw new Error("this engine has no layeredEnv")
+      return dt.layeredEnv({ root }, process.env).get(key)?.value ?? null
+    } catch (e) {
+      errors.push(String(e.message).split("\n")[0])
+    }
+  }
+  throw new Error(
+    `cannot load the dreamteamer engine from ${root} to read ${key}: ${[...new Set(errors)].join("; ")} — install ` +
+      "it in the workspace: npm install dreamteamer (or the workspace's own install, such as npm ci)"
+  )
 }
 
 // ---------- doctor: answer "is the session alive" from disk, spending no LinkedIn request --------
@@ -215,8 +236,8 @@ interface RpcMessage {
 // ---------- one container, N calls ---------------------------------------------------------------
 async function runBatch(calls: Call[]) {
   // USER_AGENT exists to reduce anti-scraping detection: the session is minted on the host and used
-  // from a Linux container. Set LINKEDIN_USER_AGENT in .env to the browser the session came from.
-  const ua = process.env.LINKEDIN_USER_AGENT || readEnvFile("LINKEDIN_USER_AGENT")
+  // from a Linux container. Set LINKEDIN_USER_AGENT (dt env set LINKEDIN_USER_AGENT) to the browser the session came from.
+  const ua = await setting("LINKEDIN_USER_AGENT")
   if (!ua) console.error("[li] no LINKEDIN_USER_AGENT set — see the skill; this may raise detection")
   const args = [
     "run",

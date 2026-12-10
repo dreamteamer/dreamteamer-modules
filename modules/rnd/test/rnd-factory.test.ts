@@ -555,17 +555,65 @@ describe("0.3.0 — one persona collection", () => {
       "no descriptor still names a dropped collection"
     )
   })
-  test("user stories and journeys point their personas at rnd/personas, and personas lists them back", () => {
-    const stories = load("collections/rnd/user-stories.collection.yaml").fields
-    const journeys = load("collections/rnd/user-journeys.collection.yaml").fields
-    assert.equal(stories.personas.type, "rnd/personas")
-    assert.equal(stories.personas.many, true)
-    assert.equal(journeys.personas.type, "rnd/personas")
-    assert.equal(journeys.personas.many, true)
+  test("user stories and journeys name their user_roles in rnd/personas, and personas lists them back (cr-rnd-006)", () => {
+    const sd = load("collections/rnd/user-stories.collection.yaml")
+    const jd = load("collections/rnd/user-journeys.collection.yaml")
+    for (const [what, d] of [
+      ["stories", sd],
+      ["journeys", jd],
+    ] as const) {
+      const u = d.fields.user_roles
+      assert.ok(u, `${what} has user_roles`)
+      assert.equal(u.type, "rnd/personas")
+      assert.equal(u.many, true)
+      assert.equal(u.title, "User roles")
+      assert.equal(d.fields.personas, undefined, `${what} no longer has personas`)
+      assert.ok(d.display.list.columns.includes("user_roles"), `${what} list shows user_roles`)
+      assert.ok(!d.display.list.columns.includes("personas"), `${what} list names no personas`)
+    }
+    assert.deepEqual(sd.display.list.columns, ["name", "user_roles", "last_modified", "status", "tags"])
+    assert.deepEqual(jd.display.list.columns, ["name", "user_roles", "description"])
     assert.equal(f.user_stories.type, "rnd/user-stories")
-    assert.equal(f.user_stories.mirror_of, "personas")
+    assert.equal(f.user_stories.mirror_of, "user_roles")
     assert.equal(f.journeys.type, "rnd/user-journeys")
-    assert.equal(f.journeys.mirror_of, "personas")
+    assert.equal(f.journeys.mirror_of, "user_roles")
+  })
+  test("a journey step may carry branch, optional, after caption; the step's own persona stays (cr-rnd-006)", () => {
+    const steps = load("collections/rnd/user-journeys.collection.yaml").fields.steps
+    const b = steps.fields.branch
+    assert.ok(b, "steps.fields.branch exists")
+    assert.equal(b.type, "string")
+    assert.equal(b.required, undefined)
+    const keys = Object.keys(steps.fields)
+    assert.equal(keys.indexOf("branch"), keys.indexOf("caption") + 1, "branch comes right after caption")
+    assert.match(steps.description, /`branch` labels the decision that leads into a step/)
+    assert.equal(steps.fields.persona.type, "rnd/personas")
+  })
+  test("UPDATING names the rename-field route, then relations rebuild, and the package script (cr-rnd-006)", () => {
+    const text = fs.readFileSync(path.join(RND, "UPDATING.md"), "utf8")
+    // the release that ships it: 0.13.0, found by its heading (0.14.0, cr-rnd-005, sits above it since)
+    const first = text.split(/\n## /).find(s => /^0\.13\.0 — /.test(s)) ?? ""
+    assert.match(first, /^0\.13\.0 — .*cr-rnd-006/, "UPDATING has the section of the release that ships it")
+    const order = [
+      "rename-field rnd/user-stories --name personas --to user_roles",
+      "rename-field rnd/user-journeys",
+      "dreamteamer update @dreamteamer/rnd",
+      "relations rebuild rnd/personas",
+    ].map(s => first.indexOf(s))
+    assert.ok(
+      order.every(i => i >= 0),
+      `each step is named: ${order}`
+    )
+    assert.deepEqual(
+      [...order].sort((a, b) => a - b),
+      order,
+      "in this order"
+    )
+    assert.match(first, /migrate-user-roles/)
+    assert.match(first, /npm install --save-exact/)
+    const readme = fs.readFileSync(path.join(RND, "README.md"), "utf8")
+    assert.match(readme, /`user_roles`/)
+    assert.match(readme, /`branch`/)
   })
   test("the migration script ships in bin/ and the list view shows the kind", () => {
     assert.ok(fs.existsSync(path.join(RND, "dist", "bin", "migrate-personas.js")))

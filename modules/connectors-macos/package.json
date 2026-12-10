@@ -1,6 +1,6 @@
 {
 	"name": "@dreamteamer/connectors-macos",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"description": "Apple Voice Memos into the recordings inbox on a Mac, through one prebuilt helper granted Full Disk Access; optional automatic intake on one Mac.",
 	"license": "Apache-2.0",
 	"type": "module",
@@ -28,12 +28,13 @@
 		"!helper/slices",
 		"!helper/assemble.ts",
 		"commands",
+		"env-items",
 		"skills"
 	],
 	"dreamteamer": {
 		"title": "macOS connector",
 		"description": "Copies new Voice Memos into the recordings inbox (`/fetch-voice-memos`); automatic intake is off until a person says.",
-		"engine": ">=0.50.0",
+		"engine": ">=0.57.0",
 		"ignore": [
 			"helper"
 		],
