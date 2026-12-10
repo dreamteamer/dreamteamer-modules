@@ -40,6 +40,7 @@ import { layout, workspaceFiles, workspaceKey } from "../lib/voiceMemos/paths.ts
 after(cleanupSandboxes)
 const lines = (text: string) => text.split("\n").filter(Boolean)
 const SPACED = "  export VOICE_MEMOS_FOLDER =  Meetings  \n"
+const FILE_LINE = "export VOICE_MEMOS_FOLDER=Meetings\n"
 
 describe("one reader for the setting", () => {
   test("a line with spaces around the `=`, `export` in front, quotes or none", () => {
@@ -51,14 +52,18 @@ describe("one reader for the setting", () => {
     assert.equal(folderLine("OTHER_VOICE_MEMOS_FOLDER=Meetings"), undefined)
   })
 
-  test("the doctor reads the workspace's .env line as the step and the tool do, spaces and all", () => {
+  test("the doctor reads the workspace's .env line as the step does: through the engine", () => {
     const sb = sandbox()
+    // cr-dt-012: the line is read by the engine's layered reader, the one parse every reader shares; a line the
+    // engine does not read (spaces around the `=`) is no setting for this package either
     fs.writeFileSync(path.join(sb.dir, ".env"), SPACED)
+    assert.equal(folderSetting({ env: {}, root: sb.dir }), null)
+    fs.writeFileSync(path.join(sb.dir, ".env"), FILE_LINE)
     assert.equal(folderSetting({ env: {}, root: sb.dir }), "Meetings")
-    // the engine's environment does not carry the spaced line; the doctor still reads it from the file
+    // the doctor's environment (sb.env) does not carry the key; the doctor reads it through the engine as well
     const rows = inspect({ root: sb.dir, env: sandboxed({ ...sb.env }) }, { platform: "darwin" }).checks
     const folder = rows.find(r => r.id === "macos.voice-memos-folder")
-    // 0.3.0's row names the folder as the setting chose it (spec 23.4): "(default)" only when the line is unset
+    // 0.4.0's row names the folder as the setting chose it (spec 23.4): "(default)" only when the line is unset
     assert.equal(folder?.detail, "Meetings (not read yet)")
   })
 })
@@ -108,7 +113,7 @@ describe("line 9: the setting's three values (amendment A, spec 23.1)", () => {
 })
 
 describe("the command, run by hand", { skip: macOnly }, () => {
-  // Release 1's bash tool read the setting itself; 0.3.0's node command (cr-modules-020 Task 5) is the step, so it
+  // Release 1's bash tool read the setting itself; 0.4.0's node command (cr-modules-020 Task 5) is the step, so it
   // reads it in the same one place: the process's variable, then the workspace's .env. `--folder` is gone.
   const byHand = async (
     sb: ReturnType<typeof sandbox>,
@@ -145,7 +150,7 @@ describe("the command, run by hand", { skip: macOnly }, () => {
     return { sb, ws }
   }
 
-  test("it reads VOICE_MEMOS_FOLDER itself: the process's variable, then the workspace's .env, spaces and all", async () => {
+  test("it reads VOICE_MEMOS_FOLDER itself: the process's variable, then the workspace's .env (through the engine)", async () => {
     const { sb, ws } = handMac()
     const unset = await byHand(sb, ws, ["--dry-run"])
     assert.equal(unset.code, 0, unset.err)
@@ -153,7 +158,7 @@ describe("the command, run by hand", { skip: macOnly }, () => {
     const own = await byHand(sb, ws, ["--dry-run"], { VOICE_MEMOS_FOLDER: "Personal" })
     assert.equal(own.code, 0, own.err)
     assert.match(own.out, / · folder: Personal · /, "the process's VOICE_MEMOS_FOLDER was not honoured")
-    fs.writeFileSync(path.join(ws, ".env"), "  export VOICE_MEMOS_FOLDER =  Personal  \n")
+    fs.writeFileSync(path.join(ws, ".env"), 'export VOICE_MEMOS_FOLDER=" Personal "\n')
     const file = await byHand(sb, ws, ["--dry-run"])
     assert.equal(file.code, 0, file.err)
     assert.match(file.out, / · folder: Personal · /, "the workspace's VOICE_MEMOS_FOLDER was not honoured")

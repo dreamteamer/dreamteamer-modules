@@ -1,16 +1,16 @@
 // HELD-OUT (cr-dt-012, rnd/tests dreamteamer-modules/cr-dt-012-h9-inbox-folders-shapes-through-resolve).
 //
 // INBOX_FOLDERS holding two folders separated by a comma, two folders on two lines, one folder whose name has a
-// space, and '~/Inbox Root' is read by dt-voice-memos through connectors-macos' envValue.js as the engine lists it,
-// in a workspace whose dreamteamer.vars does not declare INBOX_FOLDERS. dt-voice-memos copies into
-// <first folder>/meeting-recordings in every case (the same first folder recordings' own reader lists first), never
+// space, and '~/Inbox Root' is read by connectors-macos' envValue.js and its Voice Memos inbox reader as the engine
+// lists it, in a workspace whose dreamteamer.vars does not declare INBOX_FOLDERS. The inbox reader (0.4.0's; 0.3.0's
+// shell tool is gone) files into <first folder>/meeting-recordings in every case (the same first folder recordings' own reader lists first), never
 // splits the folder with a space, expands ~ to the home, never reads "no inbox", never asks for a vars entry and
 // never writes into a folder named literally '~'. envValue.js exits 0 and prints the layered value byte for byte, as
 // dt env lists it (source user). The space case reads the same from the workspace .env as from the user file.
 // Written by the test stage from the record's steps and expected; the builder never read it.
 //
 // A throwaway workspace with recordings and connectors-macos installed, folders and a home of its own under
-// DT_TEST_HOME, a synthetic Voice Memos store, a stand-in osascript and no helper.
+// DT_TEST_HOME, a stand-in osascript and no helper.
 import { test, describe, after } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
@@ -19,19 +19,15 @@ import { spawnSync } from "node:child_process"
 import { cleanup, run } from "../helpers/workspace.ts"
 import { assertTempHome, tempHome } from "../helpers/tempHome.ts"
 import { layeredWorkspace, userHome, spawnEnv, standIn } from "../helpers/layered.ts"
-import { fixtureStore } from "../../modules/connectors-macos/test/helpers.ts"
+import { voiceMemosReads } from "../helpers/voiceMemosReads.ts"
 
 after(cleanup)
-
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-const darwinOnly = { skip: process.platform !== "darwin" && "dt-voice-memos runs on macOS only" }
 
 describe("cr-dt-012 h9-inbox-folders-shapes-through-resolve", () => {
   assertTempHome()
   const root = layeredWorkspace(["recordings", "connectors-macos"], { env: "", dropVars: ["INBOX_FOLDERS"] })
   const pkgOf = (m: string) => path.join(root, "node_modules", "@dreamteamer", m)
   const envValueJs = path.join(pkgOf("connectors-macos"), "dist", "lib", "envValue.js")
-  const tool = path.join(pkgOf("connectors-macos"), "dist", "bin", "dt-voice-memos")
   const detect = path.join(root, ".dreamteamer", "skills", "ingesting-recordings", "bin", "detect.mjs")
   const base = tempHome("h9-")
   const bin = path.join(base, "bin")
@@ -79,23 +75,12 @@ describe("cr-dt-012 h9-inbox-folders-shapes-through-resolve", () => {
     assert.doesNotMatch(fs.readFileSync(path.join(root, ".env"), "utf8"), /INBOX_FOLDERS/)
   })
 
-  const voiceMemos = (home: string, label: string) => {
-    const store = path.join(base, `store-${label}`)
-    fixtureStore(store)
-    return spawnSync(tool, [], {
-      cwd: root,
-      encoding: "utf8",
-      env: spawnEnv(home, {
-        PATH,
-        ...TMP,
-        VOICE_MEMOS_STORE: store,
-        VOICE_MEMOS_STATE: path.join(base, `state-${label}`, "copied.tsv"),
-        VOICE_MEMOS_HELPER_DIR: path.join(base, "no-helper"),
-      }),
-    })
-  }
+  // connectors-macos 0.4.0 files only what its frozen helper copied (cr-modules-020), so its inbox reader, the one
+  // the step files through, is asked which folder it files into, where 0.3.0's shell tool copied from a test store
+  const voiceMemosInbox = (home: string) =>
+    voiceMemosReads(pkgOf("connectors-macos"), root, spawnEnv(home, { PATH, ...TMP })).inbox
 
-  for (const [i, c] of CASES.entries()) {
+  for (const c of CASES) {
     describe(c.name, () => {
       const home = userHome([c.line])
       if (c.name === "a ~ path") fs.mkdirSync(path.join(home, "Inbox Root"), { recursive: true })
@@ -118,22 +103,11 @@ describe("cr-dt-012 h9-inbox-folders-shapes-through-resolve", () => {
         assert.equal(r.stdout, `${c.value}\n`)
       })
 
-      test("dt-voice-memos copies into <first folder>/meeting-recordings", darwinOnly, () => {
-        const r = voiceMemos(home, `case${i}`)
-        const out = r.stdout + r.stderr
-        assert.equal(r.status, 0, out)
-        assert.doesNotMatch(out, /no inbox/)
-        assert.doesNotMatch(out, /dreamteamer\.vars|declare it/)
-        const dest = path.join(c.dest(home), "meeting-recordings")
-        assert.match(r.stdout, new RegExp(`into ${esc(dest)}$`, "m"), out)
-        assert.ok(fs.existsSync(dest) && fs.readdirSync(dest).length >= 1, `nothing was copied into ${dest}:\n${out}`)
+      test("the Voice Memos inbox reader files into <first folder>/meeting-recordings", () => {
+        const inbox = voiceMemosInbox(home)
+        assert.equal(inbox, c.dest(home), "not the first folder, or ~ not expanded")
         assert.ok(!fs.existsSync(path.join(root, "~")), "a folder named literally '~' was made in the workspace")
         assert.ok(!fs.existsSync(path.join(base, "~")), "a folder named literally '~' was made")
-        if (c.name === "one folder whose name has a space")
-          assert.ok(!fs.existsSync(path.join(base, "Shared")), "the folder with a space was split")
-        if (c.name.startsWith("two folders"))
-          assert.ok(!fs.existsSync(path.join(second, "meeting-recordings")), "the second folder was copied into")
-        fs.rmSync(dest, { recursive: true, force: true })
       })
 
       if (c.name !== "a ~ path")
@@ -152,7 +126,7 @@ describe("cr-dt-012 h9-inbox-folders-shapes-through-resolve", () => {
 
   describe("the space case with the value in the workspace .env instead of the user file", () => {
     const home = userHome(null)
-    test("envValue.js and dt-voice-memos read the same as from the user file", () => {
+    test("envValue.js and the Voice Memos inbox reader read the same as from the user file", () => {
       const envFile = path.join(root, ".env")
       fs.writeFileSync(envFile, `INBOX_FOLDERS="${spaced}"\n`)
       try {
@@ -167,13 +141,7 @@ describe("cr-dt-012 h9-inbox-folders-shapes-through-resolve", () => {
         })
         assert.equal(v.status, 0, v.stderr)
         assert.equal(v.stdout, `${spaced}\n`)
-        if (process.platform !== "darwin") return
-        const r = voiceMemos(home, "dotenv")
-        assert.equal(r.status, 0, r.stdout + r.stderr)
-        const dest = path.join(spaced, "meeting-recordings")
-        assert.match(r.stdout, new RegExp(`into ${esc(dest)}$`, "m"))
-        assert.ok(fs.readdirSync(dest).length >= 1)
-        assert.ok(!fs.existsSync(path.join(base, "Shared")), "the folder with a space was split")
+        assert.equal(voiceMemosInbox(home), spaced, "the inbox reader did not read the workspace .env's folder")
       } finally {
         fs.writeFileSync(envFile, "")
       }

@@ -2,7 +2,7 @@
 // node_modules/dreamteamer moved aside after compile — each module script that reads an env key through the engine
 // exits non-zero with one plain message that names the engine and how to install it (`npm install dreamteamer` in
 // the workspace), prints no stack trace and starts nothing. Covers the calendar fetch, the LinkedIn scraper, the
-// transcriber, envValue, folderSetting, dt-voice-memos, perspective's inventory and the recordings scan. Everything
+// transcriber, envValue, folderSetting, the Voice Memos step, perspective's inventory and the recordings scan. Everything
 // runs in a throwaway workspace and a home of its own under DT_TEST_HOME.
 import { test, describe, after } from "node:test"
 import assert from "node:assert/strict"
@@ -34,8 +34,17 @@ describe("cr-dt-012 t9 no-engine-install-hint: a module script with no engine sa
   fs.mkdirSync(path.join(home, ".linkedin-mcp"), { recursive: true }) // the profile a login left
   const bin = path.join(base, "bin")
   const started = path.join(base, "started.txt")
-  for (const tool of ["uv", "docker", "osascript", "sqlite3"])
+  for (const tool of ["uv", "docker", "osascript", "sqlite3", "launchctl"])
     standIn(bin, tool, `#!/bin/sh\necho ${tool} >> "${started}"\nexit 0\n`)
+  // connectors-macos 0.4.0's step (cr-modules-020) skips a Mac with no helper placed; a copy of the package's own
+  // pinned helper is placed in this home so the step reaches its settings, and is never started
+  const placed = path.join(home, "Library", "Application Support", "dreamteamer-connectors-macos", "helper")
+  fs.mkdirSync(placed, { recursive: true })
+  fs.copyFileSync(
+    path.join(root, "node_modules", "@dreamteamer", "connectors-macos", "helper", "dt-voice-memos-helper"),
+    path.join(placed, "dt-voice-memos-helper")
+  )
+  fs.chmodSync(path.join(placed, "dt-voice-memos-helper"), 0o755)
   const pkg = (m: string, ...rest: string[]) => path.join(root, "node_modules", "@dreamteamer", m, "dist", ...rest)
   const skill = (s: string, f: string) => path.join(root, ".dreamteamer", "skills", s, "bin", f)
   const env = spawnEnv(home, {
@@ -55,7 +64,11 @@ describe("cr-dt-012 t9 no-engine-install-hint: a module script with no engine sa
       [process.execPath, pkg("connectors-macos", "lib", "envValue.js"), "INBOX_FOLDERS", root],
     ],
     ["folderSetting.js", [process.execPath, pkg("connectors-macos", "lib", "folderSetting.js"), root]],
-    ["dt-voice-memos --dry-run", [pkg("connectors-macos", "bin", "dt-voice-memos"), "--dry-run"], { darwin: true }],
+    [
+      "voice-memos-step.js --dry-run",
+      [process.execPath, pkg("connectors-macos", "bin", "voice-memos-step.js"), "--dry-run"],
+      { darwin: true },
+    ],
     [
       "inventory.mjs",
       [

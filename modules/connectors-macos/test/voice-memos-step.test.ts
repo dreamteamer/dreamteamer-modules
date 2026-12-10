@@ -172,7 +172,7 @@ describe("the step's own arguments", () => {
     assert.deepEqual(parseArgs(["--dry-run"]), { dryRun: true, since: null })
     assert.deepEqual(parseArgs(["--since", "2026-11-17", "--dry-run"]), { dryRun: true, since: "2026-11-17" })
   })
-  test("anything else is refused: --folder (gone in 0.3.0), an unknown flag, the tool's verbs, a flag without its value, a date that is not one", () => {
+  test("anything else is refused: --folder (gone in 0.4.0), an unknown flag, the tool's verbs, a flag without its value, a date that is not one", () => {
     for (const argv of [
       ["--folder", "Meetings"],
       ["--verbose"],
@@ -645,6 +645,7 @@ describe("the package ships the step, built", () => {
       "!helper/slices",
       "!helper/assemble.ts",
       "commands",
+      "env-items",
       "skills",
     ])
     assert.deepEqual(Object.keys(pkg.scripts), ["prepack"])
@@ -656,6 +657,7 @@ describe("the package ships the step, built", () => {
       "dist/lib/voiceMemos/filing.js",
       "dist/lib/voiceMemos/intake.js",
       "helper/helper.lock.json",
+      "env-items/VOICE_MEMOS_PERSONAL_MARKER.item.yaml",
     ])
       assert.ok(files.includes(f), `the tarball does not ship ${f}`)
     assert.ok(!files.some(f => f.startsWith("bin/")), "the source folder ships beside its build")

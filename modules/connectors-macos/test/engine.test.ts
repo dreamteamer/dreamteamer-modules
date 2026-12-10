@@ -1,4 +1,4 @@
-// CONNECTORS-MACOS 0.3.0: the copy engine and its one list (spec section 9; acceptance lines 6, 7, 8, 10, 14, and
+// CONNECTORS-MACOS 0.4.0: the copy engine and its one list (spec section 9; acceptance lines 6, 7, 8, 10, 14, and
 // the readers of lines 16 and 21).
 //
 // Every run is on a temporary home with a synthetic store; the helper is the logic variant, started by the

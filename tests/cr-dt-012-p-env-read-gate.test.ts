@@ -34,7 +34,8 @@ test("on this tree the gate exits 0, and its one exemption is docker-workspaces'
 
 test("the scan set is every package's shipped source: lib, src, bin, skills and scripts, never test/ or docs/", () => {
   const set = scanSet(ROOT)
-  assert.ok(set.includes("modules/connectors-macos/bin/dt-voice-memos"), "an extensionless shell tool is scanned")
+  assert.ok(set.includes("modules/connectors-macos/lib/voiceMemos/folder.ts"), "connectors-macos' readers are scanned")
+  assert.ok(set.includes("modules/connectors-macos/bin/voice-memos-step.ts"))
   assert.ok(set.includes("modules/connectors-google-workspace/skills/fetching-meetings/bin/gcal.mts"))
   assert.ok(set.includes("modules/perspective/skills/running-retrospectives/lib/workspace.mts"))
   assert.ok(set.includes("modules/proofs/src/prove.ts"))

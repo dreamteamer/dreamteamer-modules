@@ -1,3 +1,5 @@
+# The unit's tools row reads launchctl (with afinfo, which ships with macOS beside it), so the item names that check:
+# one requirement, one row.
 name: launchctl
 description: Starts the helper as a one-shot launchd job, and loads the automatic-intake agent when a person says.
 kind: tool
@@ -6,4 +8,5 @@ needed_by: [skills/importing-voice-memos]
 os: [darwin]
 tool:
   name: launchctl
+check: macos.tools
 instructions: It ships with macOS at /bin/launchctl; put /bin on PATH.

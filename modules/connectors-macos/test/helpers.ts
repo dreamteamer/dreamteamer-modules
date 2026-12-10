@@ -19,7 +19,7 @@ import { C as cUnder, launchAgents } from "../lib/voiceMemos/paths.ts"
 
 export const MODULE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 /**
- * Release 1's helper source (0.1.x and 0.2.0 built it on the Mac; 0.3.0 retires it), kept as a test fixture so a test
+ * Release 1's helper source (0.1.x and 0.2.0 built it on the Mac; 0.4.0 retires it), kept as a test fixture so a test
  * can put a real 0.2.0-shaped helper on a temporary home. Never shipped: the package's `files` leave test/ out.
  */
 export const HELPER_SOURCE = path.join(MODULE, "test", "fixtures", "voice-memos-helper-0.2.0.swift")

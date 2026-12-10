@@ -2,7 +2,7 @@
 //
 // 1. Places the package's helper at C/helper/dt-voice-memos-helper ONLY when nothing is there: copied to a `.part`
 //    beside it, its sha256 checked against the lock, put in place with a hard link that fails if a file is there.
-//    A helper already there that equals the lock is never touched; one that differs is refused, and 0.3.0 has no
+//    A helper already there that equals the lock is never touched; one that differs is refused, and 0.4.0 has no
 //    verb that replaces it. No compiler, no signer, no child process: the binary ships built.
 // 2. Prints its path, its full sha256, the sentence to compare it with the README at the release tag, what the grant
 //    exposes, and the grant steps.
@@ -10,9 +10,9 @@
 //    a count, and the mismatch line when the agent reads another folder.
 // 4. Finds what 0.1.x and 0.2.0 left (lib/voiceMemos/legacy.ts), names each with the setting that pointed there,
 //    says the order (grant the new helper, read with it, then retire the old), warns that every workspace on this Mac
-//    must be on 0.3.0 first, and asks `RETIRE` only after the new helper has read the store here (or with
+//    must be on 0.4.0 first, and asks `RETIRE` only after the new helper has read the store here (or with
 //    `--retire-now`); `FORGET` for the old list and note only once this workspace has taken their ids in. On a Mac
-//    with an earlier helper and no VOICE_MEMOS_FOLDER it says 0.3.0 reads Meetings, and how to keep every folder.
+//    with an earlier helper and no VOICE_MEMOS_FOLDER it says 0.4.0 reads Meetings, and how to keep every folder.
 // 5. Says the next steps. It never switches automatic intake on, and never edits .env.
 //
 // Refuses off a Mac and when HOME is not the account's home (9.1). A typed word is read only from a terminal.
@@ -195,7 +195,7 @@ export async function setup(o: SetupOptions): Promise<number> {
       break
     case "differs":
       say(
-        `the file at ${helper} is not the helper this package pins (sha256 ${pinned}), so every run refuses it; 0.3.0 does not replace a placed helper. A person removes that file and its Full Disk Access entry, then runs setup again.`
+        `the file at ${helper} is not the helper this package pins (sha256 ${pinned}), so every run refuses it; 0.4.0 does not replace a placed helper. A person removes that file and its Full Disk Access entry, then runs setup again.`
       )
       code = 4
       break
@@ -236,11 +236,11 @@ export async function setup(o: SetupOptions): Promise<number> {
       )
     if (setting === null)
       say(
-        `0.2.0 read every Voice Memos folder when ${FOLDER_SETTING} was unset; 0.3.0 reads the folder Meetings. To keep every folder, add this line to the workspace's .env: ${FOLDER_SETTING}="${EVERY_FOLDER}" (setup changes no .env).`
+        `0.2.0 read every Voice Memos folder when ${FOLDER_SETTING} was unset; 0.4.0 reads the folder Meetings. To keep every folder, add this line to the workspace's .env: ${FOLDER_SETTING}="${EVERY_FOLDER}" (setup changes no .env).`
       )
     say(
       "the order: grant the new helper, run /fetch-voice-memos --dry-run until it exits 0, and only then remove the old entry and type RETIRE here.",
-      "before RETIRE: every workspace on this Mac that has the connector must be on 0.3.0 first, or its next run will build the old helper again."
+      "before RETIRE: every workspace on this Mac that has the connector must be on 0.4.0 first, or its next run will build the old helper again."
     )
     if (!o.retireNow && !newHelperRead(h))
       say(

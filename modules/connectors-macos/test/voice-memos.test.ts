@@ -1,5 +1,5 @@
 // CONNECTORS-MACOS: `npx dt-voice-memos` copies new Voice Memos into the recordings inbox. Release 1's file, ported to
-// 0.3.0's node command (cr-modules-020 Task 5): the bash tool is gone, so its cases run `run()` of
+// 0.4.0's node command (cr-modules-020 Task 5): the bash tool is gone, so its cases run `run()` of
 // bin/dt-voice-memos.ts in this process, on a temporary home with a synthetic store, the helper's logic played by the
 // logic variant behind the stand-in launcher (test/fakeMac.ts). The shipped helper is never started.
 //

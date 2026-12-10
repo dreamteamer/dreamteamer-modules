@@ -13,7 +13,7 @@
 //   uninstall [--discard-spool] [--this-mac]     a person, typed word UNINSTALL (lib/voiceMemos/uninstall.ts)
 //   tick --workspace-key <key>                   the agent's entry, undocumented (bin/voice-memos-tick.ts)
 //
-// `setup --replace-helper` and `harden --resign` answer that they are not in 0.3.0. No verb prints a memo's title.
+// `setup --replace-helper` and `harden --resign` answer that they are not in 0.4.0. No verb prints a memo's title.
 import fs from "node:fs"
 import path from "node:path"
 import readline from "node:readline"
@@ -32,6 +32,7 @@ import { home as homeOf, layout, workspaceFiles, workspaceKey } from "../lib/voi
 import type { Launcher } from "../lib/voiceMemos/launcher.ts"
 import type { HardwareReader } from "../lib/voiceMemos/machine.ts"
 import { errorLine } from "../lib/voiceMemos/errors.ts"
+import { NoEngine } from "../lib/voiceMemos/layers.ts"
 
 type Env = Record<string, string | undefined>
 interface Sink {
@@ -198,7 +199,7 @@ export async function run(argv: string[], o: RunOptions = {}): Promise<number> {
         if (a === "--retire-now") retireNow = true
         else if (a === "--replace-helper") {
           err.write(
-            "setup --replace-helper is not in 0.3.0: there is one helper version, and a placed helper is never replaced; nothing was changed\n"
+            "setup --replace-helper is not in 0.4.0: there is one helper version, and a placed helper is never replaced; nothing was changed\n"
           )
           return 2
         } else {
@@ -251,7 +252,7 @@ export async function run(argv: string[], o: RunOptions = {}): Promise<number> {
     case "harden": {
       if (rest[0] === "--resign") {
         err.write(
-          "harden --resign is gone in 0.3.0: the helper ships signed with the hardened runtime, and signing it again would change its sha256 and void its grant. npx dt-voice-memos setup places the package's helper; nothing was changed\n"
+          "harden --resign is gone in 0.4.0: the helper ships signed with the hardened runtime, and signing it again would change its sha256 and void its grant. npx dt-voice-memos setup places the package's helper; nothing was changed\n"
         )
         return 2
       }
@@ -403,6 +404,11 @@ if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.
   run(process.argv.slice(2)).then(
     code => process.exit(code),
     e => {
+      // no engine to read the settings through (cr-dt-012 h10): one line saying how to install it, and nothing copied
+      if (e instanceof NoEngine) {
+        process.stderr.write(`voice memos: ${e.message.split("\n")[0]}; nothing was copied\n`)
+        process.exit(2)
+      }
       process.stderr.write(`dt-voice-memos: ${errorLine(e)}\n`)
       process.exit(1)
     }

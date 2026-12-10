@@ -14,7 +14,7 @@ import { home as homeOf, workspaceFiles } from "./paths.ts"
 import type { MachineState } from "./machine.ts"
 
 export const INTAKE_FILE = "voice-memos-intake.json"
-export const BY = "dt-voice-memos 0.3.0"
+export const BY = "dt-voice-memos 0.4.0"
 
 export interface Holder {
   mac: string

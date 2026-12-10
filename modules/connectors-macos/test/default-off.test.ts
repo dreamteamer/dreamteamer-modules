@@ -1,4 +1,4 @@
-// CONNECTORS-MACOS 0.3.0, acceptance line 25 (amendment A, spec 23.4, last bullet): automatic intake is off by
+// CONNECTORS-MACOS 0.4.0, acceptance line 25 (amendment A, spec 23.4, last bullet): automatic intake is off by
 // default. A fresh install, `dt compile`, `dt doctor`, `setup`, `setup` over a 0.2.0 helper and a reinstall over an
 // installed copy leave no agent loaded and no agent plist, and `auto status` reads `off on this Mac`, until a person
 // runs `auto on`. (`setup` runs in this process, with the user database's home injected: run as a child it would

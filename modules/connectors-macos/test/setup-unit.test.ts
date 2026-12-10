@@ -1,4 +1,4 @@
-// CONNECTORS-MACOS 0.3.0: the setup unit `macos-voice-memos`, what `dt doctor` and `dt status` say (cr-modules-020
+// CONNECTORS-MACOS 0.4.0: the setup unit `macos-voice-memos`, what `dt doctor` and `dt status` say (cr-modules-020
 // Task 6; spec 18 as amended by 23.4). Acceptance line 16 (each row in each state; Login Items from a stand-in that
 // answers in Task 0's captured format; the folder row names only this workspace's folder; reading starts no helper,
 // opens no file of the store and asks nothing; `dt status` prints one line) and 18 (off a Mac, and without the
@@ -144,7 +144,7 @@ function autoOn(m: Mac, over: Record<string, unknown> = {}) {
       on: true,
       folder: "Meetings",
       marker: "Personal",
-      version: "0.3.0",
+      version: "0.4.0",
       node: process.execPath,
       workspace: "ws",
       ...over,
@@ -157,7 +157,7 @@ function intake(m: Mac, holder: { mac: string; name: string } | null | "broken")
   if (holder === "broken") return fs.writeFileSync(file, "<<<<<<< HEAD\n{\n")
   fs.writeFileSync(
     file,
-    JSON.stringify({ holder: holder && { ...holder, since: "2026-12-01T09:00:00.000Z", by: "dt-voice-memos 0.3.0" } }) +
+    JSON.stringify({ holder: holder && { ...holder, since: "2026-12-01T09:00:00.000Z", by: "dt-voice-memos 0.4.0" } }) +
       "\n"
   )
 }
@@ -218,7 +218,7 @@ describe("line 18: off a Mac, and without the connector", () => {
 // ── line 16: each row in each state ───────────────────────────────────────────────────────────────
 
 describe("line 16: each row in each state", { skip: macOnly }, () => {
-  test("line 16: a Mac that never ran 0.3.0: helper missing with setup; every other row says what it can; all well formed", () => {
+  test("line 16: a Mac that never ran 0.4.0: helper missing with setup; every other row says what it can; all well formed", () => {
     const m = mac()
     fs.rmSync(layout(m.sb.home).helperDir, { recursive: true, force: true })
     const rows = rowsOf(m, {}, {}, { pinned: pinnedSha256() })
@@ -286,7 +286,7 @@ describe("line 16: each row in each state", { skip: macOnly }, () => {
     assert.ok(old.detail.includes(`an earlier helper at ${LEGACY.helper(m.sb.home)} (found at the default path)`))
     assert.ok(old.detail.includes(LEGACY.list(m.sb.home)))
     assert.match(old.fix ?? "", /voice-memos-helper/)
-    assert.match(old.fix ?? "", /every workspace on this Mac to 0\.3\.0/)
+    assert.match(old.fix ?? "", /every workspace on this Mac to 0\.4\.0/)
     assert.match(old.fix ?? "", /RETIRE/)
     fs.rmSync(LEGACY.helper(m.sb.home))
     const list = row(rowsOf(m), "macos.old-helper")

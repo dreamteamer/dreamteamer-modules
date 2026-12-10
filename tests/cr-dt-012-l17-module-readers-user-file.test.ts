@@ -1,7 +1,7 @@
 // cr-dt-012 l17-module-readers-user-file (acceptance line 17): with INBOX_FOLDERS, TRANSCRIPTION_HOME,
 // VOICE_MEMOS_FOLDER, WORK_CALENDARS, LINKEDIN_USER_AGENT and FILES_FOLDER held only in the user file — the
 // workspace .env holds none of them, and its dreamteamer.vars does not list INBOX_FOLDERS — each first-party reader
-// reads its key: the Voice Memos collector (a synthetic store, a stand-in osascript, no helper), the transcriber (a
+// reads its key: the Voice Memos collector's readers (asked in a child node, no helper), the transcriber (a
 // stand-in uv that stops before Python), the calendar fetch's rows and the meetings check (no network), the
 // LinkedIn scraper (a stand-in docker, no browser) and dt-wiki. Everything runs in a throwaway workspace and a home
 // of its own under DT_TEST_HOME.
@@ -13,7 +13,7 @@ import { spawnSync } from "node:child_process"
 import { cleanup, run } from "./helpers/workspace.ts"
 import { assertTempHome, tempHome } from "./helpers/tempHome.ts"
 import { layeredWorkspace, userHome, spawnEnv, withHome, standIn } from "./helpers/layered.ts"
-import { fixtureStore } from "../modules/connectors-macos/test/helpers.ts"
+import { voiceMemosReads } from "./helpers/voiceMemosReads.ts"
 import { SETUP_UNIT as MEETINGS_UNIT } from "../modules/connectors-google-workspace/lib/meetingsSetup.ts"
 
 after(cleanup)
@@ -34,7 +34,7 @@ describe("cr-dt-012 l17: the module readers read keys held only in the user file
   const home = userHome([
     `INBOX_FOLDERS=${inbox}`,
     `TRANSCRIPTION_HOME=${transcription}`,
-    "VOICE_MEMOS_FOLDER=Meetings",
+    "VOICE_MEMOS_FOLDER=Team calls",
     `WORK_CALENDARS="${ROW}"`,
     "LINKEDIN_USER_AGENT=Mozilla/5.0 (user-file agent)",
     `FILES_FOLDER=${files}`,
@@ -57,33 +57,13 @@ describe("cr-dt-012 l17: the module readers read keys held only in the user file
     assert.ok(!(pkg.dreamteamer.vars ?? []).includes("INBOX_FOLDERS"))
   })
 
-  test(
-    "the Voice Memos collector copies into the user file's INBOX_FOLDERS, from its VOICE_MEMOS_FOLDER",
-    { skip: process.platform !== "darwin" && "dt-voice-memos runs on macOS only" },
-    () => {
-      const store = path.join(base, "store")
-      fixtureStore(store)
-      standIn(bin, "osascript", "#!/bin/sh\nexit 0\n")
-      const r = spawnSync(path.join(pkgOf("connectors-macos"), "dist", "bin", "dt-voice-memos"), ["--dry-run"], {
-        cwd: root,
-        encoding: "utf8",
-        env: spawnEnv(home, {
-          PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`,
-          VOICE_MEMOS_STORE: store,
-          VOICE_MEMOS_STATE: path.join(base, "state", "copied.tsv"),
-          VOICE_MEMOS_HELPER_DIR: path.join(base, "no-helper"),
-          ...(process.env.TMPDIR ? { TMPDIR: process.env.TMPDIR } : {}),
-        }),
-      })
-      assert.equal(r.status, 0, r.stderr + r.stdout)
-      assert.match(r.stdout, new RegExp(`into ${inbox.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/meeting-recordings`))
-      assert.ok(
-        !/every Voice Memos folder was read/.test(r.stdout),
-        "VOICE_MEMOS_FOLDER from the user file was not read"
-      )
-      assert.ok(!fs.existsSync(path.join(base, "no-helper")), "no helper was built")
-    }
-  )
+  // connectors-macos 0.4.0 copies only through its frozen helper (cr-modules-020), so the collector's readers are
+  // asked what they read, rather than 0.3.0's shell tool run on a store it was pointed at
+  test("the Voice Memos collector's readers take the user file's INBOX_FOLDERS and VOICE_MEMOS_FOLDER", () => {
+    const reads = voiceMemosReads(pkgOf("connectors-macos"), root, spawnEnv(home))
+    assert.equal(reads.inbox, inbox, "INBOX_FOLDERS from the user file was not read")
+    assert.equal(reads.folder, "Team calls", "VOICE_MEMOS_FOLDER from the user file was not read")
+  })
 
   test("the transcriber passes the user file's TRANSCRIPTION_HOME to uv (a stand-in that stops before Python)", () => {
     const seen = path.join(base, "uv-env.txt")

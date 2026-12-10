@@ -95,7 +95,12 @@ export function findLegacy({ env, root, home }: { env: Env; root: string | null;
     add(helpers, path.join(dirProcess, "voice-memos-helper"), "VOICE_MEMOS_HELPER_DIR (this process)", false)
   const dirFile = envLine(root, "VOICE_MEMOS_HELPER_DIR")
   if (dirFile)
-    add(helpers, path.join(dirFile, "voice-memos-helper"), "VOICE_MEMOS_HELPER_DIR (the workspace's .env or the user file)", false)
+    add(
+      helpers,
+      path.join(dirFile, "voice-memos-helper"),
+      "VOICE_MEMOS_HELPER_DIR (the workspace's .env or the user file)",
+      false
+    )
   add(lists, LEGACY.list(home), "the default path", true)
   add(lists, env.VOICE_MEMOS_STATE?.trim(), "VOICE_MEMOS_STATE (this process)", true)
   add(lists, envLine(root, "VOICE_MEMOS_STATE"), "VOICE_MEMOS_STATE (the workspace's .env or the user file)", true)

@@ -1,4 +1,4 @@
-// CONNECTORS-MACOS 0.3.0: the intake file, the step and filing (spec 9.6, 10, 11; acceptance lines 3, 4, 5, 6, 7,
+// CONNECTORS-MACOS 0.4.0: the intake file, the step and filing (spec 9.6, 10, 11; acceptance lines 3, 4, 5, 6, 7,
 // 9 and 21, each the step's or the filing's half).
 //
 // Every run is on a temporary home with a synthetic store. The step runs in this process (`main` of
@@ -157,7 +157,7 @@ describe("the intake file", () => {
       mac: "mac-b",
       name: "Mac14,2 bbbb",
       since: "2026-12-03T11:00:00.000Z",
-      by: "dt-voice-memos 0.3.0",
+      by: "dt-voice-memos 0.4.0",
     })
     assert.deepEqual(taken.previous, {
       mac: "mac-a",

@@ -27,19 +27,17 @@ const EXPECTED: Record<string, Record<string, string | null>> = {
     "whisper-cli": null,
     "transcription-gpu-weights": null,
   },
+  // 0.4.0 (cr-modules-020): the helper ships built, so swiftc, sqlite3 and codesign are no requirements, and the store
+  // is compiled into the helper (no VOICE_MEMOS_STORE) and read only through it (no VOICE_MEMOS_VIA_HELPER)
   "connectors-macos": {
-    sqlite3: null,
     launchctl: null,
-    codesign: null,
-    swiftc: null,
     "voice-memos-helper": null,
     "voice-memos-helper-disk-access": null,
     VOICE_MEMOS_FOLDER: "VOICE_MEMOS_FOLDER",
+    VOICE_MEMOS_PERSONAL_MARKER: "VOICE_MEMOS_PERSONAL_MARKER",
     VOICE_MEMOS_INBOX: "VOICE_MEMOS_INBOX",
-    VOICE_MEMOS_STORE: "VOICE_MEMOS_STORE",
     VOICE_MEMOS_STATE: "VOICE_MEMOS_STATE",
     VOICE_MEMOS_HELPER_DIR: "VOICE_MEMOS_HELPER_DIR",
-    VOICE_MEMOS_VIA_HELPER: "VOICE_MEMOS_VIA_HELPER",
   },
 }
 const STATES = ["ready", "configured", "missing", "unverified", "blocked", "not-needed-here", "not needed here"]

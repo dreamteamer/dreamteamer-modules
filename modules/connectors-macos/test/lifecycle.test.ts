@@ -1,4 +1,4 @@
-// CONNECTORS-MACOS 0.3.0, the command's life on a Mac (cr-modules-020 Task 5; spec 8, 13, 14): acceptance lines 12
+// CONNECTORS-MACOS 0.4.0, the command's life on a Mac (cr-modules-020 Task 5; spec 8, 13, 14): acceptance lines 12
 // (the placed helper is never touched, and setting up needs no compiler), 13 (from 0.2.0: the old helper, list and
 // note at their default paths and where the settings point; RETIRE only after a read by the new helper; FORGET only
 // after this workspace took the old ids in), 15 (uninstall refuses while copies wait; the census of the home after the
@@ -77,7 +77,7 @@ async function cli(
   return { code, out: out.text(), err: err.text(), asked }
 }
 
-/** A fake Mac whose placed helper is gone: what setup finds on a Mac that never ran 0.3.0. */
+/** A fake Mac whose placed helper is gone: what setup finds on a Mac that never ran 0.4.0. */
 function bareMac(memos: SyntheticMemo[] = SETTLED): Mac {
   const m = mac(memos)
   fs.rmSync(layout(m.sb.home).helperDir, { recursive: true, force: true })
@@ -176,7 +176,7 @@ describe("line 12: the placed helper is never touched, and setting up needs no c
     }
   })
 
-  test("line 12: a placed helper that differs from the pin is never replaced: setup says so and exits 4; setup --replace-helper is not in 0.3.0", async () => {
+  test("line 12: a placed helper that differs from the pin is never replaced: setup says so and exits 4; setup --replace-helper is not in 0.4.0", async () => {
     const m = bareMac()
     const helper = layout(m.sb.home).helper
     fs.mkdirSync(path.dirname(helper), { recursive: true })
@@ -188,7 +188,7 @@ describe("line 12: the placed helper is never touched, and setting up needs no c
     assert.deepEqual(identity(helper), before)
     const rep = await cli(m, ["setup", "--replace-helper"], { pinned: PIN })
     assert.equal(rep.code, 2)
-    assert.match(rep.err, /not in 0\.3\.0/)
+    assert.match(rep.err, /not in 0\.4\.0/)
     assert.deepEqual(identity(helper), before)
   })
 
@@ -268,7 +268,7 @@ describe("line 13: from 0.2.0", { skip: macOnly }, () => {
       first.out.includes(`add this line to the workspace's .env: VOICE_MEMOS_FOLDER="*"`),
       "the 0.2.0 sentence of 23.4"
     )
-    assert.match(first.out, /every workspace on this Mac that has the connector must be on 0\.3\.0 first/)
+    assert.match(first.out, /every workspace on this Mac that has the connector must be on 0\.4\.0 first/)
     assert.match(first.out, /grant the new helper, run \/fetch-voice-memos --dry-run until it exits 0/)
     assert.deepEqual(first.asked, [], "a word was asked before the new helper read the store")
     for (const f of [...helpers, ...lists, LEGACY.note(h)]) assert.ok(fs.existsSync(f), `${f} went before its word`)
@@ -303,7 +303,7 @@ describe("line 13: from 0.2.0", { skip: macOnly }, () => {
     assert.ok(retireAsk, "RETIRE was not asked after the read")
     assert.match(
       retireAsk.before,
-      /every workspace on this Mac that has the connector must be on 0\.3\.0 first/,
+      /every workspace on this Mac that has the connector must be on 0\.4\.0 first/,
       "RETIRE was asked before the 0.2.0 warning"
     )
     for (const f of helpers) assert.ok(!fs.existsSync(f), `${f} was not retired`)
@@ -478,7 +478,7 @@ describe("line 15: uninstall", { skip: macOnly }, () => {
 
   test("line 15: the census of the home after setup, a read, auto on, a tick, the step, auto off and uninstall equals the one before setup; no agent is left in launchd", async () => {
     const m = bareMac()
-    fs.rmSync(C(m.sb.home), { recursive: true, force: true }) // a Mac that never ran 0.3.0: no machine-id either
+    fs.rmSync(C(m.sb.home), { recursive: true, force: true }) // a Mac that never ran 0.4.0: no machine-id either
     fs.mkdirSync(launchAgents(m.sb.home), { recursive: true }) // there on every Mac
     fs.writeFileSync(path.join(m.ws, ".env"), `INBOX_FOLDERS=${m.sb.inbox}\n`)
     const before = census(m.sb.home)

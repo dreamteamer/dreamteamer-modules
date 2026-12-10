@@ -1,12 +1,12 @@
 // HELD-OUT (cr-dt-012, rnd/tests dreamteamer-modules/cr-dt-012-h8-empty-process-value-falls-through).
 //
 // A key exported as an empty string, and again as a blank one (spaces only), while the user file holds a value: every
-// node reader, envValue.js and dt-voice-memos read the user file's value, as dt env reports it (source user). None
+// node reader, envValue.js and the Voice Memos readers read the user file's value, as dt env reports it (source user). None
 // treats the empty or blank export as set, none falls back to its built-in default, none reports the key missing.
 // Written by the test stage from the record's steps and expected; the builder never read it.
 //
 // A throwaway workspace whose .env holds none of the keys, a home of its own under DT_TEST_HOME holding them in its
-// user file, stand-ins for uv, docker, osascript and fetch, and a synthetic Voice Memos store: no network, no
+// user file, stand-ins for uv, docker and fetch, and the Voice Memos readers asked in a child node: no network, no
 // browser, no helper.
 import { test, describe, after } from "node:test"
 import assert from "node:assert/strict"
@@ -17,7 +17,7 @@ import { pathToFileURL } from "node:url"
 import { cleanup, run } from "../helpers/workspace.ts"
 import { assertTempHome, tempHome } from "../helpers/tempHome.ts"
 import { layeredWorkspace, userHome, spawnEnv, withHome, standIn } from "../helpers/layered.ts"
-import { fixtureStore } from "../../modules/connectors-macos/test/helpers.ts"
+import { voiceMemosReads } from "../helpers/voiceMemosReads.ts"
 import { SETUP_UNIT as MEETINGS_UNIT } from "../../modules/connectors-google-workspace/lib/meetingsSetup.ts"
 
 after(cleanup)
@@ -54,7 +54,8 @@ describe("cr-dt-012 h8-empty-process-value-falls-through", () => {
     VOICE_MEMOS_STATE: state,
     TRANSCRIPTION_HOME: transcription,
     TRANSCRIPTION_LANGUAGE: "he",
-    VOICE_MEMOS_FOLDER: "Meetings",
+    VOICE_MEMOS_FOLDER: "Team calls",
+    VOICE_MEMOS_PERSONAL_MARKER: "Private",
     WORK_CALENDARS: ROW,
     WORKSPACE_MCP_CREDENTIALS_DIR: creds,
     LINKEDIN_USER_AGENT: "Mozilla/5.0 (h8 user-file agent)",
@@ -117,7 +118,7 @@ describe("cr-dt-012 h8-empty-process-value-falls-through", () => {
           { cwd: root, encoding: "utf8", env: envWith(["VOICE_MEMOS_FOLDER"], value) }
         )
         assert.equal(r.status, 0, r.stderr)
-        assert.equal(r.stdout, "Meetings\n")
+        assert.equal(r.stdout, "Team calls\n")
       })
 
       test("the calendar fetch reads the user file's WORK_CALENDARS rows", () => {
@@ -261,38 +262,31 @@ console.log(JSON.stringify({
           assert.equal(r.stdout, `${USER[key]}\n`)
         })
 
-      test(
-        "dt-voice-memos copies into the user file's inbox and keeps state in the user file's VOICE_MEMOS_STATE",
-        { skip: process.platform !== "darwin" && "dt-voice-memos runs on macOS only" },
-        () => {
-          const store = path.join(base, `store-${label}`)
-          fixtureStore(store)
-          standIn(bin, "osascript", "#!/bin/sh\nexit 0\n")
-          fs.rmSync(path.join(inbox, "meeting-recordings"), { recursive: true, force: true })
-          fs.rmSync(state, { force: true })
-          const r = spawnSync(path.join(pkgOf("connectors-macos"), "dist", "bin", "dt-voice-memos"), [], {
-            cwd: root,
-            encoding: "utf8",
-            env: envWith(["INBOX_FOLDERS", "VOICE_MEMOS_STATE", "VOICE_MEMOS_FOLDER", "VOICE_MEMOS_INBOX"], value, {
-              VOICE_MEMOS_STORE: store,
-              VOICE_MEMOS_HELPER_DIR: path.join(base, "no-helper"),
-            }),
-          })
-          assert.equal(r.status, 0, r.stderr + r.stdout)
-          assert.doesNotMatch(r.stderr, /no inbox/)
-          assert.match(r.stdout, new RegExp(`into ${esc(inbox)}/meeting-recordings`))
-          assert.doesNotMatch(r.stdout, /every Voice Memos folder was read/, "VOICE_MEMOS_FOLDER from the user file")
-          const landed = fs.readdirSync(path.join(inbox, "meeting-recordings"))
-          assert.ok(landed.length >= 1, `nothing landed in the user file's inbox: ${r.stdout}`)
-          assert.ok(fs.existsSync(state), "no copy record at the user file's VOICE_MEMOS_STATE")
-          assert.equal(fs.readFileSync(state, "utf8").trim().split("\n").length, landed.length)
-          assert.ok(
-            !fs.existsSync(path.join(home, ".local", "state", "dreamteamer", "voice-memos-copied.tsv")),
-            "the default copy record was written"
-          )
-          assert.ok(!fs.existsSync(path.join(base, "no-helper")), "no helper was built")
-        }
-      )
+      // connectors-macos 0.4.0 copies only through its frozen helper (cr-modules-020): its readers, the ones the step,
+      // setup and the doctor share, are asked what they read, where 0.3.0's shell tool copied from a test store
+      test("the Voice Memos readers take the user file's inbox, folder, personal marker and 0.3.0's copy record", () => {
+        fs.mkdirSync(path.dirname(state), { recursive: true })
+        fs.writeFileSync(state, "")
+        const reads = voiceMemosReads(
+          pkgOf("connectors-macos"),
+          root,
+          envWith(
+            [
+              "INBOX_FOLDERS",
+              "VOICE_MEMOS_STATE",
+              "VOICE_MEMOS_FOLDER",
+              "VOICE_MEMOS_PERSONAL_MARKER",
+              "VOICE_MEMOS_INBOX",
+            ],
+            value
+          ),
+          home
+        )
+        assert.equal(reads.inbox, inbox, "the inbox is not the user file's INBOX_FOLDERS")
+        assert.equal(reads.folder, "Team calls", "VOICE_MEMOS_FOLDER from the user file")
+        assert.equal(reads.marker, "Private", "VOICE_MEMOS_PERSONAL_MARKER from the user file")
+        assert.ok(reads.lists.includes(state), "VOICE_MEMOS_STATE from the user file")
+      })
     })
   }
 

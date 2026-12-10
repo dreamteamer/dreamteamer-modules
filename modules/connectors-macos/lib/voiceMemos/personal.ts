@@ -6,6 +6,7 @@
 // own variable first, then the workspace's .env (the last line that sets it); `auto on` records it in auto.json for
 // the agent, which cannot read .env, and the step, `auto status` and `setup` say when the two differ.
 import { envFileSetting } from "./folder.ts"
+import { NoEngine } from "./layers.ts"
 
 export const MARKER_SETTING = "VOICE_MEMOS_PERSONAL_MARKER"
 export const DEFAULT_MARKER = "Personal"
@@ -41,29 +42,31 @@ export function isPersonal(title: string, marker: string): boolean {
 const EMPTY = `the personal marker (${MARKER_SETTING}) cannot be empty`
 
 /**
- * The marker: the process's own variable when it is set, else the workspace's .env line, else `Personal`. A setting
- * of nothing or spaces only, in either place, is refused (it would make every title personal or none).
+ * The marker: the process's own variable when it holds a value, else the engine's layers (this workspace's .env,
+ * then the user file), else `Personal`. A layer's setting of nothing or spaces only is refused (it would make every
+ * title personal or none).
  */
 export function personalMarker(
   env: Record<string, string | undefined> = process.env,
   root: string | null | undefined = null
 ): string {
+  // the process's own value counts only when it holds something: an empty or blank export is unset, as the engine
+  // reads every key (cr-dt-012, ENV D4), and the layers below answer
   const own = env[MARKER_SETTING]
-  if (own !== undefined) {
-    if (own.trim() === "") throw new Error(EMPTY)
-    return own
-  }
+  if (own !== undefined && own.trim() !== "") return own
   const line = envFileSetting(root, MARKER_SETTING)
   if (line === undefined) return DEFAULT_MARKER
   if (line === null) throw new Error(EMPTY)
   return line
 }
 
-/** The marker when it can be read; null for an empty one (the step and `auto on` refuse that themselves). */
+/** The marker when it can be read; null for an empty one (the step and `auto on` refuse that themselves). With no
+ *  engine to read the workspace's layers it throws NoEngine: a marker that could not be read is never a null. */
 export function markerOrNull(env: Record<string, string | undefined>, root: string | null | undefined): string | null {
   try {
     return personalMarker(env, root)
-  } catch {
+  } catch (e) {
+    if (e instanceof NoEngine) throw e
     return null
   }
 }

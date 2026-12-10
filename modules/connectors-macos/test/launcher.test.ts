@@ -1,4 +1,4 @@
-// CONNECTORS-MACOS 0.3.0: the shipped launcher (spec 9.5), run for real.
+// CONNECTORS-MACOS 0.4.0: the shipped launcher (spec 9.5), run for real.
 //
 // The launcher the engine uses, with a `dev.dreamteamer.test.` label prefix (the one prefix a test may load into the
 // user's real launchd domain) and the logic variant with `--test-home` as its program: it writes the one-shot plist

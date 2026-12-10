@@ -54,6 +54,7 @@ import { markerMismatch, markerOrNull } from "../lib/voiceMemos/personal.ts"
 import { machineState, readHardwareId, type HardwareReader } from "../lib/voiceMemos/machine.ts"
 import type { Launcher } from "../lib/voiceMemos/launcher.ts"
 import { errorLine } from "../lib/voiceMemos/errors.ts"
+import { NoEngine } from "../lib/voiceMemos/layers.ts"
 
 type Env = Record<string, string | undefined>
 interface Sink {
@@ -75,7 +76,7 @@ export function parseArgs(argv: string[]): { dryRun: boolean; since: string | nu
       i++
     } else if (a === "--folder")
       throw new Error(
-        `unknown argument: --folder is gone in 0.3.0; the folder is the workspace's setting, ${FOLDER_SETTING} (default ${DEFAULT_FOLDER})`
+        `unknown argument: --folder is gone in 0.4.0; the folder is the workspace's setting, ${FOLDER_SETTING} (default ${DEFAULT_FOLDER})`
       )
     else throw new Error(`unknown argument: ${a}`)
   }
@@ -451,6 +452,11 @@ if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.
   main().then(
     code => process.exit(code),
     e => {
+      // no engine to read the settings through (cr-dt-012 h10): one line saying how to install it, and nothing copied
+      if (e instanceof NoEngine) {
+        process.stderr.write(`voice memos: ${e.message.split("\n")[0]}; nothing was copied\n`)
+        process.exit(2)
+      }
       // never the error's message or stack: an fs error's path can hold a memo's title (line 10)
       process.stderr.write(`voice-memos-step: stopped by an error (${errorLine(e)})\n`)
       process.exit(1)

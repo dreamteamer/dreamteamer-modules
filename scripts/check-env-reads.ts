@@ -10,7 +10,7 @@
 // Exit 0: no read · 1: a read was found (each printed as `file:line  what  the line`) · 2: usage.
 //
 // WHAT IS SCANNED — each package's shipped source: every code file under `modules/<id>/` (TypeScript and
-// JavaScript, Python, shell, and an extensionless file with a shell shebang, such as `bin/dt-voice-memos`), with
+// JavaScript, Python, shell, and an extensionless file with a shell shebang, such as a shell tool in `bin/`), with
 // `test/`, `docs/`, `dist/`, `node_modules/`, `fixtures/` and dot-folders left out. A test reads `.env` on purpose
 // — to prove that `dt setup` wrote the workspace's own file — and never ships; `dist/` is the build of the source
 // scanned here; `docs/` is history. That is the scan set, by folder and with this reason, and it is not an

@@ -1,4 +1,4 @@
-// CONNECTORS-MACOS 0.3.0: the switch per Mac and the agent (spec 12; acceptance lines 1, 2, 5 and 14, and the
+// CONNECTORS-MACOS 0.4.0: the switch per Mac and the agent (spec 12; acceptance lines 1, 2, 5 and 14, and the
 // tick's half of lines 3, 4 and 21).
 //
 // Every run is on a temporary home with a synthetic store. `launchctl` is a stand-in (written per test, first on

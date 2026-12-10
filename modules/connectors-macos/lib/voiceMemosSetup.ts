@@ -1,5 +1,5 @@
 // The connector's SETUP UNIT, `macos-voice-memos`: what `dt doctor` and `dt status` say about copying Apple Voice
-// Memos on this Mac (setup contribution, version 1), for 0.3.0 (cr-modules-020 spec 18, as amended by 23.4).
+// Memos on this Mac (setup contribution, version 1), for 0.4.0 (cr-modules-020 spec 18, as amended by 23.4).
 //
 // IT ONLY READS. `inspect` reads files under C (the placed helper's bytes for its sha256, this workspace's
 // last-run.json, auto.json, tick.json, the spool's sidecars, the machine-id), the workspace's voice-memos-intake.json
@@ -211,7 +211,7 @@ export function inspect(ctx: SetupContext, options: Options = {}): { checks: Che
       status: "blocked",
       title: "earlier helper",
       detail: `${legacy.helpers.map(f => `an earlier helper at ${named(f)} (found at ${f.from})`).join("; ")}: it takes paths and reads every folder${oldFiles.length ? `; 0.2.0's list or note remains at ${oldFiles.map(f => f.path).join(", ")}` : ""}`,
-      fix: `once the new helper has read the store (${STEP_DRY_RUN} exits 0): remove the Full Disk Access entry voice-memos-helper in System Settings, upgrade every workspace on this Mac to 0.3.0, then ${SETUP} and type RETIRE`,
+      fix: `once the new helper has read the store (${STEP_DRY_RUN} exits 0): remove the Full Disk Access entry voice-memos-helper in System Settings, upgrade every workspace on this Mac to 0.4.0, then ${SETUP} and type RETIRE`,
     })
   else if (oldFiles.length > 0)
     checks.push({

@@ -1,8 +1,8 @@
-// CONNECTORS-MACOS: `npx dt-voice-memos harden`, ported to 0.3.0 (cr-modules-020 Task 5; spec 13). Release 1's
-// `harden` reported on the helper the Mac had built and `harden --resign` re-signed it after a typed word. 0.3.0's
+// CONNECTORS-MACOS: `npx dt-voice-memos harden`, ported to 0.4.0 (cr-modules-020 Task 5; spec 13). Release 1's
+// `harden` reported on the helper the Mac had built and `harden --resign` re-signed it after a typed word. 0.4.0's
 // helper ships signed with the hardened runtime, and a new signature would change its sha256 (and void its grant), so
 // `harden` stays as a report: the placed helper's path, sha256 and flags, and whether it equals the lock; and
-// `--resign` answers that it is gone in 0.3.0 and points at `setup`. Neither changes anything.
+// `--resign` answers that it is gone in 0.4.0 and points at `setup`. Neither changes anything.
 //
 // Measured in this process on temporary homes (test/fakeMac.ts): the shipped helper is copied as a file and only read
 // (`codesign -d`); it is never started.
@@ -99,13 +99,13 @@ describe("harden reports, and changes nothing", { skip: macOnly }, () => {
     assert.doesNotMatch(r.out, /sha256 /)
   })
 
-  test("harden --resign is gone in 0.3.0: exit 2, points at setup, changes nothing; an unknown argument is a usage error", async () => {
+  test("harden --resign is gone in 0.4.0: exit 2, points at setup, changes nothing; an unknown argument is a usage error", async () => {
     const m = mac()
     placeShipped(m.sb.home)
     const before = snapshot(layout(m.sb.home).helperDir)
     const r = await harden(m, "--resign")
     assert.equal(r.code, 2)
-    assert.match(r.err, /harden --resign is gone in 0\.3\.0/)
+    assert.match(r.err, /harden --resign is gone in 0\.4\.0/)
     assert.match(r.err, /npx dt-voice-memos setup/)
     assert.deepEqual(snapshot(layout(m.sb.home).helperDir), before)
     const u = await harden(m, "--now")

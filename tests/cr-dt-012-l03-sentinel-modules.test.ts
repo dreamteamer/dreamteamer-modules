@@ -3,7 +3,7 @@
 // (OPATH-n) — are put in the user file, then in the workspace's .env, then in the shell (the process environment
 // every command runs with), with the eight changed packages installed in a throwaway workspace. Over dt doctor, dt status and dt setup (each unit with --json, and a refused input),
 // neither the secret's nor the secret file's sentinel appears, and no ordinary path's sentinel appears in any
-// setup or doctor detail. Over the module tools — dt files status, dt-wiki, dt-voice-memos, the transcriber,
+// setup or doctor detail. Over the module tools — dt files status, dt-wiki, the Voice Memos step, the transcriber,
 // gcal.mjs and li.mjs, in their dry or listing modes, with every program they start stood in — neither the secret's
 // nor the secret file's sentinel appears (a tool may print an ordinary path where listing it is its job).
 //
@@ -40,7 +40,6 @@ const PATH_KEYS = [
   "VOICE_MEMOS_HELPER_DIR",
   "VOICE_MEMOS_INBOX",
   "VOICE_MEMOS_STATE",
-  "VOICE_MEMOS_STORE",
 ]
 const ROW = "team@northwind.example | northwind | dana@northwind.example"
 
@@ -179,7 +178,8 @@ describe("cr-dt-012 l03-sentinel-modules: no module output prints a secret or a 
       tool("dt files status", process.execPath, [BIN, "files", "status"])
       tool("dt-wiki list", process.execPath, [path.join(pkgOf("wikis"), "dist", "bin", "wiki.js"), "list", "--json"])
       if (process.platform === "darwin")
-        tool("dt-voice-memos --dry-run", path.join(pkgOf("connectors-macos"), "dist", "bin", "dt-voice-memos"), [
+        tool("voice-memos-step --dry-run", process.execPath, [
+          path.join(pkgOf("connectors-macos"), "dist", "bin", "voice-memos-step.js"),
           "--dry-run",
         ])
       tool("transcribe sync", process.execPath, [

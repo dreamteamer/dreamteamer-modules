@@ -15,7 +15,7 @@ import { pipeline, tmp, items, doctorRows, cleanupPipeline, type Pipeline } from
 after(cleanupPipeline)
 after(cleanup)
 
-const PROBED = ["ffmpeg", "ffprobe", "whisper-cli", "sqlite3", "launchctl", "codesign", "swiftc"]
+const PROBED = ["ffmpeg", "ffprobe", "whisper-cli", "launchctl"]
 
 /** Links to each probed tool but uv, found on the suite's own PATH; a stand-in where this machine has none. */
 function pathWithoutUv() {
@@ -46,21 +46,20 @@ const REQUIREMENT: Record<string, string> = {
   "Recordings inbox folders": "INBOX_FOLDERS",
   "Transcription home": "TRANSCRIPTION_HOME",
   "Transcription language": "TRANSCRIPTION_LANGUAGE",
-  // connectors-macos
+  // connectors-macos (0.4.0, cr-modules-020: the helper ships built, so no compiler, signer or sqlite3 row)
   platform: "macOS",
-  sqlite3: "sqlite3",
-  launchctl: "launchctl",
-  codesign: "codesign",
-  swiftc: "swiftc",
+  tools: "launchctl",
   helper: "voice-memos-helper",
+  "earlier helper": "VOICE_MEMOS_HELPER_DIR",
   "system protection": "System Integrity Protection",
   "Voice Memos folder": "VOICE_MEMOS_FOLDER",
   "Voice Memos access": "full-disk-access",
-  "Voice Memos helper folder": "VOICE_MEMOS_HELPER_DIR",
+  "automatic intake": "automatic intake",
+  "intake Mac": "the intake Mac",
+  spool: "the spool",
+  "Voice Memos personal marker": "VOICE_MEMOS_PERSONAL_MARKER",
   "Voice Memos inbox": "VOICE_MEMOS_INBOX",
-  "Voice Memos copy record": "VOICE_MEMOS_STATE",
-  "Voice Memos store": "VOICE_MEMOS_STORE",
-  "Voice Memos through the helper": "VOICE_MEMOS_VIA_HELPER",
+  "Voice Memos copy record of 0.3.0 and earlier": "VOICE_MEMOS_STATE",
   // files
   FILES_FOLDER: "FILES_FOLDER",
 }

@@ -65,7 +65,9 @@ test("the plan's object entries keep their scope and secret, and every env recor
   assert.deepEqual(at("connectors-google-workspace", "WORK_CALENDARS"), { scope: "workspace" })
   assert.deepEqual(at("perspective", "ASANA_PAT"), { secret: true })
   const records = keyRecords()
-  assert.ok(records.length >= 10, `the key records of recordings and connectors-macos are found (${records.length})`)
+  // connectors-macos 0.4.0 ships five key records (cr-modules-020 retired VOICE_MEMOS_STORE and VOICE_MEMOS_VIA_HELPER
+  // and added VOICE_MEMOS_PERSONAL_MARKER), recordings four
+  assert.ok(records.length >= 9, `the key records of recordings and connectors-macos are found (${records.length})`)
   for (const { module, key, stated } of entries)
     for (const r of records.filter(r => r.key === key)) {
       if (stated.scope !== undefined)
@@ -133,7 +135,7 @@ describe("compile and the env records beside the object entries", () => {
     const wc = rows.find(x => x.key === "WORK_CALENDARS")
     assert.equal(wc?.scope, "workspace", JSON.stringify(wc))
     assert.equal(rows.find(x => x.key === "ASANA_PAT")?.secret, true)
-    for (const key of ["INBOX_FOLDERS", "TRANSCRIPTION_HOME", "VOICE_MEMOS_STORE"])
+    for (const key of ["INBOX_FOLDERS", "TRANSCRIPTION_HOME", "VOICE_MEMOS_INBOX"])
       assert.equal(rows.find(x => x.key === key)?.item, `env/${key}`, `${key}'s row names its env record`)
   })
 

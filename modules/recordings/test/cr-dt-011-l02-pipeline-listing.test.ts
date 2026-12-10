@@ -60,7 +60,7 @@ describe(
       }
     })
 
-    test("the grant names voice-memos-helper as the one program to switch on, and is not performed", () => {
+    test("the grant names dt-voice-memos-helper as the one program to switch on, and is not performed", () => {
       const r = dt(p, ["setup", "macos-voice-memos", "--item", GRANT, "--no-input"])
       const out = r.stdout + r.stderr
       assert.equal(r.status, 0, out)
@@ -71,7 +71,8 @@ describe(
       // every program the grant tells the owner to add or switch on is the helper's file, by its name
       const named = [...said.matchAll(/(?:switch on|add the file)\s+([\w.-]+)/g)].map(m => m[1])
       assert.ok(named.length >= 2, `the grant names its program: ${said}`)
-      for (const n of named) assert.equal(n, "voice-memos-helper", `the grant names ${n}: ${said}`)
+      // connectors-macos 0.4.0 (cr-modules-020): the prebuilt helper's file is dt-voice-memos-helper
+      for (const n of named) assert.equal(n, "dt-voice-memos-helper", `the grant names ${n}: ${said}`)
       assert.match(said, /no other program|that one file only/)
       assert.doesNotMatch(said, /\.app\b|\/Applications\/|\/usr\/bin\/|Terminal\.app|iTerm/)
       assert.ok(!said.includes(p.home), "the helper is named by its file name, not by a path")

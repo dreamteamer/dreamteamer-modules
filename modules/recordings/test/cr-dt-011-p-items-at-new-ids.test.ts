@@ -49,7 +49,8 @@ const KEPT: Record<(typeof MODULES)[number], string[]> = {
     "whisper-cli",
     "whisper-model",
   ],
-  "connectors-macos": ["codesign", "launchctl", "sqlite3", "swiftc"],
+  // 0.4.0 (cr-modules-020) retired codesign, sqlite3 and swiftc: its helper ships built
+  "connectors-macos": ["launchctl"],
 }
 const EXPECTED: Record<(typeof MODULES)[number], string[]> = {
   recordings: [
@@ -65,9 +66,8 @@ const EXPECTED: Record<(typeof MODULES)[number], string[]> = {
     "VOICE_MEMOS_FOLDER",
     "VOICE_MEMOS_HELPER_DIR",
     "VOICE_MEMOS_INBOX",
+    "VOICE_MEMOS_PERSONAL_MARKER",
     "VOICE_MEMOS_STATE",
-    "VOICE_MEMOS_STORE",
-    "VOICE_MEMOS_VIA_HELPER",
     "voice-memos-helper",
     "voice-memos-helper-disk-access",
     ...KEPT["connectors-macos"],
@@ -116,7 +116,10 @@ const token = (id: string) => new RegExp(`(?<![A-Za-z0-9._-])${id.replace(/[-]/g
 /** Lines a rule may keep: a CHANGELOG's history. */
 const lines = (f: string) => (/CHANGELOG/i.test(path.basename(f)) ? [] : fs.readFileSync(f, "utf8").split("\n"))
 
-test("cr-dt-011 p-items-at-new-ids: every item sits at env-items/<id>.item.yaml, the exact 25 ids", () => {
+// 25 ids at cr-dt-011; 21 since connectors-macos 0.4.0 (cr-modules-020): VOICE_MEMOS_STORE, VOICE_MEMOS_VIA_HELPER,
+// codesign, sqlite3 and swiftc retired, VOICE_MEMOS_PERSONAL_MARKER added. The renames stay listed: an old id is
+// still never written.
+test("cr-dt-011 p-items-at-new-ids: every item sits at env-items/<id>.item.yaml, the exact 21 ids", () => {
   for (const m of MODULES) {
     const items = itemsOf(m)
     assert.ok(
@@ -126,10 +129,10 @@ test("cr-dt-011 p-items-at-new-ids: every item sits at env-items/<id>.item.yaml,
     assert.deepEqual(items.map(i => i.id).sort(), EXPECTED[m], `${m}'s item ids`)
   }
   const all = MODULES.flatMap(m => itemsOf(m).map(i => i.id))
-  assert.equal(all.length, 25)
-  assert.equal(new Set(all).size, 25, "an id is shipped by both modules")
+  assert.equal(all.length, 21)
+  assert.equal(new Set(all).size, 21, "an id is shipped by both modules")
   assert.equal(Object.keys(RENAMED).length, 14, "14 renamed")
-  assert.equal(Object.values(KEPT).flat().length, 11, "11 kept")
+  assert.equal(Object.values(KEPT).flat().length, 8, "8 kept")
 })
 
 test("cr-dt-011 p-items-at-new-ids: a key item is named its key and carries no env field; any other a lowercase slug", () => {
@@ -197,7 +200,8 @@ test("cr-dt-011 p-items-at-new-ids: every --item a fix prints names an item that
     fixes.join("\n")
   )
   for (const p of printed) named.add(p)
-  assert.ok(named.size >= 8, `only ${[...named].join(", ")}`)
+  // connectors-macos 0.4.0's fixes are its own commands (npx dt-voice-memos setup), none an --item
+  assert.ok(named.size >= 6, `only ${[...named].join(", ")}`)
   for (const n of named) assert.ok(ids.has(n), `--item ${n} names no item`)
 })
 

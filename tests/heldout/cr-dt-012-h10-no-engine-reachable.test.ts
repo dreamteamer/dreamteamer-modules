@@ -1,7 +1,7 @@
 // HELD-OUT (cr-dt-012, rnd/tests dreamteamer-modules/cr-dt-012-h10-no-engine-reachable).
 //
 // A module's bin script run from a workspace where no node_modules/dreamteamer is reachable (moved aside): gcal.mts,
-// li.mts, transcribe.ts, folderSetting's entry, envValue.js INBOX_FOLDERS, dt-voice-memos and perspective's
+// li.mts, transcribe.ts, folderSetting's entry, envValue.js INBOX_FOLDERS, dt-voice-memos (0.4.0: the step) and perspective's
 // inventory.mts each exit non-zero with a message that names the missing engine (and how to install it), never a
 // value; none reads a key out of .env (with .env made unreadable the outcome is the same, not a read error), and none
 // proceeds with a built-in default: envValue.js's exit is distinguishable from "no layer holds it" (1), and
@@ -72,6 +72,16 @@ describe("cr-dt-012 h10-no-engine-reachable", () => {
     if (fs.existsSync(aside) && !fs.existsSync(engine)) fs.renameSync(aside, engine)
   })
 
+  // connectors-macos 0.4.0's step skips a Mac with no helper placed; a copy of the package's own pinned helper is
+  // placed in this home so the step reaches its settings. It is never started: the step stops at the engine first.
+  const placed = path.join(home, "Library", "Application Support", "dreamteamer-connectors-macos", "helper")
+  fs.mkdirSync(placed, { recursive: true })
+  fs.copyFileSync(
+    path.join(pkgOf("connectors-macos"), "helper", "dt-voice-memos-helper"),
+    path.join(placed, "dt-voice-memos-helper")
+  )
+  fs.chmodSync(path.join(placed, "dt-voice-memos-helper"), 0o755)
+
   const READERS: { name: string; cmd: string; args: string[] }[] = [
     {
       name: "gcal.mts rows",
@@ -105,9 +115,11 @@ describe("cr-dt-012 h10-no-engine-reachable", () => {
     ...(process.platform === "darwin"
       ? [
           {
+            // 0.4.0's copy (cr-modules-020): the step, on a Mac whose helper is placed and pinned (below), so it goes
+            // on to read its settings rather than skipping
             name: "dt-voice-memos",
-            cmd: path.join(pkgOf("connectors-macos"), "dist", "bin", "dt-voice-memos"),
-            args: [],
+            cmd: process.execPath,
+            args: [path.join(pkgOf("connectors-macos"), "dist", "bin", "voice-memos-step.js")],
           },
         ]
       : []),

@@ -1,4 +1,4 @@
-// CONNECTORS-MACOS 0.3.0, amendment A (spec 23): the folder is a setting, every folder included. Acceptance lines 9
+// CONNECTORS-MACOS 0.4.0, amendment A (spec 23): the folder is a setting, every folder included. Acceptance lines 9
 // (node's half: the step on the five-folder store, and the exact name), 24 (one .env per spelling: the step, the
 // tick from auto.json, `auto status` and `setup` name the same folder; the claim's `*` overlap; an edit after `auto
 // on`) and 26 (widening the scope copies nothing older than the change). The doctor's half of line 24 is Task 6's,
@@ -495,7 +495,7 @@ describe(
 
     test("line 8: auto on records .env's marker in auto.json, and the tick keeps a Private memo out of the spool", async () => {
       const m = mac([{ id: "M-ONE", folder: 1, title: "first meeting" }])
-      setEnv(m, `export VOICE_MEMOS_PERSONAL_MARKER = "Private"\nINBOX_FOLDERS=${m.sb.inbox}`)
+      setEnv(m, `export VOICE_MEMOS_PERSONAL_MARKER="Private"\nINBOX_FOLDERS=${m.sb.inbox}`)
       await firstRead(m)
       const r = await on(m)
       assert.equal(r.code, 0, r.out + r.err)
