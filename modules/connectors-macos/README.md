@@ -198,7 +198,7 @@ One universal binary, for Apple Silicon and Intel, signed ad hoc with the harden
 shipped at `helper/dt-voice-memos-helper` and pinned in `helper/helper.lock.json`:
 
 ```
-helper 1  sha256 0fcb96ba5aaf20a4e8c5c780bb932103fac7521634ad81a6914f572224d29723
+helper 1  sha256 ee76ea57b588fa55379d467f7014a00c6221020ae9cd5615f78fe4dd10ed7829
 ```
 
 A placed helper equal to the pin is never touched by an update, `dt compile`, `dt doctor`, the step, the agent,

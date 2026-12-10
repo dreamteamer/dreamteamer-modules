@@ -437,6 +437,9 @@ func le32(_ b: [UInt8], _ i: Int) -> UInt32 {
  * header's and its cumulative checksum holds, a frame's page kept only once a commit frame (a non-zero database
  * size) closes its transaction. A torn or stale tail is left out, as SQLite leaves it out.
  */
+/** The most pages a database image may take: 512 MiB at the 4 KiB page Voice Memos uses, 8 GiB at the largest. */
+let MAX_PAGES = 131_072
+
 func applyWAL(_ db: inout [UInt8], _ wal: [UInt8]) {
 	guard wal.count >= 32 else { return }
 	let magic = be32(wal, 0)
@@ -467,11 +470,14 @@ func applyWAL(_ db: inout [UInt8], _ wal: [UInt8]) {
 		sum = checksum(sum, offset + 24, offset + 24 + pageSize)
 		guard sum.0 == be32(wal, offset + 16), sum.1 == be32(wal, offset + 20) else { break }
 		let page = Int(be32(wal, offset))
-		guard page >= 1 else { break }
+		guard page >= 1, page <= MAX_PAGES else { break }
 		pending.append((page, offset + 24))
 		let size = Int(be32(wal, offset + 4))
 		if size != 0 {
-			for (p, at) in pending {
+			// a commit names the database's size in pages: a page past it is no part of the database (SQLite reads
+			// none), and a size past MAX_PAGES is no log of this store; neither is ever allocated
+			guard size <= MAX_PAGES else { break }
+			for (p, at) in pending where p <= size {
 				let start = (p - 1) * pageSize
 				if db.count < start + pageSize {
 					db.append(contentsOf: [UInt8](repeating: 0, count: start + pageSize - db.count))
@@ -530,11 +536,31 @@ func columns(_ db: OpaquePointer?, _ table: String) -> [String] {
  * the helper's process: no copy is written, no journal or WAL is created anywhere. Titles are kept only for memos in
  * `scope`: a memo of the named folder, or, with every folder, any memo (a folder's or none).
  */
-func readStore(_ layout: Layout, job: String, scope: Scope) throws -> Store {
-	guard var image = try readWhole(layout.store + "/CloudRecordings.db", optional: false) else {
-		throw ReadError.refused("ENOENT")
+func readStore(_ layout: Layout, job: String, scope: Scope, flags: [String: [String]]) throws -> Store {
+	// One consistent view, with no lock: the log, the database, then the log again. Within one log (the same header,
+	// so the same salts) frames are only ever appended, so when the second read starts with the first one's header
+	// and is no shorter, every page a checkpoint copied into the database while it was read is in that log too, and
+	// applying it over the database gives the store as of the second read. A log restarted, truncated or deleted
+	// between the reads (a checkpoint by Voice Memos) is read again, up to five times; the last view is used then.
+	let dbPath = layout.store + "/CloudRecordings.db"
+	var image: [UInt8] = []
+	var wal: [UInt8]? = nil
+	for _ in 0..<5 {
+		let before = try readWhole(dbPath + "-wal", optional: true)
+		guard let read = try readWhole(dbPath, optional: false) else { throw ReadError.refused("ENOENT") }
+		pause(flags, "store-read")
+		let after = try readWhole(dbPath + "-wal", optional: true)
+		image = read
+		wal = after
+		let sameLog: Bool
+		switch (before, after) {
+		case (nil, _): sameLog = true
+		case (let b?, let a?): sameLog = b.count < 32 || (a.count >= b.count && a.count >= 32 && a[0..<32] == b[0..<32])
+		case (_?, nil): sameLog = false
+		}
+		if sameLog { break }
 	}
-	if let wal = try readWhole(layout.store + "/CloudRecordings.db-wal", optional: true) { applyWAL(&image, wal) }
+	if let wal = wal { applyWAL(&image, wal) }
 	// the header's read and write versions back to 1 (rollback journal): in memory there is no log to look for
 	if image.count >= 100 {
 		image[18] = 1
@@ -766,6 +792,8 @@ func names(of dirfd: Int32) -> [String] {
 		return []
 	}
 	defer { closedir(dir) }
+	// a duplicated handle shares the folder's read position: start from the first entry whatever read it before
+	rewinddir(dir)
 	var found: [String] = []
 	while let entry = readdir(dir) {
 		let name = withUnsafePointer(to: entry.pointee.d_name) {
@@ -954,7 +982,7 @@ func handle(_ request: Request, _ layout: Layout) -> [String: Any] {
 	let scope = Scope(all: request.allFolders, name: scalars(folder))
 	let store: Store
 	do {
-		store = try readStore(layout, job: request.job ?? "", scope: scope)
+		store = try readStore(layout, job: request.job ?? "", scope: scope, flags: request.flags)
 	} catch ReadError.refused(let reason) {
 		var r = base(request, "refused")
 		r["reason"] = reason

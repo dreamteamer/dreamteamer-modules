@@ -587,3 +587,98 @@ describe("a bad argument on the logic variant", { skip: macOnly }, () => {
     assert.equal(answer.outcome, "bad-argument")
   })
 })
+
+describe("the store read in memory: round 3 of the code review", { skip: macOnly }, () => {
+  const appleNow = () => Math.floor(Date.now() / 1000) - 978307200
+  const sql = (db: string, ...statements: string[]) => {
+    const r = spawnSync("sqlite3", [db, ".dbconfig no_ckpt_on_close on", ...statements], { encoding: "utf8" })
+    assert.equal(r.status, 0, r.stderr)
+  }
+  const row = (id: string, ago: number) =>
+    `INSERT INTO ZCLOUDRECORDING VALUES('${id}',${appleNow() - ago},3,'${id.toLowerCase()}','${id}.m4a',1,NULL);`
+  const list = (sb: Sandbox) => {
+    const job = `s-${process.pid}-${++jobs}`
+    const started = Date.now()
+    const r = startHelper(
+      buildLogicVariant(),
+      ["list", "--job", job, "--folder", "Meetings", "--test-home", sb.home],
+      sandboxed({ ...sb.env })
+    )
+    const result = read(sb, job, r).result
+    return { r, result, ids: (result?.memos ?? []).map((m: { id: string }) => m.id), ms: Date.now() - started }
+  }
+
+  test("a database copy an earlier build left in tmp/ is swept by the next run", () => {
+    const { sb } = home()
+    syntheticStore(sb.home)
+    const left = path.join(cOf(sb.home), "tmp", "j-old")
+    fs.mkdirSync(left, { recursive: true })
+    fs.writeFileSync(path.join(left, "CloudRecordings.db"), "every title")
+    const { result } = list(sb)
+    assert.equal(result?.outcome, "ok")
+    assert.deepEqual(fs.readdirSync(path.join(cOf(sb.home), "tmp")), [], "the leftover copy is still in tmp/")
+  })
+
+  test("a log naming a page past any database's size is not followed: the helper answers at once and allocates nothing for it", () => {
+    const { sb } = home()
+    const { store } = syntheticStore(sb.home)
+    const db = path.join(store, "CloudRecordings.db")
+    sql(db, "PRAGMA journal_mode=WAL;", row("M-LOGGED", 300))
+    // the log's one frame renamed to page 4294967295 with a commit size of 4294967295, its checksums made good again
+    const wal = fs.readFileSync(`${db}-wal`)
+    const big = wal.readUInt32BE(0) === 0x377f0683
+    const pageSize = wal.readUInt32BE(8)
+    const word = (b: Buffer, i: number) => (big ? b.readUInt32BE(i) : b.readUInt32LE(i))
+    let s0 = wal.readUInt32BE(24)
+    let s1 = wal.readUInt32BE(28)
+    const sum = (from: number, to: number) => {
+      for (let i = from; i < to; i += 8) {
+        s0 = (s0 + word(wal, i) + s1) >>> 0
+        s1 = (s1 + word(wal, i + 4) + s0) >>> 0
+      }
+    }
+    for (let at = 32; at + 24 + pageSize <= wal.length; at += 24 + pageSize) {
+      wal.writeUInt32BE(0xffffffff, at)
+      if (wal.readUInt32BE(at + 4) !== 0) wal.writeUInt32BE(0xffffffff, at + 4)
+      sum(at, at + 8)
+      sum(at + 24, at + 24 + pageSize)
+      wal.writeUInt32BE(s0, at + 16)
+      wal.writeUInt32BE(s1, at + 20)
+    }
+    fs.writeFileSync(`${db}-wal`, wal)
+    const { result, ids, ms } = list(sb)
+    assert.equal(result?.outcome, "ok")
+    assert.ok(ms < 20_000, `the helper took ${ms} ms`)
+    assert.ok(ids.includes("M-ONE") && !ids.includes("M-LOGGED"), ids.join(", "))
+  })
+
+  test("a checkpoint that restarts the log between the database's read and the log's: the helper reads again and misses no change", async () => {
+    const { sb } = home()
+    const { store } = syntheticStore(sb.home)
+    const db = path.join(store, "CloudRecordings.db")
+    // rows enough for several pages, so the change below and the next memo land on different pages
+    const filler = Array.from(
+      { length: 200 },
+      (_, i) => `INSERT INTO ZCLOUDRECORDING VALUES('F-${i}',${appleNow() - 9000},3,'${"x".repeat(120)}',NULL,3,NULL);`
+    )
+    sql(db, ...filler)
+    // committed before the run, in the log only: M-ONE moved to Recently Deleted
+    sql(
+      db,
+      "PRAGMA journal_mode=WAL;",
+      `UPDATE ZCLOUDRECORDING SET ZEVICTIONDATE=${appleNow()} WHERE ZUNIQUEID='M-ONE';`
+    )
+    const pauses = tempDir("dt-store-pause-")
+    const r = await held(
+      sb,
+      pauses,
+      "store-read",
+      () => sql(db, "PRAGMA wal_checkpoint(TRUNCATE);", row("M-NEW", 100)),
+      ["list", "--folder", "Meetings"]
+    )
+    assert.equal(r.result?.outcome, "ok", r.stdout)
+    const ids = (r.result?.memos ?? []).map((m: { id: string }) => m.id)
+    assert.ok(!ids.includes("M-ONE"), `a change committed before the run is missing: ${ids.join(", ")}`)
+    assert.ok(ids.includes("M-NEW"), ids.join(", "))
+  })
+})
