@@ -1,6 +1,7 @@
-# 0.4.0's helper ships built and is placed at a path compiled into it. This key is read only by setup and uninstall,
-# to find a helper 0.2.x or 0.3.0 built where it pointed and name its Full Disk Access entry to remove. The unit's
-# earlier-helper row reads it, so the item names that check: one requirement, one row.
+# 0.4.0's helper ships built and is placed at a path compiled into it. This key is read only by setup, uninstall and
+# the doctor's earlier-helper row, to find a helper 0.2.x or 0.3.0 built where it pointed. That row's requirement is
+# what earlier versions left on this Mac (files, found through this key and VOICE_MEMOS_STATE alike), not the
+# setting, so neither key item names it: each key keeps its own row, as VOICE_MEMOS_STATE does.
 name: Voice Memos helper folder of 0.3.0 and earlier
 description: The folder 0.2.x or 0.3.0 built its helper in, read by setup to find and retire it.
 kind: env-var
@@ -9,4 +10,3 @@ needed_by: [skills/importing-voice-memos]
 os: [darwin]
 input: path
 default: ~/Library/Application Support/dreamteamer/voice-memos-helper
-check: macos.old-helper

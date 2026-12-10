@@ -198,7 +198,7 @@ One universal binary, for Apple Silicon and Intel, signed ad hoc with the harden
 shipped at `helper/dt-voice-memos-helper` and pinned in `helper/helper.lock.json`:
 
 ```
-helper 1  sha256 0161d37854b8d4f5575cc884fa7d7f3d84d70586bcb6a2df1e606d3b6579304b
+helper 1  sha256 e8daed5308b1c1143bf67c6c5c43590e9d84c95ef8078c926ea4089514d146ba
 ```
 
 A placed helper equal to the pin is never touched by an update, `dt compile`, `dt doctor`, the step, the agent,
@@ -219,7 +219,8 @@ clone of the repository at the release tag, with the Swift toolchain the lock na
   length disagrees with the store's is not counted as copied.
 - A memo whose title starts with the personal marker (`Personal` unless `VOICE_MEMOS_PERSONAL_MARKER` sets
   another; any letter case, after leading spaces) is never copied; it is counted. The marker is read as
-  `VOICE_MEMOS_FOLDER` is, the process's variable first, then the workspace's `.env`; an empty one is refused.
+  `VOICE_MEMOS_FOLDER` is, the process's variable first, then the workspace's `.env`, then the user file; an empty
+  export counts as unset, and a line that sets it empty is refused.
   `auto on` records it for the agent, and the step, `auto status` and `dt doctor` say when `.env` has changed
   since. Until then the step judges each spool item's title against its own marker before filing: one the agent
   copied under the older marker is removed from the spool, never filed, and counted.

@@ -1,5 +1,6 @@
-# A memo whose title starts with the marker (any letter case, after leading spaces) is never copied. Set empty or
-# to spaces only it is refused, not taken as "no marker": every title would then be personal, or none.
+# A memo whose title starts with the marker (any letter case, after leading spaces) is never copied. A line of the
+# workspace's .env or the user file that sets it empty or to spaces only is refused, not taken as "no marker": every
+# title would then be personal, or none. An empty export in the shell counts as unset, as for every key (ENV D4).
 name: Voice Memos personal marker
 description: A memo whose title starts with this word is never copied; unset, Personal.
 kind: env-var

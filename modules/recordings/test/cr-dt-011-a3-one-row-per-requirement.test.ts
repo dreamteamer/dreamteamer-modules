@@ -50,7 +50,8 @@ const REQUIREMENT: Record<string, string> = {
   platform: "macOS",
   tools: "launchctl",
   helper: "voice-memos-helper",
-  "earlier helper": "VOICE_MEMOS_HELPER_DIR",
+  // the files 0.3.0 and earlier left (found through VOICE_MEMOS_HELPER_DIR and VOICE_MEMOS_STATE), not either setting
+  "earlier helper": "what 0.3.0 and earlier left",
   "system protection": "System Integrity Protection",
   "Voice Memos folder": "VOICE_MEMOS_FOLDER",
   "Voice Memos access": "full-disk-access",
@@ -60,6 +61,7 @@ const REQUIREMENT: Record<string, string> = {
   "Voice Memos personal marker": "VOICE_MEMOS_PERSONAL_MARKER",
   "Voice Memos inbox": "VOICE_MEMOS_INBOX",
   "Voice Memos copy record of 0.3.0 and earlier": "VOICE_MEMOS_STATE",
+  "Voice Memos helper folder of 0.3.0 and earlier": "VOICE_MEMOS_HELPER_DIR",
   // files
   FILES_FOLDER: "FILES_FOLDER",
 }

@@ -26,6 +26,7 @@ import {
   census,
   hashTree,
   sha256,
+  syntheticStore,
   tempDir,
   type Sandbox,
 } from "./helpers.ts"
@@ -182,8 +183,15 @@ describe("the screenshots verb, on the logic variant", { skip: macOnly }, () => 
     const sbx = home()
     const one = shot(path.join(sbx.desk, "Screenshot one.png"))
     const two = shot(path.join(sbx.desk, "Screenshot two.png"))
+    const pauses = tempDir("dt-shots-pause-")
+    fs.writeFileSync(path.join(pauses, "desktop-opened.want"), "")
+    fs.writeFileSync(path.join(pauses, "desktop-opened.go"), "")
     for (const bad of ["../x", "a/b", ".hidden", "", ".", ".."]) {
-      const r = screenshots(sbx.sb, ["--skip", bad])
+      const r = screenshots(sbx.sb, ["--skip", bad, "--test-pause", pauses])
+      assert.ok(
+        !fs.existsSync(path.join(pauses, "desktop-opened.held")),
+        "the Desktop was opened before --skip was checked"
+      )
       assert.equal(r.status, 2, `--skip ${JSON.stringify(bad)}: ${r.stdout}`)
       assert.equal(JSON.parse(r.stdout).outcome, "bad-argument")
       assert.deepEqual(r.copied, [])
@@ -291,7 +299,6 @@ describe("the screenshots verb, on the logic variant", { skip: macOnly }, () => 
     const decoy = tempDir("dt-shots-decoy-")
     const decoys = [shot(path.join(decoy, "Screenshot decoy.png")), shot(path.join(decoy, "Screenshot original.png"))]
     const pauses = tempDir("dt-shots-pause-")
-    fs.writeFileSync(path.join(pauses, "desktop-opened.want"), "")
     const r = await held(sbx.sb, pauses, "desktop-opened", () => {
       fs.renameSync(sbx.desk, path.join(sbx.sb.home, "Desktop moved"))
       fs.symlinkSync(decoy, sbx.desk)
@@ -309,7 +316,6 @@ describe("the screenshots verb, on the logic variant", { skip: macOnly }, () => 
     const elsewhere = tempDir("dt-shots-swap-")
     const marked = shot(path.join(elsewhere, "Screenshot.png"))
     const pauses = tempDir("dt-shots-pause-")
-    fs.writeFileSync(path.join(pauses, "file-checked.want"), "")
     const r = await held(sbx.sb, pauses, "file-checked", () => {
       fs.rmSync(file)
       fs.symlinkSync(marked, file)
@@ -317,6 +323,84 @@ describe("the screenshots verb, on the logic variant", { skip: macOnly }, () => 
     assert.equal(r.result?.outcome, "ok", r.stdout)
     assert.deepEqual(r.copied, [])
     assert.deepEqual(r.result?.skipped, { "not-a-plain-file": 1 })
+  })
+
+  test("a shot born before the window and changed since is not copied: the window is the birth time, not the change", () => {
+    const sbx = home()
+    const old = shot(path.join(sbx.desk, "Screenshot old, edited.png"))
+    bornAgo(old, 30 * HOUR)
+    const now = new Date()
+    fs.utimesSync(old, now, now)
+    assert.ok(Date.now() - fs.statSync(old).birthtimeMs > 29 * HOUR, "the birth time moved with the change")
+    const r = screenshots(sbx.sb)
+    assert.deepEqual(r.copied, [])
+    assert.deepEqual(r.result?.skipped, { "outside-window": 1 })
+  })
+
+  test("a location setting naming a FIFO answers at once: its path is never opened", () => {
+    const sbx = home()
+    shot(path.join(sbx.desk, "Screenshot.png"))
+    const fifo = path.join(tempDir("dt-shots-fifo-"), "trap")
+    assert.equal(spawnSync("mkfifo", [fifo]).status, 0)
+    const started = Date.now()
+    const r = screenshots(sbx.sb, [], { location: fifo })
+    assert.notEqual(r.status, null, "the helper blocked opening the FIFO")
+    assert.ok(Date.now() - started < 20_000, "the helper waited on the FIFO")
+    assert.equal(r.result?.outcome, "source-out-of-bounds")
+  })
+
+  test("the job's folder swapped for a link after the helper made it: every shot still lands inside C", async () => {
+    const sbx = home()
+    const shots = [0, 1, 2].map(i => shot(path.join(sbx.desk, `Screenshot ${i}.png`)))
+    const outside = tempDir("dt-shots-outside-")
+    const pauses = tempDir("dt-shots-pause-")
+    const exportDir = path.join(cOf(sbx.sb.home), "export")
+    const r = await held(sbx.sb, pauses, "job-folder-made", job => {
+      fs.renameSync(path.join(exportDir, job), path.join(exportDir, `${job}-moved`))
+      fs.symlinkSync(outside, path.join(exportDir, job))
+    })
+    assert.equal(r.result?.outcome, "ok", r.stdout)
+    assert.deepEqual(fs.readdirSync(outside), [], "a copy was written through the link")
+    assert.deepEqual(
+      fs.readdirSync(path.join(exportDir, `${r.job}-moved`)).sort(),
+      shots.map(f => path.basename(f)).sort()
+    )
+  })
+
+  test("run/ swapped for a link before the answer is written: the answer lands in the folder the helper opened", async () => {
+    const sbx = home()
+    shot(path.join(sbx.desk, "Screenshot.png"))
+    const outside = tempDir("dt-shots-outside-")
+    const pauses = tempDir("dt-shots-pause-")
+    const c = cOf(sbx.sb.home)
+    const r = await held(sbx.sb, pauses, "answering", () => {
+      fs.renameSync(path.join(c, "run"), path.join(c, "run-moved"))
+      fs.symlinkSync(outside, path.join(c, "run"))
+    })
+    assert.equal(r.status, 0, r.stdout)
+    assert.deepEqual(fs.readdirSync(outside), [], "the answer was written through the link")
+    assert.ok(fs.existsSync(path.join(c, "run-moved", `${r.job}.json`)), "the answer is not in the opened run/")
+  })
+
+  test("export: the job's folder swapped for a link after it was made: the memo's audio still lands inside C", async () => {
+    const sbx = home()
+    syntheticStore(sbx.sb.home)
+    const outside = tempDir("dt-shots-outside-")
+    const pauses = tempDir("dt-shots-pause-")
+    const exportDir = path.join(cOf(sbx.sb.home), "export")
+    const r = await held(
+      sbx.sb,
+      pauses,
+      "job-folder-made",
+      job => {
+        fs.renameSync(path.join(exportDir, job), path.join(exportDir, `${job}-moved`))
+        fs.symlinkSync(outside, path.join(exportDir, job))
+      },
+      ["export", "--folder", "Meetings", "--id", "M-ONE"]
+    )
+    assert.equal(r.result?.outcome, "ok", r.stdout)
+    assert.deepEqual(fs.readdirSync(outside), [], "the audio was written through the link")
+    assert.deepEqual(fs.readdirSync(path.join(exportDir, `${r.job}-moved`)), ["M-ONE.m4a"])
   })
 
   test("the census: the helper writes only its result and the images under C/export/<job>/, each a top-level Desktop file born in the window", () => {
@@ -351,23 +435,18 @@ describe("the screenshots verb, on the logic variant", { skip: macOnly }, () => 
 })
 
 /** Start the variant held at `point`, run `act` while it waits, then let it go and read its answer. */
-async function held(sb: Sandbox, pauses: string, point: string, act: () => void): Promise<Shots> {
+async function held(
+  sb: Sandbox,
+  pauses: string,
+  point: string,
+  act: (job: string) => void,
+  verb: string[] = ["screenshots", "--from", iso(Date.now() - HOUR), "--to", iso(Date.now() + HOUR / 2)]
+): Promise<Shots> {
   const job = `s-${process.pid}-${++jobs}`
+  fs.writeFileSync(path.join(pauses, `${point}.want`), "")
   const child = spawn(
     buildLogicVariant(),
-    [
-      "screenshots",
-      "--job",
-      job,
-      "--from",
-      iso(Date.now() - HOUR),
-      "--to",
-      iso(Date.now() + HOUR / 2),
-      "--test-home",
-      sb.home,
-      "--test-pause",
-      pauses,
-    ],
+    [verb[0], "--job", job, ...verb.slice(1), "--test-home", sb.home, "--test-pause", pauses],
     { env: { PATH: process.env.PATH ?? "", ...sandboxed({ ...sb.env }) } }
   )
   let stdout = ""
@@ -378,7 +457,7 @@ async function held(sb: Sandbox, pauses: string, point: string, act: () => void)
     assert.ok(Date.now() < deadline, `the helper never reached ${point}`)
     await new Promise(resolve => setTimeout(resolve, 20))
   }
-  act()
+  act(job)
   fs.writeFileSync(path.join(pauses, `${point}.go`), "")
   return read(sb, job, { status: await exited, stdout })
 }

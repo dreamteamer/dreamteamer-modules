@@ -256,22 +256,6 @@ func lstatOf(_ path: String) -> stat? {
 }
 func isRealOwnedDirectory(_ s: stat) -> Bool { (s.st_mode & S_IFMT) == S_IFDIR && s.st_uid == getuid() }
 
-enum Place { case ok, missing, foreign }
-func place(_ path: String) -> Place {
-	guard let s = lstatOf(path) else { return .missing }
-	return isRealOwnedDirectory(s) ? .ok : .foreign
-}
-
-/** A folder the helper makes (0700), or one already there that is a real folder of this user and not a link. */
-func ensureFolder(_ path: String) -> Bool {
-	switch place(path) {
-	case .ok: return true
-	case .foreign: return false
-	case .missing:
-		if mkdir(path, 0o700) == 0 { return true }
-		return place(path) == .ok
-	}
-}
 
 /** The first entry under `dir` (relative) that is a link, or is not this user's, or is neither a file nor a folder. */
 func plantedUnder(_ dir: String, _ relative: String) -> String? {
@@ -291,15 +275,69 @@ func plantedUnder(_ dir: String, _ relative: String) -> String? {
 	return nil
 }
 
-/** Remove one entry under C that the helper made (never through a link: removal acts on the entry itself). */
-func removeEntry(_ path: String) {
-	guard lstatOf(path) != nil else { return }
-	try? FileManager.default.removeItem(atPath: path)
+// Every write and every removal inside C goes through a folder the helper holds open: C itself, opened from the
+// home's handle one component at a time and never through a link, and run/, tmp/, export/ and each job's folder,
+// opened from it the same way. A folder renamed away, or swapped for a link, after it was opened changes nothing the
+// helper writes or removes: the handle still names the folder it opened, inside C.
+
+/** The folders the helper writes through, held open for the run. */
+struct Dirs {
+	let c: Int32
+	let run: Int32
+	let tmp: Int32
+	let export: Int32
+}
+var HELD = Dirs(c: -1, run: -1, tmp: -1, export: -1)
+
+/** `name` in a folder held open, as a folder handle: a real folder of this user and never a link; made (0700) when
+ *  `create` and missing. nil when it is anything else, or cannot be opened. */
+func subfolder(_ parent: Int32, _ name: String, create: Bool = true) -> Int32? {
+	if create && mkdirat(parent, name, 0o700) != 0 && errno != EEXIST { return nil }
+	let fd = openat(parent, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+	guard fd >= 0 else { return nil }
+	var s = stat()
+	guard fstat(fd, &s) == 0, isRealOwnedDirectory(s) else {
+		close(fd)
+		return nil
+	}
+	return fd
 }
 
-/** A new file, never through a link and never over one that is there. */
-func createExclusive(_ path: String) -> Int32 {
-	open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+/** C, opened from the home's handle a component at a time, never through a link; made (0700) when `create`. */
+func openC(_ root: String, create: Bool) -> Int32? {
+	var fd = open(root, O_RDONLY | O_DIRECTORY)
+	guard fd >= 0 else { return nil }
+	let parts = C_SUFFIX.split(separator: "/").map(String.init)
+	for (i, part) in parts.enumerated() {
+		let next: Int32?
+		if i == parts.count - 1 {
+			next = subfolder(fd, part, create: create)
+		} else {
+			let n = openat(fd, part, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+			next = n >= 0 ? n : nil
+		}
+		close(fd)
+		guard let n = next else { return nil }
+		fd = n
+	}
+	return fd
+}
+
+/** Remove `name` from a folder held open, a folder's contents first; never through a link (a link is unlinked). */
+func removeAt(_ dir: Int32, _ name: String) {
+	let sub = openat(dir, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+	if sub >= 0 {
+		for n in names(of: sub) where n != "." && n != ".." { removeAt(sub, n) }
+		close(sub)
+		unlinkat(dir, name, AT_REMOVEDIR)
+	} else {
+		unlinkat(dir, name, 0)
+	}
+}
+
+/** A new file in a folder held open, never through a link and never over one that is there. */
+func createAt(_ dir: Int32, _ name: String) -> Int32 {
+	openat(dir, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
 }
 
 func writeAll(_ fd: Int32, _ data: Data) -> Bool {
@@ -328,17 +366,17 @@ struct Layout {
 	var export: String { c + "/export" }
 }
 
-/** Write the answer: whole to <job>.json.part, then renamed. False when it could not be written. */
-func answer(_ layout: Layout, _ job: String, _ object: [String: Any]) -> Bool {
-	let final = layout.run + "/" + job + ".json"
+/** Write the answer into run/ (held open): whole to <job>.json.part, then renamed. False when it could not be. */
+func answer(_ run: Int32, _ job: String, _ object: [String: Any]) -> Bool {
+	let final = job + ".json"
 	let part = final + ".part"
-	removeEntry(part)
-	let fd = createExclusive(part)
+	removeAt(run, part)
+	let fd = createAt(run, part)
 	guard fd >= 0 else { return false }
 	let ok = writeAll(fd, jsonData(object)) && fsync(fd) == 0
 	close(fd)
-	guard ok, rename(part, final) == 0 else {
-		removeEntry(part)
+	guard ok, renameat(run, part, run, final) == 0 else {
+		removeAt(run, part)
 		return false
 	}
 	return true
@@ -359,8 +397,9 @@ func errnoName(_ code: Int32) -> String {
 	}
 }
 
-/** Copy one file of the store into the job's own folder. False when it is not there; throws when it cannot be read. */
-func copyStoreFile(_ from: String, _ to: String, optional: Bool) throws -> Bool {
+/** Copy one file of the store into the job's own folder (held open). False when it is not there; throws when it
+ *  cannot be read. */
+func copyStoreFile(_ from: String, into dir: Int32, _ name: String, optional: Bool) throws -> Bool {
 	let src = open(from, O_RDONLY | O_NOFOLLOW)
 	if src < 0 {
 		let code = errno
@@ -368,7 +407,7 @@ func copyStoreFile(_ from: String, _ to: String, optional: Bool) throws -> Bool 
 		throw ReadError.refused(errnoName(code))
 	}
 	defer { close(src) }
-	let dst = createExclusive(to)
+	let dst = createAt(dir, name)
 	guard dst >= 0 else { throw ReadError.refused("the job folder") }
 	defer { close(dst) }
 	var buffer = [UInt8](repeating: 0, count: 1 << 16)
@@ -428,17 +467,35 @@ func columns(_ db: OpaquePointer?, _ table: String) -> [String] {
  * named folder, or, with every folder, any memo (a folder's or none).
  */
 func readStore(_ layout: Layout, job: String, scope: Scope) throws -> Store {
-	let work = layout.tmp + "/" + job
-	removeEntry(work)
-	guard mkdir(work, 0o700) == 0 else { throw ReadError.refused("the job folder") }
-	defer { removeEntry(work) }
-	_ = try copyStoreFile(layout.store + "/CloudRecordings.db", work + "/CloudRecordings.db", optional: false)
-	for side in ["-wal", "-shm"] {
-		_ = try copyStoreFile(layout.store + "/CloudRecordings.db" + side, work + "/CloudRecordings.db" + side, optional: true)
+	removeAt(HELD.tmp, job)
+	guard let work = subfolder(HELD.tmp, job) else { throw ReadError.refused("the job folder") }
+	defer {
+		for n in names(of: work) where n != "." && n != ".." { removeAt(work, n) }
+		close(work)
+		unlinkat(HELD.tmp, job, AT_REMOVEDIR)
 	}
+	_ = try copyStoreFile(layout.store + "/CloudRecordings.db", into: work, "CloudRecordings.db", optional: false)
+	for side in ["-wal", "-shm"] {
+		_ = try copyStoreFile(layout.store + "/CloudRecordings.db" + side, into: work, "CloudRecordings.db" + side, optional: true)
+	}
+	// SQLite opens by path: the folder's real path now (F_GETPATH on the handle, so no link in it), with no link
+	// followed, and only while that path still names the folder the helper holds
+	var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+	guard fcntl(work, F_GETPATH, &buffer) != -1 else { throw ReadError.refused("the job folder") }
+	let workPath = String(cString: buffer)
+	let same = { () -> Bool in
+		var held = stat()
+		var seen = stat()
+		return fstat(work, &held) == 0 && lstat(workPath, &seen) == 0 && held.st_dev == seen.st_dev
+			&& held.st_ino == seen.st_ino && (seen.st_mode & S_IFMT) == S_IFDIR
+	}
+	guard same() else { throw ReadError.refused("the job folder") }
 	var db: OpaquePointer? = nil
 	defer { sqlite3_close(db) }
-	guard sqlite3_open_v2(work + "/CloudRecordings.db", &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK else {
+	guard
+		sqlite3_open_v2(workPath + "/CloudRecordings.db", &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOFOLLOW, nil)
+			== SQLITE_OK, same()
+	else {
 		throw ReadError.schema(["error": "the database copy cannot be opened"])
 	}
 	let recordingColumns = columns(db, "ZCLOUDRECORDING")
@@ -565,15 +622,16 @@ func instant(_ apple: Double?) -> Any {
 
 func hex(_ digest: [UInt8]) -> String { digest.map { String(format: "%02x", $0) }.joined() }
 
-/** Copy one settled memo's audio to C/export/<job>/<uuid>.<ext>; looked at before and after, removed when it moved. */
-func exportOne(_ entry: Entry, to folder: String) -> [String: Any] {
+/** Copy one settled memo's audio to C/export/<job>/<uuid>.<ext> (the job's folder held open); looked at before
+ *  and after, removed when it moved. */
+func exportOne(_ entry: Entry, into folder: Int32) -> [String: Any] {
 	let id = entry.memo.id
 	guard let file = entry.file, let before = look(file) else { return ["id": id, "state": "absent"] }
-	let target = folder + "/" + id + "." + entry.ext
+	let target = id + "." + entry.ext
 	let src = open(file, O_RDONLY | O_NOFOLLOW)
 	guard src >= 0 else { return ["id": id, "state": "absent"] }
 	defer { close(src) }
-	let dst = createExclusive(target)
+	let dst = createAt(folder, target)
 	guard dst >= 0 else { return ["id": id, "state": "unsettled"] }
 	var context = CC_SHA256_CTX()
 	CC_SHA256_Init(&context)
@@ -599,7 +657,7 @@ func exportOne(_ entry: Entry, to folder: String) -> [String: Any] {
 	close(dst)
 	let after = look(file)
 	guard ok, after == before, total == before.size else {
-		removeEntry(target)
+		removeAt(folder, target)
 		return ["id": id, "state": "unsettled"]
 	}
 	var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
@@ -660,9 +718,10 @@ func names(of dirfd: Int32) -> [String] {
 	return found.sorted()
 }
 
-/** Copy the open file whole to a new file at `target`, its sha256 taken as it goes; nil when it moved or failed. */
-func copyOpen(_ src: Int32, to target: String, expect: stat) -> (Int64, String)? {
-	let dst = createExclusive(target)
+/** Copy the open file whole to a new file `target` in a folder held open, its sha256 taken as it goes; nil when it
+ *  moved or failed. */
+func copyOpen(_ src: Int32, into folder: Int32, _ target: String, expect: stat) -> (Int64, String)? {
+	let dst = createAt(folder, target)
 	guard dst >= 0 else { return nil }
 	var context = CC_SHA256_CTX()
 	CC_SHA256_Init(&context)
@@ -694,7 +753,7 @@ func copyOpen(_ src: Int32, to target: String, expect: stat) -> (Int64, String)?
 		&& after.st_mtimespec.tv_sec == expect.st_mtimespec.tv_sec
 		&& after.st_mtimespec.tv_nsec == expect.st_mtimespec.tv_nsec
 	guard ok, same, total == Int64(expect.st_size) else {
-		removeEntry(target)
+		removeAt(folder, target)
 		return nil
 	}
 	var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
@@ -730,8 +789,9 @@ func screenshots(_ request: Request, _ layout: Layout) -> [String: Any] {
 
 	var skipped: [String: Int] = [:]
 	var copied: [[String: Any]] = []
-	var folderReady = false
-	let target = layout.export + "/" + (request.job ?? "")
+	var jobFolder: Int32? = nil
+	defer { if let f = jobFolder { close(f) } }
+	let job = request.job ?? ""
 	for name in names(of: deskfd) where !name.hasPrefix(".") {
 		// a look at the entry itself (never through a link): not a regular file, or one iCloud has not downloaded
 		// (opening it would fetch it over the network), is passed over before it is opened
@@ -775,11 +835,12 @@ func screenshots(_ request: Request, _ layout: Layout) -> [String: Any] {
 			skipped["skipped", default: 0] += 1
 			continue
 		}
-		if !folderReady {
-			removeEntry(target)
-			folderReady = mkdir(target, 0o700) == 0
+		if jobFolder == nil {
+			removeAt(HELD.export, job)
+			jobFolder = subfolder(HELD.export, job)
+			pause(request.flags, "job-folder-made")
 		}
-		guard folderReady, let (size, sha) = copyOpen(fd, to: target + "/" + name, expect: st) else {
+		guard let folder = jobFolder, let (size, sha) = copyOpen(fd, into: folder, name, expect: st) else {
 			skipped["moved", default: 0] += 1
 			continue
 		}
@@ -889,8 +950,10 @@ func handle(_ request: Request, _ layout: Layout) -> [String: Any] {
 		let set = Dictionary(
 			entries(store, layout, scope: scope, folderPKs: folderPKs).map { ($0.memo.id, $0) }, uniquingKeysWith: { a, _ in a })
 		var results: [[String: Any]] = []
-		var folderReady = false
-		let target = layout.export + "/" + (request.job ?? "")
+		var jobFolder: Int32? = nil
+		defer { if let f = jobFolder { close(f) } }
+		let job = request.job ?? ""
+		var folderTried = false
 		for id in request.ids {
 			guard let entry = set[id] else {
 				results.append(["id": id, "state": "out-of-scope"])
@@ -900,11 +963,13 @@ func handle(_ request: Request, _ layout: Layout) -> [String: Any] {
 				results.append(["id": id, "state": entry.state])
 				continue
 			}
-			if !folderReady {
-				removeEntry(target)
-				folderReady = mkdir(target, 0o700) == 0
+			if !folderTried {
+				folderTried = true
+				removeAt(HELD.export, job)
+				jobFolder = subfolder(HELD.export, job)
+				pause(request.flags, "job-folder-made")
 			}
-			results.append(folderReady ? exportOne(entry, to: target) : ["id": id, "state": "unsettled"])
+			results.append(jobFolder.map { exportOne(entry, into: $0) } ?? ["id": id, "state": "unsettled"])
 		}
 		var r = base(request, "ok")
 		r["folder"] = named
@@ -931,9 +996,13 @@ func main() -> Int32 {
 			"reason": reason,
 		]
 		printJSON(object)
-		// written too, when the job is a job id and C is there to hold it; nothing else is opened
-		if let job = parsedJob, place(layout.c) == .ok, place(layout.run) == .ok, plantedUnder(layout.run, "run") == nil {
-			_ = answer(layout, job, object)
+		// written too, when the job is a job id and C is there to hold it; nothing else is opened or made
+		if let job = parsedJob, let c = openC(root, create: false) {
+			if let run = subfolder(c, "run", create: false), plantedUnder(layout.run, "run") == nil {
+				_ = answer(run, job, object)
+				close(run)
+			}
+			close(c)
 		}
 		return 2
 	}
@@ -944,30 +1013,33 @@ func main() -> Int32 {
 	if EXTRA_VERBS.contains(request.verb) { return runExtraVerb(request.verb, home: home) }
 	let job = request.job ?? ""
 
-	// C and the three folders the helper writes through: real folders of this user, never links
-	for folder in [layout.c, layout.run, layout.tmp, layout.export] where !ensureFolder(folder) {
-		let rel = folder == layout.c ? "." : String(folder.dropFirst(layout.c.count + 1))
+	// C and the three folders the helper writes through: real folders of this user, never links, held open
+	let notAFolder = { (rel: String) -> Int32 in
 		printJSON(base(request, "staging-not-a-folder").merging(["where": rel]) { a, _ in a })
 		return 3
 	}
+	guard let c = openC(root, create: true) else { return notAFolder(".") }
+	guard let run = subfolder(c, "run") else { return notAFolder("run") }
+	guard let tmp = subfolder(c, "tmp") else { return notAFolder("tmp") }
+	guard let export = subfolder(c, "export") else { return notAFolder("export") }
+	HELD = Dirs(c: c, run: run, tmp: tmp, export: export)
 	if let planted = plantedUnder(layout.run, "run") {
 		printJSON(base(request, "staging-not-a-folder").merging(["where": planted]) { a, _ in a })
 		return 3
 	}
 	if let planted = plantedUnder(layout.tmp, "tmp") ?? plantedUnder(layout.export, "export") {
 		let object = base(request, "staging-not-a-folder").merging(["where": planted]) { a, _ in a }
-		if !answer(layout, job, object) {
+		if !answer(HELD.run, job, object) {
 			printJSON(object)
 			return 3
 		}
 		return 0
 	}
 	// what an earlier run left in tmp/ (a database copy holds every title) goes first
-	for name in (try? FileManager.default.contentsOfDirectory(atPath: layout.tmp)) ?? [] {
-		removeEntry(layout.tmp + "/" + name)
-	}
+	for name in names(of: HELD.tmp) where name != "." && name != ".." { removeAt(HELD.tmp, name) }
 	let object = request.verb == "screenshots" ? screenshots(request, layout) : handle(request, layout)
-	if !answer(layout, job, object) {
+	pause(request.flags, "answering")
+	if !answer(HELD.run, job, object) {
 		var safe = base(request, "staging-not-a-folder")
 		safe["where"] = "run"
 		printJSON(safe)
