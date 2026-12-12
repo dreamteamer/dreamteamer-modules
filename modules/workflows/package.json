@@ -29,6 +29,9 @@
 		"title": "Workflows",
 		"description": "Chains of commands written down, with where a person decides; `/workflow:run` walks one over its records.",
 		"engine": ">=0.50.0",
+		"peer_collections": [
+			"roles"
+		],
 		"ignore": [
 			"data"
 		],

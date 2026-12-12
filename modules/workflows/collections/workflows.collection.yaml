@@ -25,6 +25,12 @@ fields:
     enum: [draft, active, retired]
     description: >-
       `draft` while the steps are being written — /workflow:run lists its sets but runs nothing without a go; `active` once it is the way this work is done; `retired` when it is not, kept for its history and refused by the runner.
+  mode:
+    type: string
+    default: gated
+    enum: [gated, supervised]
+    description: >-
+      How much a run asks. `gated`: a command step runs on its eligible records without asking, except where the step has a `stop` (every eligible record waits) or a `stop` with `stop_where` (only the records it matches wait). `supervised`: every command step waits for a person's go on its whole eligible set, as though each had a `stop`, and `stop_where` is ignored. Write a new workflow `supervised`; switch it to `gated` once its stops are trusted. A person starts every run either way.
   steps:
     type: object
     many: true
@@ -53,6 +59,18 @@ fields:
         type: string
         description: >-
           What a person decides at this step, in one line. The runner shows the step's record set, asks, and waits for the answer before running anything. Empty: the step runs without asking.
+      stop_where:
+        type: string
+        description: >-
+          On a step with both a `command` and a `stop`: ONE filter object as JSON, in the `where` grammar, over the step's eligible records. Only the records it matches wait for the person; the command runs on the rest without asking. Empty: every eligible record waits, as before. A step with no command needs none: its `where` is already the set that waits.
+      decides:
+        type: string
+        description: >-
+          On a step with no `command`: the field of the step's collection the person's answer is written to. It must be an enum field; the answer is one of its values. The runner writes it with `dt set` and commits the record by id. A record whose field is already set has left the step, so the next run moves it on instead of asking again. The step's `where` must not require this field to be set: a `where` that pins it (to a value, or with any operator an empty value fails) can never hold an unanswered record, and `dt-workflows plan` refuses it. `{"_null": true}` or `{"_empty": true}` on it is allowed: it only restates "not answered yet".
+      approver:
+        type: roles
+        description: >-
+          Whose call the step's stop is, as `roles/<id>`. Before it asks, the runner names the role and its holders: the records every reference field of the role points at (the roles module's `users`, plus any an overlay adds, such as software-factory's `contacts`). Used whenever the step holds records (a `stop`, or every command step under `supervised`).
   content:
     type: markdown
     body: true
@@ -92,6 +110,23 @@ constraints:
               required: [command]
           then:
             required: [stop]
+  # a conditional stop narrows a stop, so it needs a command to run and a stop to narrow
+  - properties:
+      steps:
+        items:
+          if:
+            required: [stop_where]
+          then:
+            required: [command, stop]
+  # a decides step writes a person's answer, so a command step cannot carry one
+  - properties:
+      steps:
+        items:
+          if:
+            required: [decides]
+          then:
+            not:
+              required: [command]
 display:
   nav:
     icon: run-all

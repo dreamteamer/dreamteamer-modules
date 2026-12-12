@@ -35,10 +35,27 @@ describe("the workflows collection", () => {
     assert.equal(s.fields.where.type, "string")
     assert.equal(s.fields.stop.type, "string")
     assert.equal(s.fields.name.required, true)
+    assert.equal(s.fields.stop_where.type, "string")
+    assert.equal(s.fields.decides.type, "string")
+    assert.equal(s.fields.approver.type, "roles")
   })
   test("a step with no command must say what the person decides", () => {
     const items = descriptor.constraints?.[0]?.properties?.steps?.items
     assert.deepEqual(items, { if: { not: { required: ["command"] } }, then: { required: ["stop"] } })
+  })
+  test("mode is gated · supervised, gated by default; stop_where needs a command and a stop, decides no command", () => {
+    assert.deepEqual(descriptor.fields.mode.enum, ["gated", "supervised"])
+    assert.equal(descriptor.fields.mode.default, "gated")
+    assert.deepEqual(descriptor.constraints?.[1], {
+      properties: { steps: { items: { if: { required: ["stop_where"] }, then: { required: ["command", "stop"] } } } },
+    })
+    assert.deepEqual(descriptor.constraints?.[2], {
+      properties: { steps: { items: { if: { required: ["decides"] }, then: { not: { required: ["command"] } } } } },
+    })
+  })
+  test("roles is a peer collection, so an approver compiles without the roles module", () => {
+    const pkg = JSON.parse(read(HERE, "package.json"))
+    assert.deepEqual(pkg.dreamteamer.peer_collections, ["roles"])
   })
   test("nothing records a run: no run, cursor, progress or trigger field", () => {
     const names = [...Object.keys(descriptor.fields), ...Object.keys(descriptor.fields.steps.fields)]
