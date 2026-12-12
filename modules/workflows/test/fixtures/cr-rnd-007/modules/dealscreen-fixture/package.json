@@ -1,0 +1,10 @@
+{
+	"name": "dealscreen-fixture",
+	"private": true,
+	"description": "The DealScreen case, its rules, findings and contacts, for the cr-rnd-007 tests.",
+	"dreamteamer": {
+		"peer_collections": [
+			"roles"
+		]
+	}
+}

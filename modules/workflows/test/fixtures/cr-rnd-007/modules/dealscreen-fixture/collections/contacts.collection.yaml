@@ -1,0 +1,19 @@
+name: contacts
+description: A person outside the team.
+use_when: a role is held by someone outside the team.
+storage:
+  path: data/contacts
+  format: md
+  suffix: contact
+ids:
+  from: '{{ name | slug }}'
+  pattern: ^[a-z0-9][a-z0-9-]*$
+fields:
+  name:
+    type: string
+    required: true
+    description: The person's name.
+  notes:
+    type: markdown
+    body: true
+    description: Notes on the person.

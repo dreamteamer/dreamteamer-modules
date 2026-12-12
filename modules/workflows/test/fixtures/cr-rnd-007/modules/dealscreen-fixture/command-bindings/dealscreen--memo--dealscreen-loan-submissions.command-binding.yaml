@@ -1,0 +1,13 @@
+command: commands/dealscreen/memo
+collection: collections/dealscreen-loan-submissions
+scope: record
+# available exactly on its workflow step's `where`, done once its output field is set
+available_when:
+  checks:
+    _eq: done
+  result:
+    _null: true
+done_when:
+  result:
+    _nnull: true
+description: "draft the screening memo with hard stops, flags and missing items"

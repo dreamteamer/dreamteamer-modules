@@ -1,0 +1,11 @@
+command: commands/dealscreen/intake
+collection: collections/dealscreen-loan-submissions
+scope: record
+# available exactly on its workflow step's `where`, done once its output field is set
+available_when:
+  intake:
+    _null: true
+done_when:
+  intake:
+    _nnull: true
+description: "split, classify and extract the packet and pre-fill intake"

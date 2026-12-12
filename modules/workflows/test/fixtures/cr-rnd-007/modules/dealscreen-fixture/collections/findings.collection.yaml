@@ -1,0 +1,55 @@
+name: findings
+description: One test of one rule on one case.
+use_when: a screening command records a rule's result on a case.
+storage:
+  path: data/findings
+  format: md
+  suffix: finding
+ids:
+  from: '{{ created | date }}--{{ name | slug }}'
+  pattern: ^[0-9]{4}-[0-9]{2}-[0-9]{2}--[a-z0-9][a-z0-9-]*$
+fields:
+  name:
+    type: string
+    required: true
+    description: '<case name> · <rule key> · <result>'
+  case:
+    type: dealscreen-loan-submissions
+    required: true
+    description: The case the rule was tested on.
+  rule:
+    type: rules
+    required: true
+    description: The rule record, so the version is the record's.
+  result:
+    type: string
+    required: true
+    enum: [pass, flag, hard-stop, missing]
+    description: What the test found.
+  detail:
+    type: string
+    description: What was found.
+  evidence:
+    type: string
+    description: The source it cites, file and page.
+  tags:
+    type: string
+    many: true
+    pattern: ^[a-z0-9]+(-[a-z0-9]+)*(:[a-z0-9]+(-[a-z0-9]+)*)?$
+    description: Free labels, lowercase and hyphenated.
+  author:
+    type: string
+    pattern: '^(agents|scripts)/[a-z0-9][a-z0-9-]*(@[a-z0-9][a-z0-9./-]*)?$'
+    description: Which agent or script wrote this record.
+  creation_context:
+    type: string
+    description: How and why this record came to be, in one line.
+  source:
+    title: Information source
+    type: string
+    description: Where the information came from.
+  confidence:
+    type: string
+    default: normal
+    enum: [low, normal, high]
+    description: How much to trust this record.

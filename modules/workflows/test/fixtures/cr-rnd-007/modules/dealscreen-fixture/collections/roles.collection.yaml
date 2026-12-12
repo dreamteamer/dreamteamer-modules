@@ -1,0 +1,7 @@
+name: roles
+overlay: true
+fields:
+  contacts:
+    type: contacts
+    many: true
+    description: The people outside the team who hold this role, as contacts.

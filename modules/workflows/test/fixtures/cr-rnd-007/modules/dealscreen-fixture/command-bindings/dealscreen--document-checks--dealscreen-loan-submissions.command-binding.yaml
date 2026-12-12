@@ -1,0 +1,16 @@
+command: commands/dealscreen/document-checks
+collection: collections/dealscreen-loan-submissions
+scope: record
+# available exactly on its workflow step's `where`, done once its output field is set
+available_when:
+  _or:
+    - knockout:
+        _eq: pass
+    - decline:
+        _eq: overridden
+  checks:
+    _null: true
+done_when:
+  checks:
+    _nnull: true
+description: "check each file and cross-check the figures"

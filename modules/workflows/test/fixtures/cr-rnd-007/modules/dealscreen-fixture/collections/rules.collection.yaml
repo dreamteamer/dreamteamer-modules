@@ -1,0 +1,72 @@
+name: rules
+description: One written policy rule, at one version.
+use_when: a screening command tests a policy rule, or a finding cites the rule it tested.
+storage:
+  path: data/rules
+  format: md
+  suffix: rule
+ids:
+  from: '{{ key | slug }}--{{ version | slug }}'
+  pattern: ^[a-z0-9][a-z0-9-]*$
+fields:
+  key:
+    type: string
+    required: true
+    description: The rule's code, stable across versions (KO-03).
+  name:
+    type: string
+    required: true
+    description: The rule in a few words.
+  version:
+    type: string
+    required: true
+    description: The policy version this text belongs to (v4).
+  policy:
+    type: string
+    description: The policy profile it belongs to, when there are several.
+  kind:
+    type: string
+    required: true
+    enum: [knockout, document, cross-check]
+    description: What the rule tests.
+  on_fail:
+    type: string
+    required: true
+    enum: [hard-stop, flag]
+    description: What a failed test becomes.
+  clause:
+    type: string
+    description: The policy clause a finding cites.
+  status:
+    type: string
+    default: draft
+    enum: [draft, active, retired]
+    description: Whether the rule is in force.
+  supersedes:
+    type: rules
+    description: The same key's previous version.
+  content:
+    type: markdown
+    body: true
+    description: The rule in plain English, as the lender wrote it.
+  tags:
+    type: string
+    many: true
+    pattern: ^[a-z0-9]+(-[a-z0-9]+)*(:[a-z0-9]+(-[a-z0-9]+)*)?$
+    description: Free labels, lowercase and hyphenated.
+  author:
+    type: string
+    pattern: '^(agents|scripts)/[a-z0-9][a-z0-9-]*(@[a-z0-9][a-z0-9./-]*)?$'
+    description: Which agent or script wrote this record.
+  creation_context:
+    type: string
+    description: How and why this record came to be, in one line.
+  source:
+    title: Information source
+    type: string
+    description: Where the information came from.
+  confidence:
+    type: string
+    default: normal
+    enum: [low, normal, high]
+    description: How much to trust this record.

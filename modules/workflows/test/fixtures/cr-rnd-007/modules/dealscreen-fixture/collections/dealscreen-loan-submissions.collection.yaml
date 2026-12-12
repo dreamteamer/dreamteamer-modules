@@ -1,0 +1,72 @@
+# DealScreen's case, as the cr-rnd-007 design shapes it: one field per step's output, so each step's `where` reads
+# what the steps before it wrote, and a step's own answer is a field of its own.
+name: dealscreen-loan-submissions
+description: A loan submission DealScreen screens; the case its workflow walks.
+use_when: a DealScreen workflow step needs the case it runs on.
+storage:
+  path: data/dealscreen-loan-submissions
+  format: md
+  suffix: submission
+ids:
+  from: '{{ name | slug }}'
+  pattern: ^[a-z0-9][a-z0-9-]*$
+fields:
+  name:
+    type: string
+    required: true
+    description: The submission, as the broker names it.
+  intake:
+    type: string
+    enum: [drafted]
+    description: Written by intake once the packet is split, classified and the intake pre-filled.
+  intake_review:
+    type: string
+    enum: [confirmed]
+    description: The broker's answer at the intake review.
+  policy_version:
+    type: string
+    description: The credit policy version the submission is screened under, set at intake.
+  knockout:
+    type: string
+    enum: [pass, decline-drafted]
+    description: Written by the knockout rules.
+  decline:
+    type: string
+    enum: [approved, overridden]
+    description: The credit team's answer on a drafted decline; overridden needs a decline_reason.
+  decline_reason:
+    type: string
+    description: Why a drafted decline was overridden.
+  checks:
+    type: string
+    enum: [done]
+    description: Written by the document checks.
+  result:
+    type: string
+    enum: [clean, refer, hard-stop]
+    description: The memo's result.
+  missing_requested:
+    type: date
+    description: When the missing-items request went to the broker.
+  decision:
+    type: string
+    enum: [pursue, decline]
+    description: The credit team's answer on the screening memo.
+  findings:
+    type: findings
+    many: true
+    mirror_of: case
+    description: GENERATED — the rule results recorded on this submission.
+  notes:
+    type: markdown
+    body: true
+    description: Notes on the submission.
+constraints:
+  # an overridden decline says why
+  - if:
+      required: [decline]
+      properties:
+        decline:
+          const: overridden
+    then:
+      required: [decline_reason]

@@ -1,0 +1,13 @@
+command: commands/dealscreen/missing-items-request
+collection: collections/dealscreen-loan-submissions
+scope: record
+# available exactly on its workflow step's `where`, done once its output field is set
+available_when:
+  result:
+    _nnull: true
+  missing_requested:
+    _null: true
+done_when:
+  missing_requested:
+    _nnull: true
+description: "send the broker one request listing every missing item"

@@ -1,0 +1,13 @@
+command: commands/dealscreen/knockout-rules
+collection: collections/dealscreen-loan-submissions
+scope: record
+# available exactly on its workflow step's `where`, done once its output field is set
+available_when:
+  intake_review:
+    _eq: confirmed
+  knockout:
+    _null: true
+done_when:
+  knockout:
+    _nnull: true
+description: "test asset type, loan type, size and geography"
