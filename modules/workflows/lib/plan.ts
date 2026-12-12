@@ -286,6 +286,9 @@ interface Ctx {
   warnings: string[]
   entries: Map<string, any[]> // collection → its `dt next --json` entries, no ids
   fields: Map<string, Map<string, any> | null> // collection → its compiled fields (null: not compiled)
+  roles: Map<string, { ref: string; name: string; holders: Holder[] }> // approver ref → the role and its holders
+  journey: any[] | null // the journey's steps, when planning from one
+  record: { collection: string; id: string } | null // --record
 }
 
 /** A collection's compiled fields — `compiled.fields` holds the engine's own `id`, `created`, `last_modified`. */
@@ -324,8 +327,77 @@ function checkSteps(ctx: Ctx, steps: any[]) {
       fieldsOfIn(ctx, c)
     )
     if (problem) throw new Refusal(problem)
+    if (s.approver) {
+      if (!fieldsOfIn(ctx, "roles"))
+        throw new Refusal(`${label(i + 1, s)} has an approver, and no roles collection is compiled`)
+      if (ctx.dt(["get", s.approver, "--json"]).status !== 0)
+        throw new Refusal(`${label(i + 1, s)} approver ${s.approver} does not exist`)
+    }
   })
 }
+
+/** Null when the journey and the workflow align position by position, else the refusal: the same number of steps; a
+ *  journey system step with a command faces the same command; a person step faces a step with a stop; a system step
+ *  with only a screen faces anything. */
+export function alignJourney(
+  jSteps: any[],
+  wSteps: any[],
+  names: { journey: string; workflow: string } = { journey: "the journey", workflow: "the workflow" }
+): string | null {
+  if (jSteps.length !== wSteps.length)
+    return `${names.journey} has ${jSteps.length} steps ↔ ${names.workflow} has ${wSteps.length}`
+  for (let i = 0; i < jSteps.length; i++) {
+    const j = jSteps[i] ?? {}
+    const w = wSteps[i] ?? {}
+    const both = (side: string) => `journey step ${i + 1} (${side}) ↔ workflow step ${i + 1} (${w.name})`
+    if (j.system) {
+      if (j.command && j.command !== w.command)
+        return `${both(`system, ${j.command}`)}: names ${j.command}, the workflow step names ${w.command ?? "no command"}`
+    } else if (!w.stop) return `${both(`person, ${j.screen ?? "no screen"}`)}: a person step needs a stop`
+  }
+  return null
+}
+
+const nameOf = (dt: Dt, ref: string) => {
+  const r = dt(["get", ref, "--json"])
+  if (r.status !== 0) return ref
+  return JSON.parse(r.stdout).name ?? ref
+}
+
+/** A role and its holders: every value of every field of the compiled roles descriptor whose type is a compiled
+ *  collection, each by its record's name (a dangling reference keeps the ref as its name). */
+export function holdersOf(dt: Dt, roleRef: string): { ref: string; name: string; holders: Holder[] } {
+  const role = json(dt, ["get", roleRef, "--json"], roleRef)
+  const descriptor = json(dt, ["get", "collections/roles", "--json"])
+  const collections = new Set(json(dt, ["list", "collections", "--json"]).map((c: any) => c.id ?? c.name))
+  const holders: Holder[] = []
+  for (const [field, spec] of Object.entries<any>(descriptor.compiled?.fields ?? descriptor.fields ?? {})) {
+    const types = (Array.isArray(spec.type) ? spec.type : [spec.type]).filter((t: unknown) => collections.has(t))
+    if (!types.length) continue
+    for (const ref of [role[field] ?? []].flat())
+      if (typeof ref === "string" && !holders.some(h => h.ref === ref)) holders.push({ ref, name: nameOf(dt, ref) })
+  }
+  return { ref: roleRef, name: role.name ?? roleRef, holders }
+}
+
+/** For each id: every mirror field of the collection that holds references on that record, each with its name. */
+export function linkedOf(dt: Dt, collection: string, ids: string[]): PlanStep["linked"] {
+  const out: PlanStep["linked"] = {}
+  if (!ids.length) return out
+  const descriptor = json(dt, ["get", `collections/${collection}`, "--json"])
+  const mirrors = Object.entries<any>(descriptor.compiled?.fields ?? descriptor.fields ?? {})
+    .filter(([, spec]) => spec.mirror_of)
+    .map(([field]) => field)
+  for (const id of ids) {
+    const rec = mirrors.length ? json(dt, ["get", `${collection}/${id}`, "--json"]) : {}
+    out[id] = mirrors.flatMap(field =>
+      [rec[field] ?? []].flat().map((ref: string) => ({ field, ref, name: nameOf(dt, ref) }))
+    )
+  }
+  return out
+}
+
+const and = (a: string | null, b: string) => (a ? `{"_and":[${a},${b}]}` : b)
 
 function walkStep(ctx: Ctx, s: any, n: number): PlanStep {
   const { dt, mode, range } = ctx
@@ -339,14 +411,24 @@ function walkStep(ctx: Ctx, s: any, n: number): PlanStep {
     set: null,
     held: [],
     stop: s.stop ?? null,
-    approver: null,
+    approver: s.approver ? (ctx.roles.get(s.approver) ?? holdersOf(dt, s.approver)) : null,
     decides: s.decides ? { field: s.decides, choices: fieldsOfIn(ctx, collection)!.get(s.decides).enum } : null,
     linked: {},
   }
-  const where = s.where ? fill(s.where, range) : null
+  if (base.approver) ctx.roles.set(s.approver, base.approver)
+  if (s.approver && s.command && !s.stop && mode === "gated")
+    ctx.warnings.push(`${label(n, s)} has an approver but never holds a record`)
+  if (ctx.journey) {
+    const j = ctx.journey[n - 1] ?? {}
+    Object.assign(base, { persona: j.persona ?? null, story: j.story ?? null, caption: j.caption ?? null })
+  }
+  let where = s.where ? fill(s.where, range) : null
+  if (ctx.record && ctx.record.collection === collection)
+    where = and(where ?? "{}", JSON.stringify({ id: ctx.record.id }))
   if (!s.command) {
+    if (s.decides) where = and(where, JSON.stringify({ [s.decides]: { _null: true } }))
     const set = listIds(dt, collection, where, label(n, s))
-    return { ...base, set, held: set }
+    return { ...base, set, held: set, linked: linkedOf(dt, collection, set) }
   }
   const entries = entriesOf(ctx, collection, s.command)
   if (scopeOf(ctx, s, n) === "collection")
@@ -381,10 +463,19 @@ function walkStep(ctx: Ctx, s: any, n: number): PlanStep {
     run: runIds,
     run_invocation: invocations(dt, collection, s.command, runIds),
     held_invocation: invocations(dt, collection, s.command, held),
+    linked: linkedOf(dt, collection, held),
   }
 }
 
-/** Plan a workflow (`workflows/<id>`) over the workspace `ws`. */
+/** `<collection>/<id>` split at the longest compiled collection name that prefixes it, or a refusal. */
+function recordOf(dt: Dt, ref: string): { collection: string; id: string } {
+  const names: string[] = json(dt, ["list", "collections", "--json"]).map((c: any) => c.id ?? c.name)
+  const collection = names.filter(c => ref.startsWith(`${c}/`)).sort((a, b) => b.length - a.length)[0]
+  if (!collection || dt(["get", ref, "--json"]).status !== 0) throw new Refusal(`${ref} does not exist`)
+  return { collection, id: ref.slice(collection.length + 1) }
+}
+
+/** Plan a workflow (`workflows/<id>`), or the workflow a journey names (`rnd/user-journeys/<id>`), over `ws`. */
 export function plan(
   ws: string,
   target: string,
@@ -398,15 +489,28 @@ export function plan(
     } catch (e: any) {
       throw new Usage(e.message)
     }
-    if (!/^workflows\/[^/]+$/.test(target)) throw new Usage(`plan takes workflows/<id> — got ${target}`)
-    const r = dt(["get", target, "--json"])
-    if (r.status !== 0) throw new Refusal(`${target} does not exist`)
+    let workflow = target
+    let journey: any = null
+    if (/^rnd\/user-journeys\/.+/.test(target)) {
+      const j = dt(["get", target, "--json"])
+      if (j.status !== 0) throw new Refusal(`${target} does not exist`)
+      journey = JSON.parse(j.stdout)
+      if (!journey.workflow) throw new Refusal(`${target} names no workflow`)
+      workflow = journey.workflow
+    } else if (!/^workflows\/[^/]+$/.test(target))
+      throw new Usage(`plan takes workflows/<id> or rnd/user-journeys/<id> — got ${target}`)
+    const r = dt(["get", workflow, "--json"])
+    if (r.status !== 0) throw new Refusal(`${workflow} does not exist`)
     const wf = JSON.parse(r.stdout)
-    if (wf.status === "retired") throw new Refusal(`${target} is retired`)
+    if (wf.status === "retired") throw new Refusal(`${workflow} is retired`)
     const steps: any[] = wf.steps ?? []
     const from = opts.fromStep ?? 1
     if (!Number.isInteger(from) || from < 1 || from > steps.length)
       throw new Usage(`--from-step takes a step number from 1 to ${steps.length} — got ${opts.fromStep}`)
+    if (journey) {
+      const misaligned = alignJourney(journey.steps ?? [], steps, { journey: target, workflow })
+      if (misaligned) throw new Refusal(misaligned)
+    }
     const ctx: Ctx = {
       dt,
       mode: wf.mode === "supervised" ? "supervised" : "gated",
@@ -414,17 +518,20 @@ export function plan(
       warnings: [],
       entries: new Map(),
       fields: new Map(),
+      roles: new Map(),
+      journey: journey ? (journey.steps ?? []) : null,
+      record: opts.record ? recordOf(dt, opts.record) : null,
     }
     checkSteps(ctx, steps)
     const planned = steps.map((s, i) => (i + 1 >= from ? walkStep(ctx, s, i + 1) : null)).filter(Boolean)
     return {
       code: 0,
       plan: {
-        workflow: target,
+        workflow,
         status: wf.status === "active" ? "active" : "draft",
         mode: ctx.mode,
-        journey: null,
-        aligned: null,
+        journey: journey ? target : null,
+        aligned: journey ? { journey: (journey.steps ?? []).length, workflow: steps.length } : null,
         range,
         record: opts.record ?? null,
         steps: planned as PlanStep[],

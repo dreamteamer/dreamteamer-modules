@@ -5,7 +5,14 @@ import { test, describe, after } from "node:test"
 import assert from "node:assert"
 import fs from "node:fs"
 import path from "node:path"
-import { dealscreenWorkspace, editWorkflow, planJson, compile, cleanupDealscreen } from "./helpers/cr-rnd-007.ts"
+import {
+  dealscreenWorkspace,
+  editWorkflow,
+  editJourney,
+  planJson,
+  compile,
+  cleanupDealscreen,
+} from "./helpers/cr-rnd-007.ts"
 import { run } from "../../../tests/helpers/workspace.ts"
 
 after(cleanupDealscreen)
@@ -280,5 +287,150 @@ describe("cr-rnd-007 line 13 and the pin rule: what a decides step may decide", 
     const p = planned(ws)
     assert.deepEqual(p.steps[7].decides, { field: "decision", choices: ["pursue", "decline"] })
     assert.deepEqual(p.steps[3].decides, { field: "decline", choices: ["approved", "overridden"] })
+  })
+})
+
+const JOURNEY = "rnd/user-journeys/dealscreen-cre-loan-pre-screen"
+
+describe("cr-rnd-007 line 4: from a journey, aligned, with each stop's approver, holders and persona", () => {
+  const ws = dealscreenWorkspace()
+  const r = planJson(ws, [JOURNEY, "--json"])
+  const p = r.json
+
+  test("plans from the journey: 8 ↔ 8 aligned", () => {
+    assert.equal(r.status, 0, r.err + r.out)
+    assert.equal(p.workflow, WF)
+    assert.equal(p.journey, JOURNEY)
+    assert.deepEqual(p.aligned, { journey: 8, workflow: 8 })
+  })
+  test("step 2's approver is the broker, held by the broker contact", () => {
+    assert.deepEqual(p.steps[1].approver, {
+      ref: "roles/broker",
+      name: "Broker",
+      holders: [{ ref: "contacts/riverside-brokerage-lee", name: "Riverside Brokerage Lee" }],
+    })
+  })
+  test("steps 4, 7 and 8 are the credit team's, which has no holder", () => {
+    for (const n of [4, 7, 8])
+      assert.deepEqual(p.steps[n - 1].approver, { ref: "roles/credit-team", name: "Credit team", holders: [] })
+  })
+  test("persona on the person steps 2, 4 and 8 is the journey's; step 7, a system step, has none", () => {
+    assert.equal(p.steps[1].persona, "rnd/personas/broker")
+    assert.equal(p.steps[3].persona, "rnd/personas/credit-team")
+    assert.equal(p.steps[7].persona, "rnd/personas/credit-team")
+    assert.equal(p.steps[6].persona, null)
+    assert.equal(p.steps[7].caption, "The credit team records pursue or decline")
+    assert.equal(p.steps[1].story, "rnd/user-stories/2026-12-05--confirm-prefilled-intake")
+  })
+  test("a decides step holds only its unanswered records: step 2 holds clean alone", () => {
+    assert.deepEqual(p.steps[1].held, ["clean"])
+    assert.deepEqual(p.steps[1].set, ["clean"])
+  })
+  test("the text form's header names the journey and the alignment", () => {
+    const t = planJson(ws, [JOURNEY])
+    assert.equal(t.status, 0, t.err)
+    assert.equal(
+      t.out.split("\n")[0],
+      "workflows/dealscreen-cre-loan-pre-screen (draft, gated) ← rnd/user-journeys/dealscreen-cre-loan-pre-screen: 8 ↔ 8 steps aligned"
+    )
+  })
+
+  const misaligned: [string, (doc: any) => void, RegExp][] = [
+    [
+      "no workflow",
+      doc => {
+        delete doc.workflow
+      },
+      /^✖ rnd\/user-journeys\/dealscreen-cre-loan-pre-screen names no workflow$/m,
+    ],
+    [
+      "seven steps",
+      doc => {
+        doc.steps.pop()
+      },
+      /^✖ rnd\/user-journeys\/dealscreen-cre-loan-pre-screen has 7 steps ↔ workflows\/dealscreen-cre-loan-pre-screen has 8$/m,
+    ],
+    [
+      "step 3 naming the memo command",
+      doc => {
+        doc.steps[2].command = "commands/dealscreen/memo"
+      },
+      /^✖ journey step 3 \(system, commands\/dealscreen\/memo\) ↔ workflow step 3 \(knockout rules\): names commands\/dealscreen\/memo, the workflow step names commands\/dealscreen\/knockout-rules$/m,
+    ],
+    [
+      "step 6 a person step on a screen",
+      doc => {
+        doc.steps[5] = { screen: "rnd/screens/dealscreen-screening-memo", persona: "rnd/personas/underwriter" }
+      },
+      /^✖ journey step 6 \(person, rnd\/screens\/dealscreen-screening-memo\) ↔ workflow step 6 \(memo\): a person step needs a stop$/m,
+    ],
+  ]
+  for (const [what, edit, named] of misaligned)
+    test(`a journey with ${what} is refused, naming both sides`, () => {
+      const copy = dealscreenWorkspace()
+      editJourney(copy, edit)
+      const m = planJson(copy, [JOURNEY, "--json"])
+      assert.equal(m.status, 1, m.err + m.out)
+      assert.match(m.err, named)
+      assert.equal(m.out, "")
+    })
+
+  test("an approver naming a role that does not exist is refused, naming the step and the role (plan review round 3)", () => {
+    const copy = dealscreenWorkspace()
+    editWorkflow(copy, doc => {
+      doc.steps[3].approver = "roles/nope"
+    })
+    const m = planJson(copy, [WF, "--json"])
+    assert.equal(m.status, 1, m.err + m.out)
+    assert.match(m.err, /^✖ step 4 \(decline approval\) approver roles\/nope does not exist$/m)
+    assert.doesNotMatch(m.err, /\n\s+at /) // no stack trace
+  })
+  test("an approver on a step that never holds a record is a warning", () => {
+    const copy = dealscreenWorkspace()
+    editWorkflow(copy, doc => {
+      doc.steps[0].approver = "roles/broker"
+    })
+    const w = planned(copy)
+    assert.ok(w.warnings.includes("step 1 (intake) has an approver but never holds a record"), w.warnings.join("\n"))
+  })
+})
+
+describe("cr-rnd-007 line 11: a held record's linked findings", () => {
+  test("step 4 lists the knockout decline's finding by name; a held record with none lists []", () => {
+    const p = planned(dealscreenWorkspace())
+    assert.deepEqual(p.steps[3].linked, {
+      "knockout-decline": [
+        {
+          field: "findings",
+          ref: "findings/2026-12-12--knockout-decline-ko-01-hard-stop",
+          name: "Knockout decline · KO-01 · hard-stop",
+        },
+      ],
+    })
+    assert.deepEqual(p.steps[6].linked, { "hard-stop": [] })
+  })
+})
+
+describe("--record narrows its own collection's steps to that record", () => {
+  const ws = dealscreenWorkspace()
+  test("--record dealscreen-loan-submissions/refer: every step's set is its own set ∩ [refer]", () => {
+    const whole = planned(ws)
+    const one = planned(ws, ["--record", "dealscreen-loan-submissions/refer"])
+    assert.equal(one.record, "dealscreen-loan-submissions/refer")
+    for (const [i, s] of one.steps.entries())
+      assert.deepEqual(
+        s.set,
+        whole.steps[i].set.filter((id: string) => id === "refer"),
+        `step ${s.n}`
+      )
+    assert.deepEqual(one.steps[6].run, ["refer"])
+    assert.deepEqual(one.steps[6].held, [])
+  })
+  test("--record naming no record is refused", () => {
+    for (const ref of ["dealscreen-loan-submissions/no-such-case", "nowhere/at-all"]) {
+      const r = planJson(ws, [WF, "--json", "--record", ref])
+      assert.equal(r.status, 1, r.err + r.out)
+      assert.match(r.err, new RegExp(`^✖ ${ref} does not exist$`, "m"))
+    }
   })
 })
