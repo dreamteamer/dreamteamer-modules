@@ -132,11 +132,199 @@ function invocations(dt: Dt, collection: string, command: string, ids: string[])
 const collectionOf = (ref: string) => ref.replace(/^collections\//, "")
 const label = (n: number, s: any) => `step ${n} (${s.name})`
 
+/** One filter object, parsed: a plain JSON object (not null, not an array), or null for anything else. */
+export function parseFilter(raw: string): object | null {
+  try {
+    const v = JSON.parse(raw)
+    return v && typeof v === "object" && !Array.isArray(v) ? v : null
+  } catch {
+    return null
+  }
+}
+
+/** The engine's filter operators. */
+export const OPERATORS: ReadonlySet<string> = new Set([
+  "_eq",
+  "_neq",
+  "_ieq",
+  "_nieq",
+  "_lt",
+  "_lte",
+  "_gt",
+  "_gte",
+  "_in",
+  "_nin",
+  "_null",
+  "_nnull",
+  "_empty",
+  "_nempty",
+  "_contains",
+  "_ncontains",
+  "_icontains",
+  "_starts_with",
+  "_istarts_with",
+  "_ends_with",
+  "_iends_with",
+  "_between",
+  "_nbetween",
+  "_regex",
+])
+/** The `$` tokens a filter may hold: the engine reads `$today` and `$now`; the plan fills `$from` and `$to`. */
+export const TOKENS: ReadonlySet<string> = new Set(["$today", "$now", "$from", "$to"])
+
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v)
+const tokenProblems = (v: unknown) =>
+  [v]
+    .flat(Infinity)
+    .flatMap(x => (typeof x === "string" && x.startsWith("$") && !TOKENS.has(x) ? [`unknown token ${x}`] : []))
+
+/** Problems with one filter object against one collection: every key at any depth of `_and`/`_or` must be a field of
+ *  the collection; a condition object's keys are operators (each `$` value a token) or, on a reference field, a
+ *  condition on the target one hop away. One string per fault, naming the key, operator or token. */
+export function filterProblems(
+  f: object,
+  collection: string,
+  fieldsOf: (collection: string) => Map<string, any> | null,
+  hop = 0
+): string[] {
+  const out: string[] = []
+  const fields = fieldsOf(collection)
+  for (const [k, v] of Object.entries(f)) {
+    if (k === "_and" || k === "_or") {
+      if (!Array.isArray(v)) out.push(`${k} takes a list of filters`)
+      else
+        for (const c of v)
+          out.push(...(isObject(c) ? filterProblems(c, collection, fieldsOf, hop) : [`${k} takes a list of filters`]))
+      continue
+    }
+    const spec = fields?.get(k)
+    if (!spec) {
+      out.push(`${collection} has no field "${k}"`)
+      continue
+    }
+    if (!isObject(v)) {
+      out.push(...tokenProblems(v))
+      continue
+    }
+    for (const [op, val] of Object.entries(v)) {
+      if (OPERATORS.has(op)) {
+        out.push(...tokenProblems(val))
+        continue
+      }
+      if (op.startsWith("_")) {
+        out.push(`unknown operator ${op}`)
+        continue
+      }
+      // not an operator: a condition on the referenced record
+      const targets = (Array.isArray(spec.type) ? spec.type : [spec.type]).filter(
+        (t: unknown) => typeof t === "string" && fieldsOf(t) !== null
+      )
+      if (!targets.length) out.push(`${collection}.${k} is not a reference, so "${op}" cannot be a field of its target`)
+      else if (hop >= 1) out.push(`${collection}.${k}.${op}: a filter reaches ONE hop`)
+      else for (const t of targets) out.push(...filterProblems({ [op]: val }, t, fieldsOf, hop + 1))
+    }
+  }
+  return out
+}
+
+/** Does a `where` require field `F` to be set? Its own key `F` with a bare value or any condition but exactly
+ *  `{"_null":true}` or `{"_empty":true}`; one `_and` member that pins `F`; or every member of a non-empty `_or`. */
+export function pinsField(where: unknown, field: string): boolean {
+  if (!isObject(where)) return false
+  if (field in where) {
+    const v = where[field]
+    const free =
+      isObject(v) &&
+      Object.keys(v).length === 1 &&
+      ((Object.keys(v)[0] === "_null" && v._null === true) || (Object.keys(v)[0] === "_empty" && v._empty === true))
+    if (!free) return true
+  }
+  if (Array.isArray(where._and) && where._and.some(m => pinsField(m, field))) return true
+  if (Array.isArray(where._or) && where._or.length && where._or.every(m => pinsField(m, field))) return true
+  return false
+}
+
+/** Why a step cannot be planned, or null: its `stop_where`'s shape and fields, then what its `decides` names. */
+export function stepProblems(
+  step: any,
+  n: number,
+  descriptor: { fields: Record<string, any> },
+  scope: "record" | "collection",
+  fieldsOf: (collection: string) => Map<string, any> | null = () => new Map(Object.entries(descriptor.fields))
+): string | null {
+  const at = label(n, step)
+  const collection = collectionOf(step.collection)
+  if (step.stop_where) {
+    if (scope === "collection")
+      return `${at} stop_where is set on a collection-scope step, which has no records to match`
+    const f = parseFilter(step.stop_where)
+    if (!f) return `${at} stop_where is not one JSON filter object`
+    for (const p of filterProblems(f, collection, fieldsOf)) {
+      let m: RegExpExecArray | null
+      if ((m = /^(.+) has no field "(.+)"$/.exec(p)))
+        return `${at} stop_where names ${m[2]}, which collections/${m[1]} does not have`
+      if ((m = /^unknown operator (.+)$/.exec(p)))
+        return `${at} stop_where uses ${m[1]}, which is not a filter operator`
+      if ((m = /^unknown token (.+)$/.exec(p))) return `${at} stop_where uses ${m[1]}, which is not a filter token`
+      return `${at} stop_where: ${p}`
+    }
+  }
+  if (step.decides) {
+    const F = step.decides
+    if (!Array.isArray(descriptor.fields[F]?.enum))
+      return `${at} decides ${F}, which is not an enum field of collections/${collection}`
+    if (step.where && pinsField(parseFilter(step.where), F))
+      return `${at} decides ${F}, which its where pins: it can never hold a record — use {"${F}":{"_null":true}} to restate "not answered yet"`
+  }
+  return null
+}
+
 interface Ctx {
   dt: Dt
   mode: "gated" | "supervised"
   range: { from: string; to: string }
   warnings: string[]
+  entries: Map<string, any[]> // collection → its `dt next --json` entries, no ids
+  fields: Map<string, Map<string, any> | null> // collection → its compiled fields (null: not compiled)
+}
+
+/** A collection's compiled fields — `compiled.fields` holds the engine's own `id`, `created`, `last_modified`. */
+function fieldsOfIn(ctx: Ctx, collection: string): Map<string, any> | null {
+  if (!ctx.fields.has(collection)) {
+    const r = ctx.dt(["get", `collections/${collection}`, "--json"])
+    const d = r.status === 0 ? JSON.parse(r.stdout) : null
+    ctx.fields.set(collection, d ? new Map(Object.entries(d.compiled?.fields ?? d.fields ?? {})) : null)
+  }
+  return ctx.fields.get(collection)!
+}
+
+/** The step command's entries: every `dt next` entry of its collection whose command is the step's. */
+function entriesOf(ctx: Ctx, collection: string, command: string): any[] {
+  if (!ctx.entries.has(collection)) ctx.entries.set(collection, nextEntries(ctx.dt, collection))
+  return ctx.entries.get(collection)!.filter(e => e.command === command)
+}
+
+/** A step's scope, read off its command's bindings; refused when they disagree. */
+function scopeOf(ctx: Ctx, s: any, n: number): "record" | "collection" {
+  if (!s.command) return "record"
+  const collection = collectionOf(s.collection)
+  const scopes = [...new Set(entriesOf(ctx, collection, s.command).map(e => e.scope))]
+  if (scopes.length > 1)
+    throw new Refusal(`${label(n, s)} ${s.command} is bound to ${collection} at both record and collection scope`)
+  return scopes[0] === "collection" ? "collection" : "record"
+}
+
+/** Every step's checks, before any step is walked: a refusal lists nothing. */
+function checkSteps(ctx: Ctx, steps: any[]) {
+  steps.forEach((s, i) => {
+    const collection = collectionOf(s.collection)
+    const fields = fieldsOfIn(ctx, collection)
+    if (!fields) throw new Refusal(`${label(i + 1, s)} walks collections/${collection}, which is not compiled`)
+    const problem = stepProblems(s, i + 1, { fields: Object.fromEntries(fields) }, scopeOf(ctx, s, i + 1), c =>
+      fieldsOfIn(ctx, c)
+    )
+    if (problem) throw new Refusal(problem)
+  })
 }
 
 function walkStep(ctx: Ctx, s: any, n: number): PlanStep {
@@ -152,7 +340,7 @@ function walkStep(ctx: Ctx, s: any, n: number): PlanStep {
     held: [],
     stop: s.stop ?? null,
     approver: null,
-    decides: null,
+    decides: s.decides ? { field: s.decides, choices: fieldsOfIn(ctx, collection)!.get(s.decides).enum } : null,
     linked: {},
   }
   const where = s.where ? fill(s.where, range) : null
@@ -160,11 +348,9 @@ function walkStep(ctx: Ctx, s: any, n: number): PlanStep {
     const set = listIds(dt, collection, where, label(n, s))
     return { ...base, set, held: set }
   }
-  const entries = nextEntries(dt, collection).filter(e => e.command === s.command)
-  const scopes = [...new Set(entries.map(e => e.scope))]
-  if (scopes.length > 1)
-    throw new Refusal(`${label(n, s)} ${s.command} is bound to ${collection} at both record and collection scope`)
-  if (scopes[0] === "collection") throw new Refusal(`${label(n, s)}: a collection-scope step is not planned yet`)
+  const entries = entriesOf(ctx, collection, s.command)
+  if (scopeOf(ctx, s, n) === "collection")
+    throw new Refusal(`${label(n, s)}: a collection-scope step is not planned yet`)
   const set = listIds(dt, collection, where, label(n, s))
   if (!entries.length) return { ...base, set, eligible: [], held: [], run: [], run_invocation: [], held_invocation: [] }
 
@@ -221,7 +407,15 @@ export function plan(
     const from = opts.fromStep ?? 1
     if (!Number.isInteger(from) || from < 1 || from > steps.length)
       throw new Usage(`--from-step takes a step number from 1 to ${steps.length} — got ${opts.fromStep}`)
-    const ctx: Ctx = { dt, mode: wf.mode === "supervised" ? "supervised" : "gated", range, warnings: [] }
+    const ctx: Ctx = {
+      dt,
+      mode: wf.mode === "supervised" ? "supervised" : "gated",
+      range,
+      warnings: [],
+      entries: new Map(),
+      fields: new Map(),
+    }
+    checkSteps(ctx, steps)
     const planned = steps.map((s, i) => (i + 1 >= from ? walkStep(ctx, s, i + 1) : null)).filter(Boolean)
     return {
       code: 0,

@@ -198,3 +198,87 @@ describe("cr-rnd-007 plan: a command bound at both scopes is refused (plan revie
     assert.equal(r.out, "")
   })
 })
+
+describe("cr-rnd-007 line 14: a stop_where that is not one filter object, or names what the collection lacks", () => {
+  const refused: [string, RegExp][] = [
+    [
+      '{"reslt":"hard-stop"}',
+      /^✖ step 7 \(missing items request\) stop_where names reslt, which collections\/dealscreen-loan-submissions does not have$/m,
+    ],
+    [
+      '{"result":{"_eqq":"hard-stop"}}',
+      /^✖ step 7 \(missing items request\) stop_where uses _eqq, which is not a filter operator$/m,
+    ],
+    [
+      '{"missing_requested":{"_gte":"$yesterday"}}',
+      /^✖ step 7 \(missing items request\) stop_where uses \$yesterday, which is not a filter token$/m,
+    ],
+    [
+      '{"_and":[{"result":"hard-stop"},{"_or":[{"reslt":"x"}]}]}',
+      /^✖ step 7 \(missing items request\) stop_where names reslt, which collections\/dealscreen-loan-submissions does not have$/m,
+    ],
+    ["result: hard-stop", /^✖ step 7 \(missing items request\) stop_where is not one JSON filter object$/m],
+    ['[{"result":"hard-stop"}]', /^✖ step 7 \(missing items request\) stop_where is not one JSON filter object$/m],
+    ['"x"', /^✖ step 7 \(missing items request\) stop_where is not one JSON filter object$/m],
+    ['{"result":"hard-stop"', /^✖ step 7 \(missing items request\) stop_where is not one JSON filter object$/m],
+  ]
+  for (const [stopWhere, named] of refused)
+    test(`stop_where ${stopWhere}: exit 1 naming step 7, nothing listed`, () => {
+      const ws = dealscreenWorkspace()
+      editWorkflow(ws, doc => {
+        doc.steps[6].stop_where = stopWhere
+      })
+      const r = planJson(ws, [WF, "--json", "--from-step", "8"]) // the checks run over every step, whatever is listed
+      assert.equal(r.status, 1, r.err + r.out)
+      assert.match(r.err, named)
+      assert.equal(r.out, "")
+    })
+  for (const stopWhere of ['{"result":"hard-stop"}', '{"created":{"_gte":"$from"}}'])
+    test(`stop_where ${stopWhere} plans`, () => {
+      const ws = dealscreenWorkspace()
+      editWorkflow(ws, doc => {
+        doc.steps[6].stop_where = stopWhere
+      })
+      planned(ws)
+    })
+})
+
+describe("cr-rnd-007 line 13 and the pin rule: what a decides step may decide", () => {
+  for (const [field, n] of [
+    ["decline_reason", 4],
+    ["nope", 4],
+  ] as [string, number][])
+    test(`step ${n} deciding ${field}: exit 1 naming the step and the field`, () => {
+      const ws = dealscreenWorkspace()
+      editWorkflow(ws, doc => {
+        doc.steps[n - 1].decides = field
+      })
+      const r = planJson(ws, [WF, "--json"])
+      assert.equal(r.status, 1, r.err + r.out)
+      assert.match(
+        r.err,
+        new RegExp(
+          `^✖ step 4 \\(decline approval\\) decides ${field}, which is not an enum field of collections/dealscreen-loan-submissions$`,
+          "m"
+        )
+      )
+    })
+  test("step 2 deciding intake, which its where pins: exit 1 naming step 2 and intake, with the _null form", () => {
+    const ws = dealscreenWorkspace()
+    editWorkflow(ws, doc => {
+      doc.steps[1].decides = "intake"
+    })
+    const r = planJson(ws, [WF, "--json"])
+    assert.equal(r.status, 1, r.err + r.out)
+    assert.match(
+      r.err,
+      /^✖ step 2 \(intake review\) decides intake, which its where pins: it can never hold a record — use \{"intake":\{"_null":true\}\} to restate "not answered yet"$/m
+    )
+  })
+  test("the fixture's step 8 (decision _null in its where) plans, with the field's choices", () => {
+    const ws = dealscreenWorkspace()
+    const p = planned(ws)
+    assert.deepEqual(p.steps[7].decides, { field: "decision", choices: ["pursue", "decline"] })
+    assert.deepEqual(p.steps[3].decides, { field: "decline", choices: ["approved", "overridden"] })
+  })
+})

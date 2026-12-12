@@ -8,36 +8,9 @@ import assert from "node:assert"
 import fs from "node:fs"
 import path from "node:path"
 import yaml from "js-yaml"
-import { MODULES, moduleIds, ALL, targetsOf } from "../../../tests/helpers/descriptors.ts"
+import { MODULES, moduleIds, ALL } from "../../../tests/helpers/descriptors.ts"
 import { closure } from "../../../tests/helpers/workspace.ts"
-
-const OPERATORS = new Set([
-  "_eq",
-  "_neq",
-  "_ieq",
-  "_nieq",
-  "_lt",
-  "_lte",
-  "_gt",
-  "_gte",
-  "_in",
-  "_nin",
-  "_null",
-  "_nnull",
-  "_empty",
-  "_nempty",
-  "_contains",
-  "_ncontains",
-  "_icontains",
-  "_starts_with",
-  "_istarts_with",
-  "_ends_with",
-  "_iends_with",
-  "_between",
-  "_nbetween",
-  "_regex",
-])
-const TOKENS = new Set(["$today", "$now", "$from", "$to"])
+import { filterProblems as checkFilter } from "../lib/plan.ts"
 
 /** Every shipped workflow, by module: { module, id, file, doc }. */
 const shipped = moduleIds().flatMap(m => {
@@ -94,34 +67,8 @@ for (const { doc } of ALL)
   }
 const BASES = new Set(ALL.filter(d => !d.doc.overlay).map(d => d.doc.name))
 
-/** Problems with one filter object against one collection, following a reference one hop. */
-function filterProblems(where, collection, hop = 0) {
-  const out = []
-  for (const [k, v] of Object.entries(where)) {
-    if (k === "_and" || k === "_or") {
-      for (const c of v) out.push(...filterProblems(c, collection, hop))
-      continue
-    }
-    const spec = FIELDS.get(collection)?.get(k)
-    if (!spec) {
-      out.push(`${collection} has no field "${k}"`)
-      continue
-    }
-    for (const [op, val] of Object.entries(v)) {
-      if (OPERATORS.has(op)) {
-        for (const x of [val].flat())
-          if (typeof x === "string" && x.startsWith("$") && !TOKENS.has(x)) out.push(`unknown token ${x}`)
-        continue
-      }
-      // not an operator: a sub-condition on the referenced record
-      const targets = targetsOf(spec)
-      if (!targets.length) out.push(`${collection}.${k} is not a reference, so "${op}" cannot be a field of its target`)
-      else if (hop >= 1) out.push(`${collection}.${k}.${op}: a filter reaches ONE hop`)
-      else for (const t of targets) out.push(...filterProblems({ [op]: val }, t, hop + 1))
-    }
-  }
-  return out
-}
+/** The filter check, moved into lib/plan.ts (cr-rnd-007): here over every descriptor in the repo. */
+const filterProblems = (where, collection) => checkFilter(where, collection, c => FIELDS.get(c) ?? null)
 
 test("the scan sees both shipped workflows", () => {
   const at = shipped.map(w => `${w.module}/${w.id}`).sort()
