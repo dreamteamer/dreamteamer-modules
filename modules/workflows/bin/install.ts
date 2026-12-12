@@ -9,14 +9,18 @@
 //
 //   npx dt-workflows list                          every shipped workflow: missing · installed · edited
 //   npx dt-workflows install <id>… | --all         copy into data/workflows/ [--force] [--dry-run]
+//   npx dt-workflows plan <workflow | journey>     each step's set, eligible, held and run, and the engine's
+//                                                  invocations (lib/plan.ts); writes nothing
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { findWorkspace } from "../lib/findWorkspace.ts"
+import { planMain, PLAN_USAGE } from "../lib/plan.ts"
 
 const USAGE = [
   "usage: npx dt-workflows list",
   "       npx dt-workflows install <id>… | --all  [--force] [--dry-run]",
+  PLAN_USAGE,
 ].join("\n")
 
 /** A compiled module, as the manifest records it. */
@@ -158,6 +162,7 @@ export function main(argv: string[], ws = findWorkspace()): number {
     console.error(USAGE)
     return verb ? 0 : 2
   }
+  if (verb === "plan") return planMain(rest, ws)
   if (!ws) {
     console.error("✖ no workspace here — run from inside one (a folder with package.json and package-lock.json)")
     return 2
