@@ -73,7 +73,8 @@ only `notebooklm` is a stub.
 Nothing to do but `dt update @dreamteamer/notebooklm`. `dt doctor` gains a **login browser** row: a CLI installed
 without its `[browser]` extra, or with no finished Chromium for its Playwright, now reads `missing` with the fix,
 instead of failing only at `notebooklm login`. `dt setup notebooklm --allow machine --allow network` installs what is
-missing. The Google login row is unchanged.
+missing. Every "not on PATH" message names `uv tool install "notebooklm-py[browser]"`. The Google login row is
+unchanged.
 
 ## 0.4.0 — an html field is exported as text
 
