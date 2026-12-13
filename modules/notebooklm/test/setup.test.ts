@@ -327,7 +327,9 @@ describe("notebooklm: the install-login-browser action", () => {
       SETUP_UNIT.apply(c, action(c, "install-login-browser"))
       assert.ok(calls(m.log).length > 0, "the unit ran its pythons")
     } finally {
-      process.env.TMPDIR = was
+      // assigning undefined to process.env stores the string "undefined", so an unset TMPDIR is restored by deleting it
+      if (was === undefined) delete process.env.TMPDIR
+      else process.env.TMPDIR = was
     }
     assert.deepEqual(fs.readdirSync(t), [])
   })
