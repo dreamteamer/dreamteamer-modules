@@ -27,10 +27,17 @@ with none of those costs, and `working-with-wikis` is the skill. `npx dt-wiki pu
 `notebooklm-py` is a Python CLI. Install it as a tool, not into a project:
 
 ```bash
-uv tool install notebooklm-py            # or: pip install "notebooklm-py[browser]"
+uv tool install "notebooklm-py[browser]"                        # the browser extra: login needs Playwright
+"$(uv tool dir)/notebooklm-py/bin/python" -m playwright install chromium   # and a Chromium, for the tool's own Playwright
 notebooklm skill install                 # writes the vendor skill for Claude Code and Agent Skills
 notebooklm --version                     # want >= 0.7.3 — the release these rules hold for
 ```
+
+**The `[browser]` extra is not optional.** Plain `uv tool install notebooklm-py` gives a CLI that runs every
+command but `login`, which then fails "Playwright not installed". `dt doctor` names it on the **login browser**
+row, and `dt setup notebooklm --allow machine --allow network` installs both, into the CLI's own environment.
+Once Chromium is installed, if it crashes (macOS 15 or later), `notebooklm login --browser chrome` uses Google Chrome
+instead; any `notebooklm login` can print a false "Already logged in." that only `notebooklm auth check --test` catches.
 
 Auth is machine state under **`~/.notebooklm/profiles/<profile>/storage_state.json`**. It is never committed and never goes in `.env`. A second Google
 account is a second home: `NOTEBOOKLM_HOME=~/.notebooklm-work notebooklm login`. Behind on version?

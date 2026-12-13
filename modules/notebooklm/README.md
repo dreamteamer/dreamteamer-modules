@@ -20,10 +20,11 @@ Add `notebooklm` to `dreamteamer.harnesses` in `package.json` for the harness. E
 ## setup
 
 Rendering the sources locally and writing a `notebooks` record need nothing. Syncing and the three
-`dt-notebook` verbs need the vendor's `notebooklm` CLI (`uv tool install notebooklm-py`) and one
+`dt-notebook` verbs need the vendor's `notebooklm` CLI (`uv tool install "notebooklm-py[browser]"`) and one
 Google login, which is yours to perform (`notebooklm login`). The module's setup unit reports both:
 `npx dreamteamer status` reads `blocked` until the CLI is on PATH, then `configured` with the login
-unverified, because nothing local can prove a login. [SETUP.md](SETUP.md) has the details, and the
+unverified, because nothing local can prove a login — and names the login browser `missing` until the
+CLI's `[browser]` extra and a Chromium are installed (`dt setup notebooklm --allow machine --allow network`). [SETUP.md](SETUP.md) has the details, and the
 `using-notebooklm` skill the rules a session follows.
 
 | alone | with others |
@@ -66,6 +67,13 @@ from there.
 **Tests** run `test/*.test.mjs` against the engine in the repo's devDependencies, or the checkout
 `DT_ENGINE_DIR` names. No test reaches the real `notebooklm` CLI: every spawn runs with a PATH whose
 only `notebooklm` is a stub.
+
+## 0.4.3 — the login browser is checked, and installed on your allow (cr-modules-028)
+
+Nothing to do but `dt update @dreamteamer/notebooklm`. `dt doctor` gains a **login browser** row: a CLI installed
+without its `[browser]` extra, or with no finished Chromium for its Playwright, now reads `missing` with the fix,
+instead of failing only at `notebooklm login`. `dt setup notebooklm --allow machine --allow network` installs what is
+missing. The Google login row is unchanged.
 
 ## 0.4.0 — an html field is exported as text
 
