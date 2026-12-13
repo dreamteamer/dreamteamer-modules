@@ -71,6 +71,10 @@ workspace's own `nav.yaml` — folders Work, People, CRM, Meetings, Library and 
 collection the workspace's file does not name yet. After that the file is yours: drag rows in the
 desktop app or the editor, or edit it by hand.
 
+## 0.15.2 — workflows 0.3.1
+Pins `@dreamteamer/workflows` 0.3.1: `/workflow:run` refuses the whole answer when a go names an id the step does not
+hold. Every other member is unchanged.
+
 ## 0.15.1 — workflows 0.3.0 (cr-rnd-007)
 Pins `@dreamteamer/workflows` 0.3.0: run a workflow from its journey, with `mode`, conditional stops, `decides` and
 approvers. Every other member is unchanged.

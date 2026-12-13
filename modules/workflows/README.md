@@ -109,6 +109,11 @@ any record: `dt commit workflows/<id>`.
 - `software-factory` ships with `@dreamteamer/rnd`, whose commands it mostly runs: the same meeting
   intake, then references, change requests, design, review, prototype, plan, build, test and deploy.
 
+## 0.3.1 — a go naming an id not held is refused whole (cr-rnd-007, held-out h6)
+`/workflow:run` and the running-workflows skill refuse the whole answer when a go names any id that is not in the step's
+`held`, naming each such id and running nothing for it, the held ids it names included. The partial go through
+`dt next --ids` is only for ids all in `held`. `dt-workflows plan` is unchanged.
+
 ## 0.3.0 — run a workflow from its journey: mode, conditional stops, decides, approvers (cr-rnd-007)
 `dt-workflows plan` walks a workflow or a journey step by step: each step's set is `dt list`'s, eligible is the union of
 `dt next` over every binding of the step's command, `stop_where` holds only the records it matches (or every record when the
