@@ -10,6 +10,25 @@ npx dreamteamer check
 
 ---
 
+## 0.14.1 — where a build's worktree goes, and when it goes (cr-rnd-004)
+
+Nothing to do but the update above. No collection, field, record or command changes: three skills say more.
+`rnd-implement` said "work on a branch or a worktree" and named no place, so a build's worktree landed beside its
+repository or in a temp folder and stayed there. It now says a worktree stands inside the repository it belongs to, at
+`.worktrees/<name>`, that the repository's own `.gitignore` names `.worktrees/`, and that dependencies are installed in
+it before any gate runs. `dt worktree add` cuts one only in the workspace's own repository, on a branch it names
+`worktree-<name>`; any other repository uses plain `git worktree add`. `rnd-deploy` gains a step 8, and
+`rnd-release`'s stamp step points at it: once the change is deployed its worktree is removed, with
+`git worktree remove` (or `dt worktree rm` for one that verb cut, which also deletes its landed branch), never
+`--force`. Git deletes every ignored file in a worktree it removes, so a `.env` or a local database made there is
+moved out first.
+
+If your repository's `.gitignore` does not name `.worktrees/` yet, add the line before the next build opens one (a
+workspace made by `dt init` already has it). Worktrees that already stand elsewhere are not moved for you:
+`git worktree move <old path> .worktrees/<name>` moves one, and it needs a fresh install afterwards.
+
+---
+
 ## 0.14.0 — a journey names its workflow; a system step names its command (cr-rnd-005)
 
 `rnd/user-journeys` gains `workflow` (a reference to `workflows`, which stays an optional peer) and `steps[].command` (a reference to `commands`). `steps[].screen` is no longer required on every step: a person step still needs a screen, a system step needs a screen or a command, and only a system step may name a command. No existing record needs a migration, because every step written before this has a screen. In a prototype, a system step with a command and no screen is exported out of scope: the player lists it by its command, and Play skips it. Nothing to do but the update above.

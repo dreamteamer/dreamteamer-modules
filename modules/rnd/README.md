@@ -146,6 +146,13 @@ windows reads it from a field (`portal: { from: 'field' }`) or a tag (`portal: {
 An identifier — a story key, a question id — is never scrubbed: one the prototype's `scrub` would change
 fails the export, so the record is renamed. The `rnd-prototype` skill holds the contract.
 
+## 0.14.1 — a build's worktree stands inside its repository (cr-rnd-004)
+
+`rnd-implement` places a build's worktree at `.worktrees/<name>` of the repository it belongs to, ignored by that
+repository's `.gitignore` and installed before any gate runs; `rnd-deploy` step 8 removes it once the change is
+deployed, never forced, and `rnd-release`'s stamp step points there. Skills only: no collection, field or command
+changes (UPDATING.md).
+
 ## 0.11.0 — rnd stands alone; the nav is nav.yaml (CR-dt-008) — engine 0.49.0
 
 The copies of wikis and notebooklm rnd carried (`compose.json`, `src/`, `SETUP.md`, their collections,
