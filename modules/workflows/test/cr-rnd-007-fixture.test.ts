@@ -2,7 +2,7 @@
 // checks clean on the real engine, the engine's own `dt next` sees what the design's fixture table says, the broker
 // role resolves its contact, the knockout decline carries its finding, every binding is gated exactly on its step's
 // `where`, and a scratch git copy runs `dreamteamer` and `dt-workflows` through npx with no registry.
-import { test, describe, after } from "node:test"
+import { test, describe, before, after } from "node:test"
 import assert from "node:assert"
 import fs from "node:fs"
 import path from "node:path"
@@ -29,7 +29,11 @@ function bare(f: any): any {
 }
 
 describe("the cr-rnd-007 DealScreen fixture", () => {
-  const ws = dealscreenWorkspace()
+  // engine work in `before`: a describe body that throws reports no failure (Node 25 exits 0)
+  let ws: string
+  before(() => {
+    ws = dealscreenWorkspace()
+  })
 
   test("dt check reports 0 violations", () => {
     const r = run(ws, ["check"])

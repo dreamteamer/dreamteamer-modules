@@ -1,7 +1,7 @@
 // `dt-workflows plan` on the cr-rnd-007 DealScreen fixture, on the real engine. Each step's set is `dt list`'s,
 // eligible is the union of the engine's `dt next` lists for every binding of the step's command, held is what the
 // step's stop (or `supervised`) holds, run is the rest, and both invocation lists are the engine's own strings.
-import { test, describe, after } from "node:test"
+import { test, describe, before, after } from "node:test"
 import assert from "node:assert"
 import fs from "node:fs"
 import path from "node:path"
@@ -31,8 +31,13 @@ function planned(ws: string, args: string[] = []) {
 }
 
 describe("cr-rnd-007 line 3: conditional stops, and supervised", () => {
-  const ws = dealscreenWorkspace()
-  const plan = planned(ws)
+  // engine work in `before`: a describe body that throws reports no failure (Node 25 exits 0)
+  let ws: string
+  let plan: any
+  before(() => {
+    ws = dealscreenWorkspace()
+    plan = planned(ws)
+  })
   const step = (n: number) => plan.steps.find((s: any) => s.n === n)
 
   test("the header: workflow, draft, gated; eight steps over the case collection", () => {
@@ -97,7 +102,10 @@ describe("cr-rnd-007 line 3: conditional stops, and supervised", () => {
 })
 
 describe("cr-rnd-007 plan CLI flags", () => {
-  const ws = dealscreenWorkspace()
+  let ws: string
+  before(() => {
+    ws = dealscreenWorkspace()
+  })
 
   test("--from-step 7 plans steps 7 and 8, keeping their numbers", () => {
     assert.deepEqual(
@@ -293,9 +301,12 @@ describe("cr-rnd-007 line 13 and the pin rule: what a decides step may decide", 
 const JOURNEY = "rnd/user-journeys/dealscreen-cre-loan-pre-screen"
 
 describe("cr-rnd-007 line 4: from a journey, aligned, with each stop's approver, holders and persona", () => {
-  const ws = dealscreenWorkspace()
-  const r = planJson(ws, [JOURNEY, "--json"])
-  const p = r.json
+  let r: ReturnType<typeof planJson>
+  let p: any
+  before(() => {
+    r = planJson(dealscreenWorkspace(), [JOURNEY, "--json"])
+    p = r.json
+  })
 
   test("plans from the journey: 8 ↔ 8 aligned", () => {
     assert.equal(r.status, 0, r.err + r.out)
@@ -327,7 +338,7 @@ describe("cr-rnd-007 line 4: from a journey, aligned, with each stop's approver,
     assert.deepEqual(p.steps[1].set, ["clean"])
   })
   test("the text form's header names the journey and the alignment", () => {
-    const t = planJson(ws, [JOURNEY])
+    const t = planJson(dealscreenWorkspace(), [JOURNEY])
     assert.equal(t.status, 0, t.err)
     assert.equal(
       t.out.split("\n")[0],
@@ -412,7 +423,10 @@ describe("cr-rnd-007 line 11: a held record's linked findings", () => {
 })
 
 describe("--record narrows its own collection's steps to that record", () => {
-  const ws = dealscreenWorkspace()
+  let ws: string
+  before(() => {
+    ws = dealscreenWorkspace()
+  })
   test("--record dealscreen-loan-submissions/refer: every step's set is its own set ∩ [refer]", () => {
     const whole = planned(ws)
     const one = planned(ws, ["--record", "dealscreen-loan-submissions/refer"])

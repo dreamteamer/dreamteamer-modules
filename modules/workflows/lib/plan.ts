@@ -307,14 +307,41 @@ function entriesOf(ctx: Ctx, collection: string, command: string): any[] {
   return ctx.entries.get(collection)!.filter(e => e.command === command)
 }
 
-/** A step's scope, read off its command's bindings; refused when they disagree. */
+/** A step's scope, read off its command's bindings; refused when they disagree, or when the command has more than one
+ *  collection-scope binding on the collection (which one to run would be a guess). */
 function scopeOf(ctx: Ctx, s: any, n: number): "record" | "collection" {
   if (!s.command) return "record"
   const collection = collectionOf(s.collection)
-  const scopes = [...new Set(entriesOf(ctx, collection, s.command).map(e => e.scope))]
+  const entries = entriesOf(ctx, collection, s.command)
+  const scopes = [...new Set(entries.map(e => e.scope))]
   if (scopes.length > 1)
     throw new Refusal(`${label(n, s)} ${s.command} is bound to ${collection} at both record and collection scope`)
-  return scopes[0] === "collection" ? "collection" : "record"
+  if (scopes[0] !== "collection") return "record"
+  if (entries.length > 1)
+    throw new Refusal(`${label(n, s)} ${s.command} has several collection-scope bindings on ${collection}`)
+  return "collection"
+}
+
+const RANGE_HINT = "YYYY-MM-DD..YYYY-MM-DD"
+/** A collection-scope step runs once: `/<command> <from>..<to>` when its argument-hint takes a range, else the
+ *  invocation the engine gives. The one invocation the plan composes, and only from the command's name and the range. */
+function runOnce(ctx: Ctx, s: any, base: PlanStep): PlanStep {
+  const [entry] = entriesOf(ctx, base.collection, s.command)
+  const cmd = json(ctx.dt, ["get", s.command, "--json"], label(base.n, s))
+  const hint = [cmd["argument-hint"] ?? []].flat().join(" ")
+  const byRange = hint.includes(RANGE_HINT)
+  return {
+    ...base,
+    scope: "collection",
+    set: null,
+    held: [],
+    run_once: true,
+    held_once: ctx.mode === "supervised" || !!s.stop,
+    invocation: byRange
+      ? `/${String(cmd.name ?? s.command.replace(/^commands\//, "")).replaceAll("/", ":")} ${ctx.range.from}..${ctx.range.to}`
+      : (entry.invocation ?? null),
+    invocation_from: byRange ? "range" : "engine",
+  }
 }
 
 /** Every step's checks, before any step is walked: a refusal lists nothing. */
@@ -430,9 +457,8 @@ function walkStep(ctx: Ctx, s: any, n: number): PlanStep {
     const set = listIds(dt, collection, where, label(n, s))
     return { ...base, set, held: set, linked: linkedOf(dt, collection, set) }
   }
+  if (scopeOf(ctx, s, n) === "collection") return runOnce(ctx, s, base)
   const entries = entriesOf(ctx, collection, s.command)
-  if (scopeOf(ctx, s, n) === "collection")
-    throw new Refusal(`${label(n, s)}: a collection-scope step is not planned yet`)
   const set = listIds(dt, collection, where, label(n, s))
   if (!entries.length) return { ...base, set, eligible: [], held: [], run: [], run_invocation: [], held_invocation: [] }
 
