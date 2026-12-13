@@ -72,7 +72,7 @@ describe("the runner", () => {
     const text = read(HERE, "commands", "workflow", "run.command.md")
     const fm = frontmatter(text)
     assert.equal(fm.name, "workflow/run")
-    assert.match(fm["argument-hint"], /<workflows\/id>/)
+    assert.match(fm["argument-hint"], /<workflows\/id \| rnd\/user-journeys\/id>/)
     assert.match(text, /load the `running-workflows` skill/)
     assert.match(text, /dt next/)
     assert.match(text, /write nothing about the run/)

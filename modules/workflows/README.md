@@ -44,12 +44,45 @@ left (`dt next`).
 
 ## running one
 
-`/workflow:run customer-factory [YYYY-MM-DD..YYYY-MM-DD] [--from-step N] [--dry-run]` loads the
-`running-workflows` skill and walks the steps in order. A collection-bound command runs once. A record
-step lists its set (`dt list <collection> --where …`), asks `dt next <collection> --ids …` which of
-those its command is available for, and runs the invocation `dt next` prints. At a `stop` the runner
-shows the set and waits for the person. The report is one line per step: set, eligible, run, skipped,
-and the stop holding the run.
+`/workflow:run <workflows/id | rnd/user-journeys/id> [YYYY-MM-DD..YYYY-MM-DD] [--record <collection>/<id>]
+[--from-step N] [--dry-run]` loads the `running-workflows` skill, which calls `npx dt-workflows plan` first and
+walks what it prints. The runner never computes a set and never edits an invocation. It runs each step's
+`run_invocation` as given, waits for a person where the step holds records, writes a `decides` answer with
+`dt set` and `dt commit <collection>/<id>`, and re-plans before each step. The report is one line per
+step: set, eligible, held, run, and the stop holding the run.
+
+## running from a journey
+
+```
+npx dt-workflows plan <workflows/<id> | rnd/user-journeys/<id>> [--range YYYY-MM-DD..YYYY-MM-DD] [--record <ref>] [--from-step N] [--json]
+```
+
+`dt-workflows plan` does a run's arithmetic over the CLI only (`dt list`, `dt get`, `dt next --json`) and writes
+nothing. For each step it gives the `set` (`dt list --where`, the range filled in), the `eligible` records (the
+union of the engine's lists for every binding of the step's command), the `held` ones, the `run` rest, and
+`run_invocation`/`held_invocation`, the engine's own invocation strings. A command bound to the collection runs
+once, with `/<command> <from>..<to>` when its argument hint takes a range. `--json` is the contract; it exits 1
+on a refusal and 2 on a usage error.
+
+Four fields decide what waits for a person:
+
+- **`mode`** on the workflow: `gated` (the default) runs a command step on its eligible records without asking,
+  except where the step has a `stop`; `supervised` holds every command step's eligible set for a go. Write a new
+  workflow `supervised`, and switch it to `gated` once its stops are trusted.
+- **`stop_where`** on a command step with a `stop`: one filter object over the eligible records; only those it
+  matches wait, and the command runs on the rest.
+- **`decides`** on a step with no command: the enum field the person's answer is written to. A record whose field
+  is set has left the step. The step's `where` must not pin the field (`{"<field>":{"_null":true}}` restates "not
+  answered yet"); the plan refuses one that does.
+- **`approver`** on a stop: a `roles` record. The runner names it and its holders (every reference field of the
+  role, each by name) before it asks. It is advisory: an answer is never refused for who gave it. `roles` is a
+  peer collection, so the module compiles without the roles module.
+
+Given a journey, the plan reads the workflow it names and aligns the two step by step: the same number of steps,
+a system step's command facing the same command, a person step facing a step with a `stop`. Each step then
+carries the journey step's `persona`, `story` and `caption`. `--record <collection>/<id>` narrows every step over
+that record's collection to the one record, so one case can be walked through its pipeline. Each held record
+comes with its `linked` mirrors (on DealScreen, a case's `findings`), so the person sees why it waits.
 
 ## shipped workflows
 

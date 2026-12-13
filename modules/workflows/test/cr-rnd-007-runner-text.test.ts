@@ -1,0 +1,95 @@
+// cr-rnd-007 lines 9 and 12 (text): /workflow:run and the running-workflows skill walk `dt-workflows plan` and never
+// compute a set or edit an invocation. One assertion per instruction, on both texts; the old "run the invocation
+// `dt next` prints" is gone from both, so the only `dt next` a runner calls for an invocation is the partial go's.
+import { test, describe } from "node:test"
+import assert from "node:assert"
+import fs from "node:fs"
+import path from "node:path"
+import { MODULES } from "../../../tests/helpers/descriptors.ts"
+
+const HERE = path.join(MODULES, "workflows")
+const COMMAND = fs.readFileSync(path.join(HERE, "commands", "workflow", "run.command.md"), "utf8")
+const SKILL = fs.readFileSync(path.join(HERE, "skills", "running-workflows", "SKILL.md"), "utf8")
+
+const INSTRUCTIONS: [string, RegExp][] = [
+  ["calls the plan first, as JSON", /npx dt-workflows plan <target> --json/],
+  ["passes the range given as --range", /--range <from>\.\.<to>/],
+  ["passes --record when given", /--record <collection>\/<id>/],
+  ["passes --from-step when given", /--from-step N/],
+  ["refuses what the plan refuses, quoting it", /refuse what it refuses, quoting it/],
+  ["runs run_invocation as given, without asking", /run each of its `run_invocation`, as given, without asking/],
+  ["runs a collection step's invocation", /a collection step's `invocation`/],
+  [
+    "runs held_invocation only after a go for every held record",
+    /`held_invocation` only after a go for every held record/,
+  ],
+  [
+    "a partial go asks the engine for the named ids, every binding",
+    /`dt next <collection> --ids <the named ids> --json`.*every entry whose `command` is the step's \(every binding, not the first\)/s,
+  ],
+  ["runs each distinct non-null invocation of a partial go", /each distinct non-null `invocation`/],
+  ["refuses a named id not in held", /refuse a named id that is not in `held`/],
+  ["writes a decides answer with dt set", /`dt set <collection>\/<id> <field>=<value>`/],
+  ["the answer is one of decides.choices", /one of `decides\.choices`/],
+  ["commits the answer by id", /`dt commit <collection>\/<id>`/],
+  [
+    "the commit subject and body",
+    /subject naming the workflow, the step, the field and the value, and a body naming the approver/,
+  ],
+  [
+    "a refusal naming a field is asked for and written with the answer",
+    /refuses naming a field, ask for it and write both in one `dt set`/,
+  ],
+  ["re-plans before each step", /re-plan before each step/],
+  ["shows each held record's linked", /each held record's `linked`/],
+  ["names the approver and holders", /`<stop> — <approver name> \(<holders>\)`/],
+  ["adds the journey's persona", /`the journey says <persona>`/],
+  ["the approver is advisory", /the approver is advisory/],
+  [
+    "a draft workflow runs only as --dry-run without a go",
+    /a `draft` workflow runs only as `--dry-run` unless the person says go/,
+  ],
+]
+
+for (const [file, text] of [
+  ["commands/workflow/run.command.md", COMMAND],
+  ["skills/running-workflows/SKILL.md", SKILL],
+] as [string, string][])
+  describe(`cr-rnd-007 line 12 (text): ${file} walks dt-workflows plan`, () => {
+    for (const [what, re] of INSTRUCTIONS)
+      test(what, () => {
+        assert.match(text, new RegExp(re.source, `${re.flags}i`)) // a sentence may start with it
+      })
+    test("no line tells the runner to run the invocation dt next prints for a step", () => {
+      assert.doesNotMatch(text, /run the invocation `dt next` prints/)
+      // every sentence that runs an invocation from `dt next` is the partial go's
+      for (const sentence of text.split(/(?<=[.;:])\s+/))
+        if (/dt next/.test(sentence) && /\binvocation/.test(sentence) && /\brun\b/.test(sentence))
+          assert.match(sentence, /a go for (only )?some/, sentence)
+    })
+  })
+
+describe("cr-rnd-007 line 9: the skill teaches slice 3", () => {
+  const lines = SKILL.split("\n")
+  const section = (h: string) => {
+    const i = lines.indexOf(h)
+    const j = lines.findIndex((l, k) => k > i && l.startsWith("## "))
+    return lines.slice(i, j < 0 ? undefined : j).join("\n")
+  }
+  const doThis = section("## Do this")
+  test("under 120 lines", () => {
+    assert.ok(lines.length < 120, `${lines.length} lines`)
+  })
+  for (const word of ["`mode`", "`stop_where`", "`decides`", "`approver`", "rnd/user-journeys"])
+    test(`"Do this" names ${word}`, () => {
+      assert.ok(doThis.includes(word), word)
+    })
+  test('"Do this" says what mode, stop_where and decides mean, one sentence each', () => {
+    assert.match(doThis, /`mode`: `gated` runs .*; `supervised` holds every command step's eligible set/)
+    assert.match(doThis, /`stop_where` holds only the eligible records it matches/)
+    assert.match(doThis, /`decides` names the enum field a person's answer is written to/)
+  })
+  test("writing a workflow: a new one starts supervised", () => {
+    assert.match(doThis, /Writing a workflow:.*write a new one `supervised`/is)
+  })
+})
