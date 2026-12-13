@@ -24,7 +24,9 @@ const ctx = (root: string, env: NodeJS.ProcessEnv) => ({ root, env, tty: false }
  * python answers the unit's probe from `probe.json` and Playwright's dry run from `dryrun.txt`, and logs every call
  * but the probe. `uvReceipt` lays a uv tool out outside any `uv/tools` folder (a custom UV_TOOL_DIR), known only by its
  * `uv-receipt.toml`; `partial` leaves the Chromium folder without Playwright's INSTALLATION_COMPLETE marker; `shebang`
- * replaces the CLI's first lines.
+ * replaces the CLI's first lines. The `python3` on PATH is a DECOY — another environment, which logs `decoy …` and
+ * claims a Playwright and a finished Chromium — unless `pathPython: "cli"` makes it the CLI's own (an
+ * `#!/usr/bin/env python3` CLI). `fail` makes one install step exit 1: the extra (`uv`/`pip`) or `chromium`.
  */
 function cli({
   uv = true,
@@ -33,6 +35,8 @@ function cli({
   chromium,
   partial = false,
   shebang,
+  pathPython = "decoy",
+  fail,
 }: {
   uv?: boolean
   uvReceipt?: boolean
@@ -40,6 +44,8 @@ function cli({
   chromium: boolean
   partial?: boolean
   shebang?: (python: string) => string
+  pathPython?: "decoy" | "cli"
+  fail?: "uv" | "pip" | "chromium"
 }) {
   const home = tmp()
   const tool = uvReceipt
@@ -75,8 +81,8 @@ function cli({
       `if [ "$1" = "-c" ]; then cat "${home}/probe.json"; exit 0; fi`,
       `echo "python $*" >> "${log}"`,
       `if [ "$1 $2 $3 $4" = "-m playwright install --dry-run" ]; then cat "${home}/dryrun.txt"; exit 0; fi`,
-      `if [ "$1 $2 $3" = "-m playwright install" ]; then mkdir -p "${chromiumDir}"; touch "${chromiumDir}/INSTALLATION_COMPLETE"; exit 0; fi`,
-      `if [ "$1 $2 $3" = "-m pip install" ]; then echo '${probe(true)}' > "${home}/probe.json"; exit 0; fi`,
+      `if [ "$1 $2 $3" = "-m playwright install" ]; then ${fail === "chromium" ? "exit 1" : `mkdir -p "${chromiumDir}"; touch "${chromiumDir}/INSTALLATION_COMPLETE"; exit 0`}; fi`,
+      `if [ "$1 $2 $3" = "-m pip install" ]; then ${fail === "pip" ? "exit 1" : `echo '${probe(true)}' > "${home}/probe.json"; exit 0`}; fi`,
       "exit 3",
     ].join("\n")
   )
@@ -84,12 +90,31 @@ function cli({
     mode: 0o755,
   })
   const pathDir = tmp()
-  fs.symlinkSync(python, path.join(pathDir, "python3"))
+  if (pathPython === "cli") fs.symlinkSync(python, path.join(pathDir, "python3"))
+  else {
+    // another environment's python: it has a Playwright and a finished Chromium, so reading it would be a lie
+    const elsewhere = path.join(home, "elsewhere-chromium")
+    fs.mkdirSync(elsewhere)
+    fs.writeFileSync(path.join(elsewhere, "INSTALLATION_COMPLETE"), "")
+    script(
+      path.join(pathDir, "python3"),
+      [
+        `echo "decoy $*" >> "${log}"`,
+        `if [ "$1" = "-c" ]; then echo '{"version": "9.9.9", "playwright": true, "prefix": "/nowhere"}'; exit 0; fi`,
+        `if [ "$1 $2 $3 $4" = "-m playwright install --dry-run" ]; then printf 'Chrome (playwright chromium v1)\n  Install location:    ${elsewhere}\n'; exit 0; fi`,
+        "exit 0",
+      ].join("\n")
+    )
+  }
   fs.symlinkSync(path.join(tool, "bin", "notebooklm"), path.join(pathDir, "notebooklm"))
   // a fake uv that installs the extra by rewriting the probe, so the plan after it reads the new state
   script(
     path.join(pathDir, "uv"),
-    [`echo "uv $*" >> "${log}"`, `echo '${probe(true)}' > "${home}/probe.json"`, "exit 0"].join("\n")
+    [
+      `echo "uv $*" >> "${log}"`,
+      fail === "uv" ? "exit 1" : `echo '${probe(true)}' > "${home}/probe.json"`,
+      "exit 0",
+    ].join("\n")
   )
   return {
     home,
@@ -257,6 +282,40 @@ describe("notebooklm: the install-login-browser action", () => {
     assert.ok(!log.includes(`python -m playwright install chromium`), log.join("\n"))
   })
 
+  test("the CLI's own python every time, never the python3 on PATH (another environment)", () => {
+    for (const uv of [true, false]) {
+      const m = cli({ uv, playwright: false, chromium: false })
+      const c = ctx(tmp(), m.env)
+      assert.equal(row(SETUP_UNIT.inspect(c).checks, "notebooklm.login-browser").status, "missing")
+      assert.equal(SETUP_UNIT.apply(c, action(c, "install-login-browser")).ok, true)
+      assert.equal(row(SETUP_UNIT.inspect(c).checks, "notebooklm.login-browser").status, "configured")
+      assert.ok(!calls(m.log).some(l => l.startsWith("decoy ")), calls(m.log).join("\n"))
+    }
+  })
+
+  for (const [which, opts] of [
+    ["the extra, by uv", { fail: "uv" }],
+    ["the extra, by pip", { uv: false, fail: "pip" }],
+    ["Chromium", { fail: "chromium" }],
+  ] as const)
+    test(`a failed install step (${which}) fails the action and the row stays missing`, () => {
+      const m = cli({ playwright: false, chromium: false, ...opts })
+      const c = ctx(tmp(), m.env)
+      const r = SETUP_UNIT.apply(c, action(c, "install-login-browser"))
+      assert.equal(r.ok, false, r.message)
+      assert.match(r.message, /exited 1/)
+      assert.equal(row(SETUP_UNIT.inspect(c).checks, "notebooklm.login-browser").status, "missing")
+    })
+
+  test("every message for a missing CLI names the browser extra", () => {
+    const here = import.meta.dirname
+    for (const file of ["../bin/notebook.ts", "../src/export.ts"]) {
+      const text = fs.readFileSync(path.join(here, file), "utf8")
+      assert.ok(!/uv tool install notebooklm-py\b(?!\[)/.test(text), `${file}: a bare uv tool install`)
+      assert.ok(!/pip install -U notebooklm-py`, then/.test(text), `${file}: a bare pip install for a missing CLI`)
+    }
+  })
+
   test("every Python's working folder is gone when inspect, plan and apply return", () => {
     const m = cli({ playwright: false, chromium: false })
     const c = ctx(tmp(), m.env)
@@ -287,7 +346,7 @@ describe("notebooklm: the CLI's interpreter, wherever the installer put it", () 
     })
 
   test("#!/usr/bin/env -S python3 is read past its -S", () => {
-    const m = cli({ playwright: true, chromium: true, shebang: () => "#!/usr/bin/env -S python3" })
+    const m = cli({ playwright: true, chromium: true, pathPython: "cli", shebang: () => "#!/usr/bin/env -S python3" })
     const b = row(SETUP_UNIT.inspect(ctx(tmp(), m.env)).checks, "notebooklm.login-browser")
     assert.equal(b.status, "configured", b.detail)
   })
@@ -358,6 +417,8 @@ function realCli({ playwright = true } = {}) {
   const bin = path.join(home, "bin")
   fs.mkdirSync(bin)
   fs.writeFileSync(path.join(bin, "notebooklm"), `#!${realPython}\nimport sys\nsys.exit(3)\n`, { mode: 0o755 })
+  // a python3 ahead of the real one on PATH that answers nothing: only the CLI's shebang names the right one
+  script(path.join(bin, "python3"), "exit 1")
   return {
     env: {
       PATH: `${bin}${path.delimiter}/usr/bin${path.delimiter}/bin`,

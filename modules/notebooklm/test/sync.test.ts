@@ -170,7 +170,7 @@ describe("the sync refuses before it touches a notebook", () => {
     fs.rmSync(path.join(nlm.dir, "bin", "notebooklm"))
     const res = nlm.dt(ws, "notebooklm", "--out", "bundle", "--create", "T")
     assert.equal(res.code, 1)
-    assert.match(res.stderr, /the `notebooklm` CLI is not on PATH — `pip install -U notebooklm-py`/)
+    assert.match(res.stderr, /the `notebooklm` CLI is not on PATH — `uv tool install "notebooklm-py\[browser\]"`/)
     assert.ok(
       fs.existsSync(path.join(ws.root, "bundle", "manifest.json")),
       "the local render does not depend on the vendor"

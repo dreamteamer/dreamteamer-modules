@@ -661,7 +661,8 @@ export function planSync(
   return plan
 }
 
-const NOT_INSTALLED = "the `notebooklm` CLI is not on PATH — `pip install -U notebooklm-py`, then `notebooklm login`"
+const NOT_INSTALLED =
+  'the `notebooklm` CLI is not on PATH — `uv tool install "notebooklm-py[browser]"`, then `notebooklm login`'
 
 /** THE one seam to the vendor CLI: a bounded spawn, resolved from PATH. Every call carries a hard
  *  timeout — a hung vendor call fails with a message, it never waits. Every call names the notebook

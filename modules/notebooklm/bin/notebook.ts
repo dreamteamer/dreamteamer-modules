@@ -132,7 +132,7 @@ export function main(argv: string[], root: string): number {
     )
   } catch (e) {
     console.error(
-      `✖ notebooklm configure failed — ${e.code === "ENOENT" ? "notebooklm is not on PATH (uv tool install notebooklm-py)" : (e.stderr || e.message).toString().trim()}`
+      `✖ notebooklm configure failed — ${e.code === "ENOENT" ? 'notebooklm is not on PATH (uv tool install "notebooklm-py[browser]")' : (e.stderr || e.message).toString().trim()}`
     )
     return 1
   }
@@ -517,7 +517,7 @@ function nlm(argv: string[]): any {
   } catch (e) {
     throw new Error(
       e.code === "ENOENT"
-        ? "notebooklm is not on PATH (uv tool install notebooklm-py)"
+        ? 'notebooklm is not on PATH (uv tool install "notebooklm-py[browser]")'
         : (e.stderr || e.message).toString().trim()
     )
   }
