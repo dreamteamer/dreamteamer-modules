@@ -28,7 +28,10 @@ const INSTRUCTIONS: [string, RegExp][] = [
     /`dt next <collection> --ids <the named ids> --json`.*every entry whose `command` is the step's \(every binding, not the first\)/s,
   ],
   ["runs each distinct non-null invocation of a partial go", /each distinct non-null `invocation`/],
-  ["refuses a named id not in held", /refuse a named id that is not in `held`/],
+  [
+    "a go naming any id not in held is refused whole, nothing run",
+    /when a go names any id that is not in `held`, refuse the whole answer, naming each such id, and run nothing for it, not even for the held ids it names/,
+  ],
   ["writes a decides answer with dt set", /`dt set <collection>\/<id> <field>=<value>`/],
   ["the answer is one of decides.choices", /one of `decides\.choices`/],
   ["commits the answer by id", /`dt commit <collection>\/<id>`/],
@@ -66,6 +69,14 @@ for (const [file, text] of [
       for (const sentence of text.split(/(?<=[.;:])\s+/))
         if (/dt next/.test(sentence) && /\binvocation/.test(sentence) && /\brun\b/.test(sentence))
           assert.match(sentence, /a go for (only )?some/, sentence)
+    })
+    // issue 2026-12-13 (held-out h6): a go for refer and clean at step 7 ran refer's invocation and dropped clean.
+    // The whole-answer refusal comes before the partial go, and the partial go is only for ids all in held.
+    test("a go naming an id outside held is refused before any partial go runs", () => {
+      const refusal = text.search(/refuse the whole answer/i)
+      const partial = text.search(/`dt next <collection> --ids <the named ids> --json`/)
+      assert.ok(refusal >= 0 && partial >= 0 && refusal < partial, `refusal at ${refusal}, partial go at ${partial}`)
+      assert.match(text, /after a go for some of them, every one in `held`, ask the engine/i)
     })
   })
 
