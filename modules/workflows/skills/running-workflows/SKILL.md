@@ -1,6 +1,6 @@
 ---
 name: running-workflows
-description: Run, write or install a `workflows` record, walking its steps with `dt-workflows plan` and stopping where a person decides. Use on /workflow:run, "run the customer factory", "process this week's leads", a journey's workflow, `npx dt-workflows install`, or a chain repeated by hand.
+description: Run, write or install a `workflows` record, walking its steps with `dt-workflows plan` and stopping where a person decides. Use on /workflow:run, "run the customer factory", a journey, `npx dt-workflows install`, or a chain repeated by hand.
 ---
 
 # running-workflows

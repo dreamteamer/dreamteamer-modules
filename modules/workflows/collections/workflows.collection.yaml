@@ -66,7 +66,7 @@ fields:
       decides:
         type: string
         description: >-
-          On a step with no `command`: the field of the step's collection the person's answer is written to. It must be an enum field; the answer is one of its values. The runner writes it with `dt set` and commits the record by id. A record whose field is already set has left the step, so the next run moves it on instead of asking again. The step's `where` must not require this field to be set: a `where` that pins it (to a value, or with any operator an empty value fails) can never hold an unanswered record, and `dt-workflows plan` refuses it. `{"_null": true}` or `{"_empty": true}` on it is allowed: it only restates "not answered yet".
+          On a step with no `command`: the field of the step's collection the person's answer is written to. It must be an enum field; the answer is one of its values. The runner writes it with `dt set` and commits the record by id. A record whose field is already set has left the step, so the next run moves it on instead of asking again. The step's `where` must not require this field to be set: a `where` that pins it (to a value, or with any condition an empty value fails) can never hold an unanswered record, and `dt-workflows plan` refuses it. `{"_null": true}` or `{"_empty": true}` on it is allowed: it only restates "not answered yet".
       approver:
         type: roles
         description: >-

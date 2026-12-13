@@ -180,7 +180,7 @@ const tokenProblems = (v: unknown) =>
 
 /** Problems with one filter object against one collection: every key at any depth of `_and`/`_or` must be a field of
  *  the collection; a condition object's keys are operators (each `$` value a token) or, on a reference field, a
- *  condition on the target one hop away. One string per fault, naming the key, operator or token. */
+ *  condition on the target one hop away. One string per fault, naming the key, the condition or the token. */
 export function filterProblems(
   f: object,
   collection: string,
@@ -215,7 +215,7 @@ export function filterProblems(
         out.push(`unknown operator ${op}`)
         continue
       }
-      // not an operator: a condition on the referenced record
+      // not a filter condition: a condition on the referenced record
       const targets = (Array.isArray(spec.type) ? spec.type : [spec.type]).filter(
         (t: unknown) => typeof t === "string" && fieldsOf(t) !== null
       )
