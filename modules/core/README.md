@@ -71,6 +71,10 @@ workspace's own `nav.yaml` — folders Work, People, CRM, Meetings, Library and 
 collection the workspace's file does not name yet. After that the file is yours: drag rows in the
 desktop app or the editor, or edit it by hand.
 
+## 0.15.1 — workflows 0.3.0 (cr-rnd-007)
+Pins `@dreamteamer/workflows` 0.3.0: run a workflow from its journey, with `mode`, conditional stops, `decides` and
+approvers. Every other member is unchanged.
+
 ## 0.13.0 — LinkedIn and Google Calendar leave core (cr-modules-018)
 
 The preset pins contacts 0.2.0 and meetings 0.4.0, which ship no LinkedIn scraper, no calendar sync,

@@ -109,6 +109,15 @@ any record: `dt commit workflows/<id>`.
 - `software-factory` ships with `@dreamteamer/rnd`, whose commands it mostly runs: the same meeting
   intake, then references, change requests, design, review, prototype, plan, build, test and deploy.
 
+## 0.3.0 — run a workflow from its journey: mode, conditional stops, decides, approvers (cr-rnd-007)
+`dt-workflows plan` walks a workflow or a journey step by step: each step's set is `dt list`'s, eligible is the union of
+`dt next` over every binding of the step's command, `stop_where` holds only the records it matches (or every record when the
+workflow is `supervised`), and the engine's own invocation strings come back for what runs and what is held. A `decides` field
+records a person's answer so the next run moves the record on; an `approver` names the role whose call a stop is (advisory).
+The plan refuses, naming the step, a broken filter, an unknown field, a `decides` step that pins its own field, a
+non-enum `decides` field, a missing approver role or a command bound at two scopes. `/workflow:run` takes a journey and
+`--record` and walks the plan. Engine floor unchanged (`>=0.50.0`).
+
 ## 0.1.3 — customer-factory names the connectors two of its steps need (cr-modules-018)
 
 Wording only; nothing to do. From core 0.13.0 the calendar sync and the LinkedIn scraper are not in core: the
