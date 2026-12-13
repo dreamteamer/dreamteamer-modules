@@ -34,7 +34,10 @@ const INSTRUCTIONS: [string, RegExp][] = [
   ],
   ["writes a decides answer with dt set", /`dt set <collection>\/<id> <field>=<value>`/],
   ["the answer is one of decides.choices", /one of `decides\.choices`/],
-  ["commits the answer by id", /`dt commit <collection>\/<id>`/],
+  // test review finding commit-instruction-omits-the-message-flag: a bare `dt commit` composes the engine's own subject,
+  // and a runner once reworded its commit with git to reach line 12's
+  ["commits the answer by id, with its message", /`dt commit <collection>\/<id> -m "<subject>"`/],
+  ["never amends or rewords the answer's commit", /never amend or reword that commit/],
   [
     "the commit subject and body",
     /subject naming the workflow, the step, the field and the value, and a body naming the approver/,
