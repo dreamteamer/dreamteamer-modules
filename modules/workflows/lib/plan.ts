@@ -111,8 +111,9 @@ function nextEntries(dt: Dt, collection: string, ids?: string[]): any[] {
   return Array.isArray(out) ? out : (out.commands ?? [])
 }
 
-const fill = (filter: string, range: { from: string; to: string }) =>
-  filter.replaceAll("$from", range.from).replaceAll("$to", range.to)
+/** Swaps the whole tokens `$from` and `$to` for the run's range; `$today` and `$now` stay for the engine. */
+export const fill = (filter: string, range: { from: string; to: string }) =>
+  filter.replace(/\$(from|to)\b/g, (_, t: string) => (t === "from" ? range.from : range.to))
 
 /** Ids `dt list <collection>` gives for a filter (JSON text), in the engine's order. */
 function listIds(dt: Dt, collection: string, where: string | null, what: string): string[] {
