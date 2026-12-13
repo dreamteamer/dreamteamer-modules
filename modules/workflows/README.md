@@ -109,6 +109,11 @@ any record: `dt commit workflows/<id>`.
 - `software-factory` ships with `@dreamteamer/rnd`, whose commands it mostly runs: the same meeting
   intake, then references, change requests, design, review, prototype, plan, build, test and deploy.
 
+## 0.3.2 — an answer is committed with its own message, never reworded (cr-rnd-007 test review)
+`/workflow:run` and the running-workflows skill commit a `decides` answer with `dt commit <collection>/<id> -m "<subject>"`,
+the subject naming the workflow, the step, the field and the value and the body naming the approver, and never amend or
+reword that commit. `dt-workflows plan` is unchanged.
+
 ## 0.3.1 — a go naming an id not held is refused whole (cr-rnd-007, held-out h6)
 `/workflow:run` and the running-workflows skill refuse the whole answer when a go names any id that is not in the step's
 `held`, naming each such id and running nothing for it, the held ids it names included. The partial go through

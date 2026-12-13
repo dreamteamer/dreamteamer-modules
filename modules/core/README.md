@@ -71,6 +71,10 @@ workspace's own `nav.yaml` — folders Work, People, CRM, Meetings, Library and 
 collection the workspace's file does not name yet. After that the file is yours: drag rows in the
 desktop app or the editor, or edit it by hand.
 
+## 0.15.3 — workflows 0.3.2
+Pins `@dreamteamer/workflows` 0.3.2: `/workflow:run` commits each answer with its own message and never rewords it.
+Every other member is unchanged.
+
 ## 0.15.2 — workflows 0.3.1
 Pins `@dreamteamer/workflows` 0.3.1: `/workflow:run` refuses the whole answer when a go names an id the step does not
 hold. Every other member is unchanged.
