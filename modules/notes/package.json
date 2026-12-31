@@ -1,0 +1,57 @@
+{
+	"name": "@dreamteamer/notes",
+	"version": "0.1.0",
+	"description": "Voice memos, recordings and thoughts as records: one unattended command files new audio, links it to its call and transcribes it on your machine.",
+	"license": "Apache-2.0",
+	"type": "module",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/dreamteamer/dreamteamer-modules.git",
+		"directory": "modules/notes"
+	},
+	"keywords": [
+		"dreamteamer",
+		"dreamteamer-module",
+		"notes",
+		"voice-memos",
+		"transcription"
+	],
+	"files": [
+		"README.md",
+		"collections",
+		"command-bindings",
+		"commands",
+		"env-items",
+		"skills",
+		"dist"
+	],
+	"dreamteamer": {
+		"title": "Notes",
+		"description": "What one person captures: a memo, a recording, a thought. `dt notes sync` files, links and transcribes new audio.",
+		"engine": ">=0.57.0",
+		"extension": "./dist/src/activate.js",
+		"vars": [
+			"FILES_FOLDER",
+			"INBOX_FOLDERS"
+		],
+		"peer_collections": [
+			"conversations",
+			"projects"
+		]
+	},
+	"peerDependencies": {
+		"@dreamteamer/conversations": ">=0.1.0",
+		"@dreamteamer/recordings": ">=0.7.0"
+	},
+	"peerDependenciesMeta": {
+		"@dreamteamer/conversations": {
+			"optional": true
+		},
+		"@dreamteamer/recordings": {
+			"optional": true
+		}
+	},
+	"scripts": {
+		"prepack": "node ../../scripts/build.ts --module=notes"
+	}
+}

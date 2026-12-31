@@ -157,10 +157,47 @@ export function packedFiles(m) {
     .map(f => f.replace(/^package\//, ""))
 }
 
+/** `init` seeds one starter collection, `notes`, "to rename or replace". A module that owns a collection of that name
+ *  replaces it, so the starter goes first, as that module's README tells a person to do. */
+function replaceStarter(root, names) {
+  if ([...names].some(ownsStarter))
+    fs.rmSync(path.join(root, "modules", "default", "collections", "notes.collection.yaml"), { force: true })
+}
+
+/** Whether a module here owns the collection `init` seeds as a starter. */
+export const ownsStarter = m => {
+  const own = path.join(MODULES, m, "collections", "notes.collection.yaml")
+  return fs.existsSync(own) && !/^overlay: true$/m.test(fs.readFileSync(own, "utf8"))
+}
+
+/** Does the engine under test let its untouched starter give way to a module that owns `notes`? Until it does,
+ *  `dt install` and `dt check --alone` refuse such a module in a fresh workspace. Probed once, on a synthetic module. */
+let yields
+export function starterYields(engine = ENGINE) {
+  if (yields !== undefined) return yields
+  const root = virginWorkspace(engine)
+  const dir = path.join(root, "modules", "owner")
+  fs.mkdirSync(path.join(dir, "collections"), { recursive: true })
+  fs.writeFileSync(
+    path.join(dir, "package.json"),
+    JSON.stringify({ name: "owner", version: "1.0.0", dreamteamer: { description: "Owns notes." } })
+  )
+  fs.writeFileSync(
+    path.join(dir, "collections", "notes.collection.yaml"),
+    "name: notes\ndescription: A note.\nids: {from: '{{ name | slug }}'}\nfields:\n  name: {type: string, required: true}\n"
+  )
+  return (yields = run(root, ["compile"], {}, engine).status === 0)
+}
+export const starterInTheWay = m =>
+  ownsStarter(m) &&
+  !starterYields() &&
+  `engine ${ENGINE_VERSION} keeps its starter notes collection beside a module that owns notes`
+
 /** Install modules the npm way: unpack each tarball and declare it as a direct dependency. A
  *  module's own npm `dependencies` (express, for http) are linked from this repo's install, where npm
  *  put them — offline, and enough to prove the declared list is the whole list the code needs. */
 export function installPacked(root, names) {
+  replaceStarter(root, names)
   for (const m of names) {
     const dir = path.join(root, "node_modules", SCOPE, m)
     fs.mkdirSync(dir, { recursive: true })
@@ -191,6 +228,7 @@ function linkNpmDeps(root, m) {
 const NEVER_COPY = /node_modules|__pycache__|\.venv|\.pytest_cache/
 /** Install modules the copy way: each folder under the workspace's `modules/`. */
 export function installCopied(root, names) {
+  replaceStarter(root, names)
   for (const m of names) {
     fs.cpSync(path.join(MODULES, m), path.join(root, "modules", m), {
       recursive: true,

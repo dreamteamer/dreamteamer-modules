@@ -1,0 +1,4 @@
+command: commands/notes-sync
+collection: collections/notes
+scope: collection
+description: file, match and transcribe what is in the inbox

@@ -1,0 +1,8 @@
+name: conversations
+overlay: true
+fields:
+  notes:
+    type: notes
+    many: true
+    mirror_of: conversations
+    description: The recordings, transcripts and thoughts that belong to it, generated from `notes.conversations`.

@@ -1,0 +1,7 @@
+command: commands/notes-summarize
+collection: collections/notes
+scope: record
+done_when:
+  recap:
+    _nempty: true
+description: write its recap

@@ -1,0 +1,140 @@
+# A Note is what one person captures, whatever it was captured with. A recording's transcript is the Note's BODY, under a
+# `## Transcript` heading, so a list never loads it; words a person typed stand above it. `sync` holds a stamp of that
+# section, which is how a transcript somebody corrected is told from one the machine wrote (lib/transcript.ts).
+name: notes
+description: >-
+  What one person captured: a voice memo, a recording, a pasted text or a thought.
+use_when: >-
+  a thought, a memo or a recording arrives, or one must be found.
+sensitive: true
+storage:
+  path: data/notes
+  format: md
+ids:
+  from: "{{ created | date }}--{{ name | slug }}"
+  pattern: "^\\d{4}-\\d{2}-\\d{2}--[a-z0-9-]+$"
+fields:
+  name:
+    type: string
+    required: true
+    description: A short title for finding it again. A recording takes its file's title.
+  recap:
+    type: markdown
+    description: What it holds, in a few plain lines — what it is about, what was decided or asked, what is left open.
+  status:
+    type: string
+    enum: [draft, digested]
+    default: draft
+    description: >-
+      draft is raw; digested means it became what it was for — a task, a document, a decision. A Note is not a commitment.
+  tags:
+    type: string
+    many: true
+    pattern: "^[a-z0-9]+(-[a-z0-9]+)*(:[a-z0-9]+(-[a-z0-9]+)*)?$"
+    description: Free labels, lowercase and hyphenated, optionally key:value with no space around the colon.
+  raw_input:
+    type: markdown
+    title: As said
+    description: The person's own words, verbatim, apart from any interpretation. Never reconstructed from memory.
+  conversations:
+    type: conversations
+    many: true
+    on_delete: set-null
+    description: >-
+      The calls and threads it belongs to. Written here and nowhere else; each Conversation lists its Notes by itself. For
+      a recording the sync sets the call it is of; one a person takes off is not put back.
+  project:
+    type: projects
+    description: The project it belongs to, set by a person or by a session that read it.
+  recorded_at:
+    type: datetime
+    title: Recorded
+    description: >-
+      When the recording began, from the time in the file's name. With no time there it is the start of that day and the
+      Note is matched to no call until somebody sets it.
+  duration:
+    type: string
+    description: How long the audio runs, as m:ss.
+  audio:
+    type: string
+    examples: ['${env:FILES_FOLDER}/notes/2031/03/2031-03-05--northwind-weekly.m4a']
+    description: The archived audio file, as a path under FILES_FOLDER; outside git.
+  original_file:
+    type: string
+    title: Arrived as
+    description: The name the audio file arrived under.
+  origin:
+    type: string
+    enum: [audio, pasted, typed]
+    description: How it was captured.
+  fingerprint:
+    type: string
+    display:
+      hidden: [list, form]
+    description: sha256 of the audio's bytes, which is what keeps one recording from being filed twice.
+  transcription:
+    type: string
+    enum: [pending, done, failed]
+    description: >-
+      Whether the audio's text is here. pending until this machine has transcribed it; failed when the transcriber ran on
+      it and gave no words.
+  transcription_info:
+    type: map
+    display:
+      hidden: [list, form]
+    description: >-
+      What the transcriber says of its run, with `speakers_hint`, the number of speakers it was told, and `speakers_from`,
+      where that number came from (default, call or person).
+  speakers:
+    type: map
+    description: "Who each voice is, as `Speaker N: {name, ref}`, once a person or a session has said so with `dt notes name`."
+  sync:
+    type: map
+    display:
+      hidden: [list, form]
+    description: What the sync last wrote, so that a person's change is told from its own.
+  description:
+    type: string
+    description: One line on what it is, when the name is not enough.
+  author:
+    type: string
+    examples: ['agents/claude-code', 'scripts/notes-import@0.1.0']
+    pattern: '^(agents|scripts)/[a-z0-9][a-z0-9-]*(@[a-z0-9][a-z0-9./-]*)?$'
+    description: Which agent or script wrote this record. Absent when a person wrote it.
+  creation_context:
+    type: string
+    description: How and why this record came to be, in one line, and the reason whenever confidence is low.
+  source:
+    type: string
+    title: Information source
+    description: Where the information came from — a record, a file path or a URL.
+  confidence:
+    type: string
+    enum: [low, normal, high]
+    description: Confidence in this record. low on a recording whose file named no day.
+  content:
+    type: markdown
+    body: true
+    description: The thought itself, or what somebody typed about a recording, with its transcript under `## Transcript`.
+display:
+  nav:
+    icon: pin
+  list:
+    columns:
+      - created
+      - name
+      - recap
+      - tags
+      - conversations
+      - status
+      - project
+    sort: '-created'
+  form:
+    sections:
+      - title: Provenance
+        fields:
+          - author
+          - creation_context
+          - source
+          - confidence
+        collapsed: true

@@ -19,6 +19,7 @@ import {
   cleanup,
   engineMeets,
   ENGINE_VERSION,
+  starterInTheWay,
 } from "./helpers/workspace.ts"
 
 after(cleanup)
@@ -77,7 +78,7 @@ describe(
   },
   () => {
     for (const m of moduleIds()) {
-      test(`${m} → ${rows[m]}`, () => {
+      test(`${m} → ${rows[m]}`, { skip: starterInTheWay(m) }, () => {
         const engine = releaseEngineFor(m)
         const root = virginWorkspace(engine)
         const env = { HOME: fs.mkdtempSync(path.join(os.tmpdir(), "dtm-HOME-")) }

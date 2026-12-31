@@ -1,0 +1,6 @@
+name: Shortest recording
+description: A recording shorter than this many seconds is left in the inbox for a person; 0 files every one.
+kind: env-var
+needed: optional
+needed_by: [skills/working-with-notes]
+default: "0"

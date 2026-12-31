@@ -1,0 +1,39 @@
+{
+	"name": "@dreamteamer/conversations",
+	"version": "0.1.0",
+	"description": "What happens between people as one record each: a call, a chat or a mail thread. Calendar events become calls with dt conversations calls.",
+	"license": "Apache-2.0",
+	"type": "module",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/dreamteamer/dreamteamer-modules.git",
+		"directory": "modules/conversations"
+	},
+	"keywords": [
+		"dreamteamer",
+		"dreamteamer-module",
+		"conversations",
+		"calendar",
+		"calls"
+	],
+	"files": [
+		"README.md",
+		"collections",
+		"skills",
+		"dist"
+	],
+	"dreamteamer": {
+		"title": "Conversations",
+		"description": "What happens between people, one record each: a call, a chat, a mail thread. `dt conversations calls` reads a calendar.",
+		"engine": ">=0.57.0",
+		"extension": "./dist/src/activate.js",
+		"peer_collections": [
+			"contacts",
+			"users",
+			"projects"
+		]
+	},
+	"scripts": {
+		"prepack": "node ../../scripts/build.ts --module=conversations"
+	}
+}

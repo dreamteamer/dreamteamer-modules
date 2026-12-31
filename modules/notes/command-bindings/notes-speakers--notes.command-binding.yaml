@@ -1,0 +1,10 @@
+command: commands/notes-speakers
+collection: collections/notes
+scope: record
+available_when:
+  transcription:
+    _eq: done
+done_when:
+  speakers:
+    _nempty: true
+description: say who each voice is

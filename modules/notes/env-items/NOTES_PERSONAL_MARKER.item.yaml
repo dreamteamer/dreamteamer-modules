@@ -1,0 +1,6 @@
+name: Notes personal marker
+description: A recording whose title starts with this word is left in the inbox for a person.
+kind: env-var
+needed: optional
+needed_by: [skills/working-with-notes]
+default: Personal

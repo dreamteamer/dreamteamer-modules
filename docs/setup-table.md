@@ -24,6 +24,7 @@ holds its `dt status` line to the outcome this table declares. Four outcomes:
 | connectors-linkedin | contacts, companies, assets | no setup (needs LINKEDIN_USER_AGENT) | |
 | connectors-macos | recordings | unit | — (the Voice Memos helper: built by a first run, granted and re-signed by a person; the unit only reads) |
 | contacts | assets, companies | no setup | |
+| conversations | — | no setup | |
 | core | members: seventeen | preset | the members' |
 | docker-workspaces | — | no setup | |
 | engagements | companies | no setup | |
@@ -34,6 +35,7 @@ holds its `dt status` line to the outcome this table declares. Four outcomes:
 | meetings | contacts, companies, users | no setup | |
 | metrics | users | no setup | |
 | notebooklm | — | unit | — (the vendor CLI, a login) |
+| notes | — | no setup (needs FILES_FOLDER) | |
 | perspective | — | unit | asana_pat |
 | projects | users | no setup | |
 | proofs | — | no setup | |

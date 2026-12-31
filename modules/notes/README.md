@@ -1,0 +1,109 @@
+# @dreamteamer/notes
+
+A **Note** is what one person captures: a voice memo, a recording, a pasted transcript, a typed thought. A
+**Conversation** ([`@dreamteamer/conversations`](../conversations)) is what happens between people: a call, a chat, a
+mail thread. A Note names the conversations it belongs to. That is the whole model.
+
+Drop audio in a folder, run one command, and each recording is a Note: archived, linked to the call it is of,
+transcribed on your own machine with the voices told apart, and tagged. The command is safe to put on a schedule.
+
+## Install
+
+`dreamteamer init` seeds a small starter collection that is also called `notes`. This module replaces it, so remove the
+starter first, or `dt compile` stops and names the two files:
+
+```bash
+rm modules/default/collections/notes.collection.yaml
+npm install @dreamteamer/notes
+npm install @dreamteamer/conversations @dreamteamer/recordings     # calls to link to, and the transcriber
+```
+
+Already kept notes in the starter? Run `dt rename-field notes --name title --to name` before you remove it, and they
+carry over as they are.
+
+`@dreamteamer/recordings` brings the offline transcriber. Its own collections, and the `meetings` they hang off, are an
+older model of the same thing: switch the module off and only its transcriber is used. In `package.json`:
+
+```json
+{ "dreamteamer": { "disable": ["modules/recordings"] } }
+```
+
+Then:
+
+```bash
+npx dreamteamer compile
+npx dreamteamer notes transcriber setup          # prints the size of the models; add --yes to download them
+```
+
+`ffmpeg` and `uv` have to be on PATH. `conversations` and `recordings` are both optional: without the first a Note is linked
+to nothing, without the second it stays `pending`.
+
+| in `.env` | for |
+|---|---|
+| `INBOX_FOLDERS` | one or more folders, separated by commas; new audio is read from the `notes/` subfolder of each |
+| `FILES_FOLDER` | where recordings are archived, under `notes/<year>/<month>/` |
+| `NOTES_INBOX_SUBFOLDERS`, default `notes` | the subfolders to read; add `meeting-recordings` for the Voice Memos connector |
+| `NOTES_PERSONAL_MARKER`, default `Personal` | a recording whose title starts with this word is left for you |
+| `NOTES_MIN_SECONDS`, default `0` | a recording shorter than this is left for you |
+| `TRANSCRIPTION_HOME`, `TRANSCRIPTION_LANGUAGE` | as `@dreamteamer/recordings` documents them |
+
+## The one command
+
+```bash
+npx dreamteamer notes sync            # --dry-run says what it would do; --commit commits its Notes by id
+```
+
+1. **File.** Each new file is copied to the archive, the copy is proved by its hash, a Note is written, and the original
+   moves to the inbox's `trash/`. Nothing is deleted. The same bytes are never filed twice, whatever the name.
+2. **Match.** A recording is linked to the call it covers, by time. Between two close calls it does not guess.
+3. **Transcribe.** On this machine, told how many people the call has. It downloads nothing and sends nothing.
+4. **Tag.** `voice-memo` or `recording`, `matched` or `solo`, `transcribed`, `speakers-named`, `summarized`. Your own tags are kept.
+
+It prints counts, never a title. One run at a time; a run that died is finished by the next; nothing new writes nothing.
+
+**Give the time in the filename** and a recording finds its call: `2031-03-05 0900 Northwind weekly.m4a`. The Voice Memos
+connector does this by itself. A file's own date says when that copy was made, so a file with no time in its name is
+filed under its day and matched to nothing until you set `recorded_at`.
+
+### On a schedule
+
+Run `dt notes sync` from whatever schedules jobs on your machine: `cron`, a launch agent, a recurring agent session. It has
+to be able to read the workspace and the two folders. `dt doctor` warns when a file or a transcript has waited for more
+than a day, which is how you notice that the schedule stopped.
+
+Think before you add `--commit` there. A recorder hears everything, a doctor's appointment as well as a meeting, and git
+keeps what it is given. Without it the Notes wait in your workspace until you have looked at them.
+
+## What it leaves alone
+
+- A transcript you corrected is never replaced, and what you type above it stays.
+- A call you take off a Note is not linked again; the tag `no-call` stops the matching for good.
+- A recording left for you is listed by `dt notes status --held`; `dt notes import <file> --anyway` files it.
+- A transcript is made again only once, when a Note filed with the default of two speakers turns out to be on a call of
+  another size, and never after you named its voices or chose the number yourself.
+
+## Naming voices and writing recaps
+
+These take judgment, so a session does them and no script calls a model: `/notes-speakers` and `/notes-summarize`. By hand:
+
+```bash
+npx dreamteamer notes name notes/2031-03-05--northwind-weekly 0=contacts/dana-oren 1="Sam Diaz"
+npx dreamteamer notes transcribe notes/2031-03-05--northwind-weekly --redo --speakers 3
+```
+
+## Voice Memos and Google Calendar
+
+The connectors depend on `recordings` and `meetings`. With `modules/recordings` switched off, `@dreamteamer/connectors-macos`
+does not compile either; list `modules/connectors-macos` beside it and run its program directly:
+
+```bash
+npx dt-voice-memos                               # copies new memos into <inbox>/meeting-recordings/
+npx dreamteamer notes sync                       # with NOTES_INBOX_SUBFOLDERS=notes,meeting-recordings
+```
+
+`@dreamteamer/conversations` says how a calendar becomes calls.
+
+## Beside `@dreamteamer/recordings`
+
+A workspace that uses `recordings` with its collections on is unchanged: this module reads its own `notes/` subfolder
+and neither touches `meeting-recordings` records nor converts them.

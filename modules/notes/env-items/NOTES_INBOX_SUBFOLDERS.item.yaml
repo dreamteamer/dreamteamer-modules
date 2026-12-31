@@ -1,0 +1,9 @@
+# A workspace names another subfolder itself, in its own .env: an inbox root is often shared by the workspaces of one
+# machine, and reading a folder nobody named would file another workspace's recordings here.
+name: Notes inbox subfolders
+description: The subfolders of each INBOX_FOLDERS root that new audio is read from, separated by commas.
+kind: env-var
+needed: optional
+needed_by: [skills/working-with-notes]
+default: notes
+instructions: Add meeting-recordings to file what the Voice Memos connector copies.
