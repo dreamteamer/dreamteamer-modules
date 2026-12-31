@@ -22,10 +22,16 @@ Already kept notes in the starter? Run `dt rename-field notes --name title --to 
 carry over as they are.
 
 `@dreamteamer/recordings` brings the offline transcriber. Its own collections, and the `meetings` they hang off, are an
-older model of the same thing: switch the module off and only its transcriber is used. In `package.json`:
+older model of the same thing: switch the module off and only its transcriber is used. In `package.json`, beside the two
+variables the Notes' paths are written with:
 
 ```json
-{ "dreamteamer": { "disable": ["modules/recordings"] } }
+{
+  "dreamteamer": {
+    "disable": ["modules/recordings"],
+    "vars": ["FILES_FOLDER", "INBOX_FOLDERS"]
+  }
+}
 ```
 
 Then:
@@ -45,7 +51,8 @@ to nothing, without the second it stays `pending`.
 | `NOTES_INBOX_SUBFOLDERS`, default `notes` | the subfolders to read; add `meeting-recordings` for the Voice Memos connector |
 | `NOTES_PERSONAL_MARKER`, default `Personal` | a recording whose title starts with this word is left for you |
 | `NOTES_MIN_SECONDS`, default `0` | a recording shorter than this is left for you |
-| `TRANSCRIPTION_HOME`, `TRANSCRIPTION_LANGUAGE` | as `@dreamteamer/recordings` documents them |
+| `TRANSCRIPTION_LANGUAGE`, default `auto` | `en` or `he`. The recognizer is tuned for Hebrew, and with `auto` it can hear English as Hebrew: set `en` when that is what you speak |
+| `TRANSCRIPTION_HOME` | where the models live, by default `~/.cache/dreamteamer/transcription` |
 
 ## The one command
 

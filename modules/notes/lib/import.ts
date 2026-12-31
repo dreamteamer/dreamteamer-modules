@@ -1,6 +1,6 @@
 // What happens to each audio file an inbox holds. Pure: the files were read by the caller.
 import path from "node:path"
-import { instant, noteId, parseName } from "./names.ts"
+import { instant, localDay, noteId, parseName } from "./names.ts"
 
 export type Fields = Record<string, any>
 
@@ -99,7 +99,7 @@ export function planImport(
         audio: `\${env:FILES_FOLDER}/${archivePath(id, base)}`,
         author: AUTHOR,
         source: "${env:INBOX_FOLDERS}",
-        creation_context: `filed from the inbox on ${now.toISOString().slice(0, 10)}${dated ? "" : "; its file names no day, so its day is the file's own and may be wrong"}`,
+        creation_context: `filed from the inbox on ${localDay(now)}${dated ? "" : "; its file names no day, so its day is the file's own and may be wrong"}`,
         confidence: dated ? "normal" : "low",
         ...(time === null ? { sync: { no_time: recorded_at } } : {}),
       },

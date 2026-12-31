@@ -18,6 +18,9 @@ export function slug(title: string): string {
   return s || "recording"
 }
 
+/** A moment's day where this machine is, as YYYY-MM-DD. */
+export const localDay = (at: Date) => `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`
+
 export interface ParsedName {
   /** YYYY-MM-DD */
   date: string
@@ -50,7 +53,7 @@ export function parseName(stem: string, mtime: Date): ParsedName {
     }
   }
   return {
-    date: `${mtime.getFullYear()}-${pad(mtime.getMonth() + 1)}-${pad(mtime.getDate())}`,
+    date: localDay(mtime),
     time: null,
     title: clean,
     dated: false,

@@ -10,6 +10,7 @@ import { notReady, transcribe as runTranscriber } from "./transcriber.ts"
 import { archivePath, planImport, type AudioFile, type Fields, type NoteRow, type Plan } from "../lib/import.ts"
 import { durationMs, match, unmatched, type Call } from "../lib/match.ts"
 import { doneChanges, failedChanges, recount, skip, speakersFor } from "../lib/transcript.ts"
+import { localDay } from "../lib/names.ts"
 import { tagsFor } from "../lib/tags.ts"
 
 export interface Run {
@@ -24,7 +25,6 @@ export interface Run {
   failed: number
 }
 
-const day = () => new Date().toISOString().slice(0, 10)
 export const notesOf = (r: Run) => [...r.store.readAll("notes")] as NoteRow[]
 export const has = (r: Run, collection: string) => {
   try {
@@ -136,7 +136,7 @@ export function importStep(r: Run, plans: Plan[]): void {
   r.failed += n.refused.length
   r.say(
     `notes import: ${plans.length} in the inbox · ${r.dryRun ? `would file ${todo.length}` : `filed ${n.filed}`}` +
-      (arriving ? ` · still arriving ${arriving}` : "") +
+      (arriving ? ` · still arriving ${arriving} (changed in the last minute: run it again)` : "") +
       (held ? ` · left for you: ${held}` : "") +
       (n.refused.length ? ` · refused: ${counted(n.refused)}` : "")
   )
@@ -228,7 +228,7 @@ export function transcribeStep(r: Run, { only, redo = false, speakers, language 
     if ("failed" in out) {
       if (out.failed === "no words") {
         none++
-        const changes = failedChanges(now, day())
+        const changes = failedChanges(now, localDay(new Date()))
         if (changes) write(r, t.id, changes)
         continue
       }
@@ -240,7 +240,11 @@ export function transcribeStep(r: Run, { only, redo = false, speakers, language 
   if (stopped.length && (done || none)) {
     // it read other audio in this run, so it is this audio it cannot read
     for (const id of stopped) {
-      const changes = failedChanges(r.store.read("notes", id).fields as Fields, day(), "the transcriber stopped on it")
+      const changes = failedChanges(
+        r.store.read("notes", id).fields as Fields,
+        localDay(new Date()),
+        "the transcriber stopped on it"
+      )
       if (changes) write(r, id, changes)
     }
   } else if (stopped.length) {

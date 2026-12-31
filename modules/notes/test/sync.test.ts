@@ -200,7 +200,10 @@ test("what is still arriving, personal or unreadable stays in the inbox, and nam
   const personal = w.drop(`${stamp("10:00")} Personal thing.m4a`)
   w.drop("broken.m4a", { seconds: "" as unknown as number })
   const r = w.notes("sync")
-  assert.match(r.out, /filed 0 · still arriving 1 · left for you: (personal 1, unreadable 1|unreadable 1, personal 1)/)
+  assert.match(
+    r.out,
+    /filed 0 · still arriving 1 \(changed in the last minute: run it again\) · left for you: (personal 1, unreadable 1|unreadable 1, personal 1)/
+  )
   assert.equal(w.inbox().length, 3)
   assert.doesNotMatch(r.out, /Personal thing|broken/)
   assert.match(w.notes("status", "--held").out, /personal\t.*Personal thing\.m4a/)

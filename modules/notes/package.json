@@ -41,7 +41,7 @@
 	},
 	"peerDependencies": {
 		"@dreamteamer/conversations": ">=0.1.0",
-		"@dreamteamer/recordings": ">=0.7.0"
+		"@dreamteamer/recordings": ">=0.6.4"
 	},
 	"peerDependenciesMeta": {
 		"@dreamteamer/conversations": {
