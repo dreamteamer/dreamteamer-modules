@@ -139,8 +139,8 @@ const getJson = (ws: string, ref: string) => {
 describe("line 1 (module half) — a journey's workflow is a reference to workflows, and it resolves", () => {
   test("the compiled descriptor types workflow as workflows; the fixture journey's workflow resolves", () => {
     const ws = dealscreenWorkspace()
-    const d = fs.readFileSync(path.join(ws, ".dreamteamer/collections/rnd/user-journeys.collection.yaml"), "utf8")
-    assert.match(d, /\n  workflow:\n    type: workflows\n/)
+    const d = getJson(ws, "collections/rnd/user-journeys")
+    assert.equal(d.compiled.fields.workflow.type, "workflows")
     const j = getJson(ws, JOURNEY)
     assert.equal(j.workflow, WORKFLOW)
     assert.equal(getJson(ws, j.workflow).name, "DealScreen CRE loan pre-screen")

@@ -150,6 +150,6 @@ describe("cr-rnd-007 line 7: the workflows module compiles without the roles mod
     const compiled: any = yaml.load(
       fs.readFileSync(path.join(ws, ".dreamteamer", "collections", "workflows.collection.yaml"), "utf8")
     )
-    assert.equal(compiled.fields.steps.fields.approver.type, "roles")
+    assert.equal(compiled.compiled.fields.steps.fields.approver.type, "roles")
   })
 })

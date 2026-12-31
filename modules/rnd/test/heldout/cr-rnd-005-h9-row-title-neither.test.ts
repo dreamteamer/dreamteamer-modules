@@ -20,7 +20,7 @@ describe("held-out h9: the steps row title", () => {
   test("{} → '', command only → the command, screen only → the screen, both → both; no braces, undefined or null", async () => {
     const ws = rndWorkspace()
     const f = path.join(ws, ".dreamteamer", "collections", "rnd", "user-journeys.collection.yaml")
-    const tpl = YAML.parse(fs.readFileSync(f, "utf8")).fields.steps.item_title
+    const tpl = YAML.parse(fs.readFileSync(f, "utf8")).compiled.fields.steps.item_title
     assert.equal(typeof tpl, "string", `the compiled descriptor has no steps.item_title: ${tpl}`)
     const { renderDisplay } = await import(pathToFileURL(engineEntry()).href)
     assert.equal(typeof renderDisplay, "function", "the engine exports no renderDisplay")

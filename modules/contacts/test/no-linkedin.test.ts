@@ -62,7 +62,7 @@ describe("contacts alone: no LinkedIn scraper, command, view or env key", () => 
   test("the compiled descriptor keeps linkedin, linkedin_degree and linkedin_mutuals with their types", () => {
     const text = compiledDescriptor(root, "contacts")
     assert.ok(text, "no compiled contacts descriptor")
-    const { fields } = yaml.load(text)
+    const { fields } = yaml.load(text).compiled
     assert.equal(fields.linkedin?.type, "url")
     assert.equal(fields.linkedin_degree?.type, "string")
     assert.deepEqual(fields.linkedin_degree?.enum, ["1st", "2nd", "3rd", "none"])

@@ -46,10 +46,10 @@ describe("the link the command relies on, in a compiled workspace", () => {
   test("the compiled meetings descriptor marks `recordings` as mirror_of the recording's `meeting`", () => {
     ok(compiled, "compile")
     const meetings = yaml.load(compiledDescriptor(root, "meetings"))
-    assert.equal(meetings.fields.recordings.type, "meeting-recordings")
-    assert.equal(meetings.fields.recordings.mirror_of, "meeting")
+    assert.equal(meetings.compiled.fields.recordings.type, "meeting-recordings")
+    assert.equal(meetings.compiled.fields.recordings.mirror_of, "meeting")
     const recordings = yaml.load(compiledDescriptor(root, "meeting-recordings"))
-    assert.equal(recordings.fields.meeting.type, "meetings")
+    assert.equal(recordings.compiled.fields.meeting.type, "meetings")
   })
 
   test("a write to the meeting side is refused, and the recording side fills it", () => {

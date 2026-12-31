@@ -194,18 +194,18 @@ describe("on the engine, from the packed module", () => {
   after(cleanup)
 
   test("attendees compiles as a sensitive list of objects with the API keys; attendees_contacts as contacts; attendees_raw is not a field", () => {
-    const a = d.fields.attendees
+    const a = d.compiled.fields.attendees
     assert.equal(a.type, "object")
     assert.equal(a.many, true)
     assert.equal(a.sensitive, true)
     assert.deepEqual(Object.keys(a.fields), ["email", "displayName", "responseStatus", "organizer", "self", "optional"])
     assert.equal(a.fields.email.required, true)
     assert.deepEqual(a.fields.responseStatus.enum, ["needs-action", "declined", "tentative", "accepted"])
-    assert.equal(d.fields.attendees_contacts.type, "contacts")
-    assert.equal(d.fields.attendees_contacts.many, true)
-    assert.equal(d.fields.organizer.type, "object")
-    assert.equal(d.fields.organizer.sensitive, true)
-    assert.equal(d.fields.attendees_raw, undefined)
+    assert.equal(d.compiled.fields.attendees_contacts.type, "contacts")
+    assert.equal(d.compiled.fields.attendees_contacts.many, true)
+    assert.equal(d.compiled.fields.organizer.type, "object")
+    assert.equal(d.compiled.fields.organizer.sensitive, true)
+    assert.equal(d.compiled.fields.attendees_raw, undefined)
     assert.deepEqual(
       d.display.list.columns.filter(c => /attendees/.test(c)),
       ["attendees_contacts"]
