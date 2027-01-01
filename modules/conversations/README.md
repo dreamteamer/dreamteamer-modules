@@ -32,6 +32,7 @@ without it, list `modules/connectors-google-workspace` in `dreamteamer.disable`,
   from mail, an event you declined, and one with nobody else on it.
 - People are linked by email address when they have a record. Nobody is made a contact, and somebody you added or took off
   yourself stays that way.
-- An event on two calendars belongs to the one it was read from first.
+- An event on two calendars belongs to the one it was read from first, by the name you gave with `--calendar`. So keep that
+  name from one read to the next, or leave it out.
 
 It prints counts, never a title or an address. The collection is `sensitive`, so it stays out of exports that honour that.

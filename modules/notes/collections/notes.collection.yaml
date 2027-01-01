@@ -76,8 +76,8 @@ fields:
     type: string
     enum: [pending, done, failed]
     description: >-
-      Whether the audio's text is here. pending until this machine has transcribed it; failed when the transcriber ran on
-      it and gave no words.
+      Whether the audio's text is here. pending until this machine has transcribed it; failed when the transcriber gave
+      no words for it, or stopped on it and read another in the same run.
   transcription_info:
     type: map
     display:

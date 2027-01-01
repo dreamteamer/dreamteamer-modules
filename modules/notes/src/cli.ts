@@ -5,7 +5,7 @@ import path from "node:path"
 import type { Workspace } from "dreamteamer"
 import { dt } from "./engine.ts"
 import { settings } from "./settings.ts"
-import { lock, workspaceLock } from "./files.ts"
+import { lock, refusedFile, workspaceLock } from "./files.ts"
 import { setup } from "./transcriber.ts"
 import {
   counted,
@@ -18,15 +18,14 @@ import {
   whyNot,
   type Run,
 } from "./steps.ts"
-import { AUTHOR } from "../lib/import.ts"
-import { spawnSync } from "node:child_process"
 import { nameSpeakers } from "../lib/transcript.ts"
 
 export const USAGE = [
   "  notes sync [--commit] [--dry-run]           (file the inbox's new audio as Notes, link each to its",
   "                                               call, transcribe on this machine, tag. Safe on a",
   "                                               schedule: one run at a time, nothing new writes",
-  "                                               nothing. --commit commits its Notes by id)",
+  "                                               nothing. --commit commits the Notes it wrote,",
+  "                                               and the calls they are on)",
   "  notes import [<file> … [--anyway]] [--dry-run]   (the first step alone, or the files named;",
   "                                               --anyway files one that was left for you)",
   "  notes match [<note> …] [--dry-run]          (link recordings to the call they are of, by time)",
@@ -175,22 +174,15 @@ function step(run: Run, name: string, work: () => void): void {
   }
 }
 
-/** Notes the import wrote that git does not have yet: a commit that was refused once is made by the next run. */
-function uncommitted(run: Run): string[] {
-  const dir = run.store.dir(run.store.descriptor("notes"))
-  const git = spawnSync("git", ["status", "--porcelain", "-z", "--untracked-files=all", "--", dir], {
-    cwd: run.ws.root,
-    encoding: "utf8",
-  })
-  const files = new Set(
-    String(git.stdout ?? "")
-      .split("\0")
-      .filter(l => /^(\?\?|A )/.test(l))
-      .map(l => path.basename(l.slice(3)))
-  )
-  return notesOf(run)
-    .filter(n => n.fields.author === AUTHOR && files.has(path.basename(run.store.ids("notes").get(n.id) ?? "")))
-    .map(n => n.id)
+/** The Notes of a commit that was asked for and refused: the next `--commit` makes it. What a run without `--commit` wrote
+ *  is not among them, since somebody chose to look at it first. */
+function refused(run: Run): string[] {
+  try {
+    const ids = run.store.ids("notes")
+    return (JSON.parse(fs.readFileSync(refusedFile(run.ws.root), "utf8")) as string[]).filter(id => ids.has(id))
+  } catch {
+    return []
+  }
 }
 
 function sync(run: Run, commit: boolean): void {
@@ -199,10 +191,11 @@ function sync(run: Run, commit: boolean): void {
   step(run, "transcribe", () => transcribeStep(run))
   step(run, "tags", () => tagStep(run))
   if (run.dryRun) return
-  const ids = [...new Set([...run.wrote, ...(commit ? uncommitted(run) : [])])]
+  const ids = [...new Set([...run.wrote, ...(commit ? refused(run) : [])])]
   if (!ids.length) return console.log("notes sync: nothing written")
   if (!commit) return console.log(`notes sync: ${ids.length} written, not committed`)
   const refs = ids.map(id => `notes/${id}`)
+  const before = run.failed
   for (const out of dt.commitPending(run.store, { only: refs, message: `notes: ${refs.length} from dt notes sync` })) {
     if (out.sha) console.log(`notes sync: ${out.rows.length} records committed (${out.sha.slice(0, 9)})`)
     else {
@@ -211,6 +204,8 @@ function sync(run: Run, commit: boolean): void {
       console.log(`notes sync: written, not committed (${why})`)
     }
   }
+  if (run.failed > before) fs.writeFileSync(refusedFile(run.ws.root), JSON.stringify(ids))
+  else fs.rmSync(refusedFile(run.ws.root), { force: true })
 }
 
 function name(run: Run, pos: string[]): void {
@@ -246,11 +241,15 @@ function name(run: Run, pos: string[]): void {
 }
 
 function status(run: Run, held: boolean): number {
-  const { plans, unread } = inboxPlan(run)
+  const { plans, unread, shut, stop } = inboxPlan(run)
   const s = run.settings
+  const bad = `${unread.length ? ` · could not be read ${unread.length}` : ""}${shut.length ? ` · folders that could not be opened ${shut.length}` : ""}`
   console.log(
-    `inbox: ${s.inboxes.length} folder${s.inboxes.length === 1 ? "" : "s"}${s.missingRoots ? ` (${s.missingRoots} not on this machine)` : ""} · to file ${plans.filter(p => p.action === "import").length}` +
-      ` · left for you ${plans.filter(p => p.action === "held").length}${unread ? ` · could not be read ${unread}` : ""}`
+    `inbox: ${s.inboxes.length} folder${s.inboxes.length === 1 ? "" : "s"}${s.missingRoots ? ` (${s.missingRoots} not on this machine)` : ""}` +
+      (stop
+        ? ` · ${plans.length} waiting, and nothing can be filed: ${stop}`
+        : ` · to file ${plans.filter(p => p.action === "import").length} · left for you ${plans.filter(p => p.action === "held").length}`) +
+      bad
   )
   const notes = notesOf(run).filter(n => n.fields.audio)
   const by = counted(notes.map(n => String(n.fields.transcription ?? "none")))
@@ -259,6 +258,10 @@ function status(run: Run, held: boolean): number {
     notes.filter(n => !(n.fields.conversations ?? []).length && n.fields.sync?.match).map(n => n.fields.sync.match)
   )
   if (open) console.log(`on no call: ${open}`)
-  if (held) for (const p of plans) if (p.action === "held") console.log(`  ${p.why}\t${p.file.path}`)
+  if (held) {
+    for (const p of stop ? [] : plans) if (p.action === "held") console.log(`  ${p.why}\t${p.file.path}`)
+    for (const p of unread) console.log(`  could not be read\t${p}`)
+    for (const p of shut) console.log(`  folder could not be opened\t${p}`)
+  }
   return 0
 }

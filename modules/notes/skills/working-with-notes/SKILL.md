@@ -22,6 +22,7 @@ takes minutes each. Report its counts and never a title. What its lines mean:
 | `left for you: personal` | nothing. Never open, file or transcribe one unless the person says so for that file |
 | `left for you: same minute as another Note` | perhaps a longer copy of a memo already filed. Show the person both lengths; `dt notes import <file> --anyway` files it |
 | `left for you: unreadable` or `too short` | say so; `--anyway` files it on their word |
+| `folders that could not be opened` | whatever runs the sync has no access to that folder; `dt notes status --held` names it |
 | `left where it is` | say the reason and the count: a file it cannot read, or one whose archived copy differs. The person looks |
 | `nothing filed:` | give the fix it names: a program missing from PATH, or `FILES_FOLDER` |
 | `not linked: two calls` | read the Note and both calls, and ask when the transcript does not settle it. Set `conversations` on the Note |
@@ -29,6 +30,7 @@ takes minutes each. Report its counts and never a title. What its lines mean:
 | `not linked: no time` | the filename held no time. Set `recorded_at` when the person knows it, and run it again |
 | `this machine cannot yet` | give the fix it prints. A download needs the person's yes |
 | `stopped on` | the transcriber broke off on that audio. One it always stops on becomes `failed`; the person may listen to the file |
+| `the transcriber stopped on it before` | after three stops it waits. Once the machine is repaired, `dt notes transcribe <note>` tries it again |
 | `another run is going` | nothing |
 
 `dt notes status --held` lists the files that wait, by name, for the person at the terminal; do not repeat that list

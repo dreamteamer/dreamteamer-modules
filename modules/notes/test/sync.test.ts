@@ -342,7 +342,7 @@ test("a machine that stops on everything is tried a few times and then writes no
   w.drop(`${stamp("08:00")} Crash.m4a`, { text: "crash" })
   for (let i = 0; i < 3; i++) assert.equal(w.notes("sync").status, 1)
   const before = w.tree()
-  assert.match(w.notes("sync").out, /the transcriber stopped on it before 1/)
+  assert.match(w.notes("sync").out, /the transcriber stopped on it before \(name the Note to try again\) 1/)
   assert.equal(w.tree(), before)
   assert.match(w.read(w.ids()[0]), /transcription: pending/)
   // one it can read says the machine works, so the one it could not is the audio's fault
@@ -464,11 +464,15 @@ test("a lock from before this machine started is dead, and a dead lock is taken 
   assert.match(w.notes("import").out, /filed 1/)
   fs.writeFileSync(file, JSON.stringify({ pid: 999999, host: os.hostname(), at: Date.now() }))
   const { spawn } = await import("node:child_process")
+  // every process waits for the same instant, then says from when to when it held the lock
+  const at = Date.now() + 1500
   const code = `import { lock } from ${JSON.stringify(path.resolve(import.meta.dirname, "../src/files.ts"))}
-const r = lock(${JSON.stringify(file)}); console.log(r ? "held" : "no"); await new Promise(ok => setTimeout(ok, 1500)); r?.()`
-  const got = await Promise.all(
+await new Promise(ok => setTimeout(ok, ${at} - Date.now()))
+const r = lock(${JSON.stringify(file)}), from = Date.now()
+if (r) { await new Promise(ok => setTimeout(ok, 300)); console.log(from + " " + Date.now()); r() }`
+  const held = await Promise.all(
     Array.from(
-      { length: 8 },
+      { length: 12 },
       () =>
         new Promise<string>(ok => {
           const c = spawn(process.execPath, ["--input-type=module", "-e", code])
@@ -478,7 +482,18 @@ const r = lock(${JSON.stringify(file)}); console.log(r ? "held" : "no"); await n
         })
     )
   )
-  assert.equal(got.filter(g => g === "held").length, 1, got.join(" "))
+  const spans = held.filter(Boolean).map(l => l.split(" ").map(Number))
+  assert.ok(spans.length >= 1, "one run works")
+  const [first] = spans.sort((x, y) => x[0] - y[0])
+  assert.deepEqual(
+    spans.filter(s => s !== first && s[0] < first[1]),
+    [],
+    "and no other while it does"
+  )
+  assert.deepEqual(
+    fs.readdirSync(`${w.root}/inbox`).filter(f => f.startsWith(".dt-notes")),
+    []
+  )
 })
 
 test("a commit that was refused is made by the next run", () => {
@@ -496,6 +511,29 @@ test("a commit that was refused is made by the next run", () => {
   fs.rmSync(hook)
   assert.match(w.notes("sync", "--commit").out, /1 records? committed/)
   assert.match(w.notes("sync", "--commit").out, /nothing written/)
+  // what a run without --commit wrote was left to be looked at, and a later --commit leaves it too
+  w.drop(`${stamp("11:00")} Clinic.m4a`)
+  w.notes("sync")
+  w.drop(`${stamp("13:00")} Weekly.m4a`)
+  assert.match(w.notes("sync", "--commit").out, /1 records? committed/)
+  assert.match(git("status", "--porcelain").stdout, /clinic/)
+})
+
+test("an inbox folder that cannot be opened keeps nothing else out, and is said to be a folder", () => {
+  const w = workspace()
+  const shut = `${w.root}/inbox/notes/shut`
+  fs.mkdirSync(shut)
+  w.drop(`${stamp("09:00")} Memo.m4a`)
+  fs.chmodSync(shut, 0)
+  try {
+    if (process.getuid?.() === 0) return
+    const r = w.notes("import")
+    assert.match(r.out, /filed 1 · folders that could not be opened: 1/)
+    assert.equal(r.status, 1)
+    assert.match(w.notes("status", "--held").out, /folder could not be opened\t.*shut/)
+  } finally {
+    fs.chmodSync(shut, 0o700)
+  }
 })
 
 test("the doctor warns when a file or a transcript waited for a day, and when the inbox is not there", async () => {

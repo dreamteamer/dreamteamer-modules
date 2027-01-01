@@ -49,13 +49,16 @@ export const minuteOf = (f: Fields) => {
 export const knowsTime = (f: Fields) =>
   f.sync?.no_time === undefined || Date.parse(f.sync.no_time) !== Date.parse(String(f.recorded_at))
 
-/** Whether a title starts with the marker as a word: after any digits and dashes, and not inside a longer word. */
+/** Whether a title holds the marker as a word of its own, wherever it stands: a file held by mistake is one command away
+ *  from being filed, and a private one filed by mistake is not one command away from being forgotten. */
 export function isPersonal(title: string, marker: string): boolean {
-  const word = marker.trim().toLowerCase()
-  if (!word) return false
-  const text = title.normalize("NFC").toLowerCase()
-  return [text, text.replace(/^[^\p{L}]+/u, "")].some(
-    t => t.startsWith(word) && !/^[\p{L}\p{N}]/u.test(t.slice(word.length))
+  const word = marker
+    .normalize("NFC")
+    .trim()
+    .toLowerCase()
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  return (
+    !!word && new RegExp(`(?<![\\p{L}\\p{N}])${word}(?![\\p{L}\\p{N}])`, "u").test(title.normalize("NFC").toLowerCase())
   )
 }
 

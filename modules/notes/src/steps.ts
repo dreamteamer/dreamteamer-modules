@@ -83,25 +83,34 @@ function write(r: Run, id: string, changes: Fields): boolean {
   }
 }
 
-/** Every inbox file and what becomes of it. */
+/** Every inbox file and what becomes of it; the files and folders that could not be read; and what stops all of it. */
 export function inboxPlan(r: Run, { files, anyway = false }: { files?: string[]; anyway?: boolean } = {}) {
   const notes = notesOf(r)
   const known = new Set(notes.map(n => n.fields.fingerprint))
-  const paths = files ?? [...new Set(r.settings.inboxes.flatMap(i => i.folders.flatMap(f => walk(f))))]
+  const shut: string[] = []
+  const paths = files ?? [...new Set(r.settings.inboxes.flatMap(i => i.folders.flatMap(f => walk(f, shut))))]
   const read: AudioFile[] = []
-  let unread = 0
+  const unread: string[] = []
   for (const p of paths)
     try {
       read.push(readAudio(p, Date.now(), sha => known.has(`sha256:${sha}`)))
     } catch {
-      unread++ // not ours to read, not downloaded, or moved since it was listed
+      unread.push(p) // not ours to read, not downloaded, or moved since it was listed
     }
   const archived = (id: string, file: AudioFile) => {
     const at = r.settings.filesFolder && path.join(r.settings.filesFolder, archivePath(id, file.path))
     return !!at && fs.existsSync(at) && sha256(at) !== file.sha
   }
   const { marker, minSeconds } = r.settings
-  return { plans: planImport(read, notes, { marker, minSeconds, named: !!files, anyway, archived }), unread }
+  const plans = planImport(read, notes, { marker, minSeconds, named: !!files, anyway, archived })
+  const stop = !plans.length
+    ? null
+    : !onPath("ffprobe")
+      ? "ffprobe is not on PATH (it comes with ffmpeg), so no length can be read"
+      : plans.some(p => p.action === "import") && !r.settings.filesFolder
+        ? "FILES_FOLDER is not a folder on this machine"
+        : null
+  return { plans, unread, shut, stop }
 }
 
 const rootOf = (r: Run, file: string) =>
@@ -119,7 +128,7 @@ function release(r: Run, file: AudioFile) {
   }
 }
 
-export function importStep(r: Run, { plans, unread }: { plans: Plan[]; unread: number }): void {
+export function importStep(r: Run, { plans, unread, shut, stop }: ReturnType<typeof inboxPlan>): void {
   if (!r.settings.inboxes.length) {
     r.say(
       `notes import: ${r.settings.missingRoots ? "no INBOX_FOLDERS folder is on this machine" : "INBOX_FOLDERS is not set"}`
@@ -127,13 +136,6 @@ export function importStep(r: Run, { plans, unread }: { plans: Plan[]; unread: n
     if (!plans.length) return
   }
   const todo = plans.filter(p => p.action === "import")
-  const stop = !plans.length
-    ? null
-    : !onPath("ffprobe")
-      ? "ffprobe is not on PATH (it comes with ffmpeg), so no length can be read"
-      : todo.length && !r.settings.filesFolder
-        ? "FILES_FOLDER is not a folder on this machine"
-        : null
   if (stop) {
     if (!r.dryRun) r.failed++
     r.say(`notes import: ${plans.length} in the inbox and nothing filed: ${stop}`)
@@ -141,7 +143,7 @@ export function importStep(r: Run, { plans, unread }: { plans: Plan[]; unread: n
   }
   let filed = 0
   const stay: string[] = plans.flatMap(p => (p.action === "duplicate" ? ["the same file twice"] : []))
-  for (let i = 0; i < unread; i++) stay.push("could not be read")
+  for (const _ of unread) stay.push("could not be read")
   for (const p of r.dryRun ? [] : plans) {
     if (p.action === "known") {
       // dropped again, or a run died after it filed this one: its archived copy is proved, or put back, and it goes
@@ -173,11 +175,13 @@ export function importStep(r: Run, { plans, unread }: { plans: Plan[]; unread: n
   const held = counted(plans.flatMap(p => (p.action === "held" ? [p.why] : [])))
   const arriving = plans.filter(p => p.action === "arriving").length
   r.say(
-    `notes import: ${plans.length + unread} in the inbox · ${r.dryRun ? `would file ${todo.length}` : `filed ${filed}`}` +
+    `notes import: ${plans.length + unread.length} in the inbox · ${r.dryRun ? `would file ${todo.length}` : `filed ${filed}`}` +
       (arriving ? ` · still arriving ${arriving} (changed in the last minute: run it again)` : "") +
       (held ? ` · left for you: ${held}` : "") +
-      (stay.length ? ` · left where it is: ${counted(stay)}` : "")
+      (stay.length ? ` · left where it is: ${counted(stay)}` : "") +
+      (shut.length ? ` · folders that could not be opened: ${shut.length}` : "")
   )
+  if (shut.length) r.failed++
 }
 
 /** Every call a recording can be of, by id: not one that was cancelled or that the calendar's owner declined. */
@@ -235,7 +239,7 @@ export interface TranscribeOptions {
   language?: string
 }
 /** A recording the transcriber stopped on this often is tried again only once it has read another in the same run. */
-const STOPS = 3
+export const STOPS = 3
 
 export function transcribeStep(r: Run, { only, redo = false, speakers, language }: TranscribeOptions = {}): void {
   const calls = callsOf(r)
@@ -269,7 +273,7 @@ export function transcribeStep(r: Run, { only, redo = false, speakers, language 
     // two in a row and nothing done: it is the machine, and the rest would only stop too
     if (stopped.length > 1 && !works) break
     if (t.stops >= STOPS && !works) {
-      skipped.push("the transcriber stopped on it before")
+      skipped.push("the transcriber stopped on it before (name the Note to try again)")
       continue
     }
     const asked = speakersFor(callOf(t.fields, calls), speakers)

@@ -93,6 +93,8 @@ test("what is left for a person, and that naming the file files it", () => {
   }
   assert.equal(why(file("2031-03-05 0900 personal - doctor.m4a")), "personal")
   assert.equal(why(file("2031-03-05 0900 12 - Personal c.m4a")), "personal")
+  for (const name of ["9am Personal b", "9.30pm personal", "My personal errands", "5 March 2031 Personal d"])
+    assert.equal(why(file(`2031-03-05 ${name}.m4a`)), "personal")
   assert.equal(why(file("2031-03-05 0900 Personalization plan.m4a")), "import", "a longer word is another word")
   assert.equal(why(file("2031-03-05 0900 personal.m4a"), { marker: "" }), "import", "an empty marker holds nothing")
   assert.equal(why(file("2031-03-05 0900 x.m4a", { seconds: null })), "unreadable")

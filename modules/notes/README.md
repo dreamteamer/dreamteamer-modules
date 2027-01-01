@@ -54,7 +54,7 @@ to nothing, without the second it stays `pending`.
 | `INBOX_FOLDERS` | one or more folders, separated by commas; new audio is read from the `notes/` subfolder of each |
 | `FILES_FOLDER` | where recordings are archived, under `notes/<year>/<month>/` |
 | `NOTES_INBOX_SUBFOLDERS`, default `notes` | the subfolders to read; add `meeting-recordings` for the Voice Memos connector |
-| `NOTES_PERSONAL_MARKER`, default `Personal` | a recording whose title starts with this word is left for you |
+| `NOTES_PERSONAL_MARKER`, default `Personal` | a recording whose title has this word anywhere in it is left for you |
 | `NOTES_MIN_SECONDS`, default `0` | a recording shorter than this is left for you |
 | `TRANSCRIPTION_LANGUAGE`, default `auto` | `en` or `he`. The recognizer is tuned for Hebrew, and with `auto` it can hear English as Hebrew: set `en` when that is what you speak |
 | `TRANSCRIPTION_HOME` | where the models live, by default `~/.cache/dreamteamer/transcription` |
@@ -62,7 +62,7 @@ to nothing, without the second it stays `pending`.
 ## The one command
 
 ```bash
-npx dreamteamer notes sync            # --dry-run says what it would do; --commit commits its Notes by id
+npx dreamteamer notes sync            # --dry-run says what it would do; --commit commits what it wrote
 ```
 
 1. **File.** Each new file is copied to the archive, the copy is proved by its hash, a Note is written, and the original
@@ -84,7 +84,8 @@ to be able to read the workspace and the two folders. `dt doctor` warns when a f
 than a day, which is how you notice that the schedule stopped.
 
 Think before you add `--commit` there. A recorder hears everything, a doctor's appointment as well as a meeting, and git
-keeps what it is given. Without it the Notes wait in your workspace until you have looked at them.
+keeps what it is given. Without it the Notes wait in your workspace until you have looked at them, and a later `--commit` does not take them along.
+A Note that is committed brings the call it is on, with its invite's addresses, when git does not have that call yet.
 
 ## What it leaves alone
 

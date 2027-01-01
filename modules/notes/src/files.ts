@@ -9,13 +9,21 @@ import { AUDIO, type AudioFile } from "../lib/import.ts"
 /** A file changed this recently may still be arriving. */
 export const SETTLE_MS = 60_000
 
-/** Every audio file under a folder, at any depth; dotfiles and `trash/` are skipped. */
-export function walk(dir: string, out: string[] = []): string[] {
+/** Every audio file under a folder, at any depth; dotfiles and `trash/` are skipped. A folder that cannot be opened keeps
+ *  nothing else out: it goes in `shut`. */
+export function walk(dir: string, shut: string[] = [], out: string[] = []): string[] {
   if (!fs.existsSync(dir)) return out
-  for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+  let entries: fs.Dirent[]
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true })
+  } catch {
+    shut.push(dir)
+    return out
+  }
+  for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     if (e.name.startsWith(".") || (e.isDirectory() && e.name === "trash")) continue
     const p = path.join(dir, e.name)
-    if (e.isDirectory()) walk(p, out)
+    if (e.isDirectory()) walk(p, shut, out)
     else if (AUDIO.has(path.extname(e.name).toLowerCase())) out.push(p)
   }
   return out
@@ -122,8 +130,26 @@ function holds(text: string, file: string): boolean {
   return at > started - 60_000 && Date.now() - at < 48 * HOUR && alive(Number(held.pid))
 }
 
-/** Take a lock file, or null while another run holds it. A dead run's lock is moved aside first: a move is one act, so of
- *  several runs that see it only one takes it, and what was moved is looked at again in case it was a live one. */
+const textOf = (file: string) => {
+  try {
+    return fs.readFileSync(file, "utf8")
+  } catch {
+    return null
+  }
+}
+/** Write a file only where there is none; false when there is one. */
+const create = (file: string, text: string): boolean => {
+  try {
+    fs.writeFileSync(file, text, { flag: "wx" })
+    return true
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EEXIST") return false
+    throw e
+  }
+}
+
+/** Take a lock file, or null while another run holds it. A dead run's lock is replaced in one act and under a guard of its
+ *  own, so its name is never free in between and of any number of runs that find it one takes it; the others give way. */
 export function lock(file: string): (() => void) | null {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const mine = JSON.stringify({
@@ -132,47 +158,41 @@ export function lock(file: string): (() => void) | null {
     at: Date.now(),
     key: randomBytes(6).toString("hex"),
   })
-  const read = (f: string) => {
-    try {
-      return fs.readFileSync(f, "utf8")
-    } catch {
-      return null
-    }
+  const held = () => {
+    if (textOf(file) === mine) fs.rmSync(file, { force: true })
   }
-  for (let i = 0; i < 3; i++) {
-    try {
-      fs.writeFileSync(file, mine, { flag: "wx" })
-      return () => {
-        if (read(file) === mine) fs.rmSync(file, { force: true })
-      }
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e
-    }
-    const text = read(file)
-    if (text === null) continue
-    if (holds(text, file)) return null
-    const aside = `${file}.${process.pid}.${randomBytes(4).toString("hex")}`
-    try {
-      fs.renameSync(file, aside)
-    } catch {
-      continue // another run moved it first
-    }
-    const moved = read(aside)
-    if (moved !== text)
-      try {
-        fs.linkSync(aside, file) // a live lock, taken between the look and the move: back where it was
-      } catch {
-        /* a newer one is there already */
-      }
-    fs.rmSync(aside, { force: true })
-    if (moved !== text) return null
+  if (create(file, mine)) return held
+  const guard = `${file}.take`
+  if (!create(guard, mine)) {
+    // a guard is held for a moment; one a minute old is from a run that was killed, and the next run finds it gone
+    const at = fs.statSync(guard, { throwIfNoEntry: false })?.mtimeMs
+    if (at !== undefined && Date.now() - at > 60_000) fs.rmSync(guard, { force: true })
+    return null
   }
-  return null
+  try {
+    const text = textOf(file)
+    if (text !== null && holds(text, file)) return null
+    const next = `${file}.${randomBytes(6).toString("hex")}`
+    fs.writeFileSync(next, mine)
+    // over a lock that is dead, or in the place of one let go since: then another run may have made its own
+    if (text === null) {
+      const got = create(file, mine)
+      fs.rmSync(next, { force: true })
+      return got ? held : null
+    }
+    fs.renameSync(next, file)
+    return held
+  } finally {
+    fs.rmSync(guard, { force: true })
+  }
 }
 
 /** A short name for a workspace, for what it leaves outside itself. */
 export const workspaceKey = (root: string) =>
   createHash("sha256").update(fs.realpathSync(root)).digest("hex").slice(0, 12)
+
+/** Where the Notes of a commit that was refused are kept until it is made. */
+export const refusedFile = (root: string) => path.join(os.tmpdir(), `dt-notes-${workspaceKey(root)}.refused.json`)
 
 /** Where a workspace's own lock stands: beside the temporary files of this account, named by the workspace. */
 export const workspaceLock = (root: string) => path.join(os.tmpdir(), `dt-notes-${workspaceKey(root)}.lock`)
