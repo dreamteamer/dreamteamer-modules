@@ -39,7 +39,7 @@ const files = () => {
 const record = rel => yaml.load(fs.readFileSync(path.join(root, "data", "meetings", rel), "utf8").split("---")[1])
 
 test("privacy compiles as a closed two-value string field defaulting to open", () => {
-  const f = d.fields.privacy
+  const f = d.compiled.fields.privacy
   assert.ok(f, "no privacy field in the compiled descriptor")
   assert.equal(f.type, "string")
   assert.deepEqual(f.enum, ["open", "restricted"])
@@ -104,10 +104,10 @@ test("an add without privacy is stamped open; restricted is accepted", () => {
 })
 
 test("description is sensitive, like attendees and organizer: a Teams invite carries its passcode there", () => {
-  assert.equal(d.fields.description.sensitive, true)
-  assert.equal(d.fields.attendees.sensitive, true)
-  assert.equal(d.fields.organizer.sensitive, true)
-  assert.match(d.fields.description.description, /passcode/)
+  assert.equal(d.compiled.fields.description.sensitive, true)
+  assert.equal(d.compiled.fields.attendees.sensitive, true)
+  assert.equal(d.compiled.fields.organizer.sensitive, true)
+  assert.match(d.compiled.fields.description.description, /passcode/)
 })
 
 test("the store refuses a meeting without name or starts, not one without company — and a write: line, where the engine prints one, says so", () => {
@@ -119,9 +119,13 @@ test("the store refuses a meeting without name or starts, not one without compan
     assert.ok(line, "no write: line for meetings")
     assert.match(line, /write: required name · starts;/)
   }
-  assert.equal(d.fields.name.required, true)
-  assert.equal(d.fields.starts.required, true, "the descriptor and the write: line must agree that starts is required")
-  assert.notEqual(d.fields.company.required, true)
+  assert.equal(d.compiled.fields.name.required, true)
+  assert.equal(
+    d.compiled.fields.starts.required,
+    true,
+    "the descriptor and the write: line must agree that starts is required"
+  )
+  assert.notEqual(d.compiled.fields.company.required, true)
 })
 
 test("a meeting with no company is placed by the fallback id; one with no starts is refused", () => {

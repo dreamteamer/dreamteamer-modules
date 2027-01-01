@@ -220,9 +220,9 @@ describe("core only — lines 1, 2, 5 and 8", { skip }, () => {
       const d = yaml.load(
         fs.readFileSync(path.join(root, ".dreamteamer", "collections", "contacts.collection.yaml"), "utf8")
       )
-      assert.equal(d.fields.linkedin?.type, "url")
-      assert.deepEqual(d.fields.linkedin_degree?.enum, ["1st", "2nd", "3rd", "none"])
-      assert.equal(d.fields.linkedin_mutuals?.type, "integer")
+      assert.equal(d.compiled.fields.linkedin?.type, "url")
+      assert.deepEqual(d.compiled.fields.linkedin_degree?.enum, ["1st", "2nd", "3rd", "none"])
+      assert.equal(d.compiled.fields.linkedin_mutuals?.type, "integer")
     })
   })
 
