@@ -157,20 +157,20 @@ export function packedFiles(m) {
     .map(f => f.replace(/^package\//, ""))
 }
 
-/** `init` seeds one starter collection, `notes`, "to rename or replace". A module that owns a collection of that name
- *  replaces it, so the starter goes first, as that module's README tells a person to do. */
+/** An older engine's `init` seeds one starter collection, `notes`. Where it did, a module that owns a collection of that
+ *  name replaces it, so the starter goes first, as that module's README tells a person to do. */
 function replaceStarter(root, names) {
   if ([...names].some(ownsStarter))
     fs.rmSync(path.join(root, "modules", "default", "collections", "notes.collection.yaml"), { force: true })
 }
 
-/** Whether a module here owns the collection `init` seeds as a starter. */
+/** Whether a module here owns the collection an older engine's `init` seeds as a starter. */
 export const ownsStarter = m => {
   const own = path.join(MODULES, m, "collections", "notes.collection.yaml")
   return fs.existsSync(own) && !/^overlay: true$/m.test(fs.readFileSync(own, "utf8"))
 }
 
-/** Does the engine under test let its untouched starter give way to a module that owns `notes`? Until it does,
+/** Does a module that owns `notes` compile in a workspace the engine under test just made? Where `init` seeds a starter,
  *  `dt install` and `dt check --alone` refuse such a module in a fresh workspace. Probed once, on a synthetic module. */
 let yields
 export function starterYields(engine = ENGINE) {

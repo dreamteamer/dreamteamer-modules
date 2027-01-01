@@ -25,6 +25,7 @@ bind(api)
  */
 export function workspace(opts: any = {}) {
   const w = fixture.workspace({ packages: ["worktrees"], pkg: opts.pkg ?? {}, compile: false })
+  fixture.ownNotes(w.root)
   for (const [name, d] of Object.entries(opts.collections ?? {})) writeCollection(w.root, name, d)
   const ws = api.findWorkspace(w.root)
   const handle = { ...w, ws, land: (...a) => w.dt("land", ...a) }

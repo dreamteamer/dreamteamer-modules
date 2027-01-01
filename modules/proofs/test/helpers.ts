@@ -47,6 +47,7 @@ export const ENGINE_BINDINGS = engineShipped("command-bindings", ".command-bindi
  */
 export function workspace(opts: any = {}): any {
   const w = fixture.workspace({ packages: ["proofs"], pkg: opts.pkg ?? {}, compile: false })
+  fixture.ownNotes(w.root)
   for (const [name, d] of Object.entries(opts.collections ?? {})) writeCollection(w.root, name, d)
   const ws = api.findWorkspace(w.root)
   const handle = { ...w, ws, prove: (...a) => w.dt("prove", ...a) }

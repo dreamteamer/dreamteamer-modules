@@ -163,7 +163,10 @@ describe("dt install @dreamteamer/core on the candidate", { skip: onCandidate },
       .readdirSync(path.join(ENGINE, "collections"))
       .filter(f => f.endsWith(".collection.yaml"))
       .map(f => f.replace(/\.collection\.yaml$/, ""))
-    assert.deepEqual(compiled, [...new Set([...COLLECTIONS_011, ...engineKinds])].sort())
+    // the frozen set holds the starter `notes` its engine's init made; an engine whose init makes none has none
+    const starter = fs.existsSync(path.join(root, "modules", "default", "collections", "notes.collection.yaml"))
+    const frozen = COLLECTIONS_011.filter(c => starter || c !== "notes")
+    assert.deepEqual(compiled, [...new Set([...frozen, ...engineKinds])].sort())
     const listed = run(root, ["list", "modules"])
     assert.equal(listed.status, 0, listed.stderr)
     assert.match(listed.stdout, /^core\s+preset · 17 members\b/m)

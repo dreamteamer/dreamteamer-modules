@@ -97,6 +97,21 @@ process.on("exit", () => {
   for (const d of created) fs.rmSync(d, { recursive: true, force: true })
 })
 
+/** A committed `notes` of the workspace's own, a dated title and a body, for a test that only needs some collection to
+ *  write to. An older engine's `init` seeded this very one, and there it is left as it is. */
+export function ownNotes(root) {
+  const rel = path.join("modules", "default", "collections", "notes.collection.yaml")
+  if (fs.existsSync(path.join(root, rel))) return
+  writeCollection(root, "notes", {
+    description: "A dated note.",
+    record_title: "{{ title }}",
+    ids: { from: "{{ created | date }}--{{ title | slug }}", pattern: "^\\d{4}-\\d{2}-\\d{2}--[a-z0-9-]+$" },
+    fields: { title: { type: "string", required: true }, body: { type: "markdown", body: true } },
+  })
+  git(root, ["add", "--", rel])
+  git(root, ["commit", "-qm", "fixture: a collection of its own", "--", rel])
+}
+
 /**
  * A fresh workspace with the named packages of this repo INSTALLED (linked under
  * node_modules/@dreamteamer/<name>, and declared as dependencies — which is what activates an
