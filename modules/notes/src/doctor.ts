@@ -4,6 +4,7 @@ import fs from "node:fs"
 import type { DoctorRow, Workspace } from "dreamteamer"
 import { dt } from "./engine.ts"
 import { settings } from "./settings.ts"
+import { onPath } from "./files.ts"
 import { notReady } from "./transcriber.ts"
 import { inboxPlan, notesOf, type Run } from "./steps.ts"
 
@@ -26,26 +27,40 @@ export function doctorNotes(ws: Workspace, now = Date.now()): DoctorRow[] {
     return [{ label: "settings", state: "bad", detail: (e as Error).message, fix: "correct it in .env" }]
   }
   const s = run.settings
-  if (!s.inboxes.length)
-    rows.push({ label: "inbox", state: "ok", detail: "no INBOX_FOLDERS folder on this machine: nothing is filed here" })
+  if (!s.inboxes.length && !s.missingRoots)
+    rows.push({ label: "inbox", state: "ok", detail: "INBOX_FOLDERS is not set: nothing is filed on this machine" })
+  else if (!s.inboxes.length)
+    rows.push({
+      label: "inbox",
+      state: "warn",
+      detail: "no INBOX_FOLDERS folder is on this machine, so nothing is filed",
+      fix: "correct INBOX_FOLDERS in .env, or start whatever brings the folder here",
+    })
   else {
-    const plans = inboxPlan(run)
+    const { plans, unread } = inboxPlan(run)
     const waiting = plans.filter(p => p.action === "import")
     // when it arrived, not when it was recorded: a move into the inbox sets the change time
     const late = waiting.filter(p => now - fs.statSync(p.file.path).ctimeMs > DAY).length
     const held = plans.filter(p => p.action === "held").length
-    const detail = `${waiting.length} to file${late ? `, ${late} of them for more than a day` : ""}${held ? ` · ${held} left for you (dt notes status --held)` : ""}`
-    rows.push(
-      late
-        ? { label: "inbox", state: "warn", detail, fix: "dt notes sync, and see that whatever runs it still does" }
-        : { label: "inbox", state: "ok", detail }
-    )
-    if (waiting.length && !s.filesFolder)
+    const detail =
+      `${waiting.length} to file${late ? `, ${late} of them for more than a day` : ""}` +
+      `${held ? ` · ${held} left for you (dt notes status --held)` : ""}${unread ? ` · ${unread} could not be read` : ""}` +
+      `${s.missingRoots ? ` · ${s.missingRoots} of the folders not on this machine` : ""}`
+    const fix = "dt notes sync, and see that whatever runs it still does"
+    rows.push(late ? { label: "inbox", state: "warn", detail, fix } : { label: "inbox", state: "ok", detail })
+    if (!s.filesFolder)
       rows.push({
         label: "archive",
         state: "bad",
         detail: "FILES_FOLDER is not a folder on this machine, so nothing can be filed",
         fix: "set FILES_FOLDER in .env",
+      })
+    if (!onPath("ffprobe"))
+      rows.push({
+        label: "ffprobe",
+        state: "bad",
+        detail: "not on PATH, so no recording's length can be read and nothing is filed",
+        fix: "install ffmpeg, which brings it",
       })
   }
   const pending = notesOf(run).filter(n => n.fields.transcription === "pending")

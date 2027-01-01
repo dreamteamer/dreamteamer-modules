@@ -7,7 +7,19 @@ import { dt } from "./engine.ts"
 import { settings } from "./settings.ts"
 import { lock, workspaceLock } from "./files.ts"
 import { setup } from "./transcriber.ts"
-import { counted, importStep, inboxPlan, matchStep, notesOf, tagStep, transcribeStep, type Run } from "./steps.ts"
+import {
+  counted,
+  importStep,
+  inboxPlan,
+  matchStep,
+  notesOf,
+  tagStep,
+  transcribeStep,
+  whyNot,
+  type Run,
+} from "./steps.ts"
+import { AUTHOR } from "../lib/import.ts"
+import { spawnSync } from "node:child_process"
 import { nameSpeakers } from "../lib/transcript.ts"
 
 export const USAGE = [
@@ -109,6 +121,8 @@ export function notesCommand(ws: Workspace, argv: string[]): number {
         const speakers = flags.speakers === undefined ? undefined : Number(flags.speakers)
         if (speakers !== undefined && !(Number.isInteger(speakers) && speakers > 0 && speakers < 100))
           throw new Refused("--speakers takes a number of people")
+        if (flags.language && !/^(auto|[a-z]{2,3})$/.test(flags.language as string))
+          throw new Refused("--language takes auto or a language code, such as en")
         const only = named(run, pos)
         if (!only && (flags.redo || speakers)) throw new Refused("--redo and --speakers need the Note they are for")
         // a person's count is a wish to transcribe with it, whatever was there before
@@ -121,9 +135,12 @@ export function notesCommand(ws: Workspace, argv: string[]): number {
       }
     })
   } catch (e) {
-    if (!(e instanceof Refused) && !/^NOTES_/.test((e as Error).message)) throw e
-    console.error(`✖ ${(e as Error).message}`)
-    return 2
+    if (e instanceof Refused || /^NOTES_/.test((e as Error).message)) {
+      console.error(`✖ ${(e as Error).message}`)
+      return 2
+    }
+    console.error(`✖ notes ${verb} did not finish (${whyNot(e)}); dt check says whether a record is broken`)
+    return 1
   }
 }
 
@@ -147,22 +164,51 @@ function locked(run: Run, work: () => void): number {
   }
 }
 
+/** Run one step; an error nobody foresaw ends that step and not the ones after it, and is said without its text, which
+ *  can quote a record. */
+function step(run: Run, name: string, work: () => void): void {
+  try {
+    work()
+  } catch (e) {
+    run.failed++
+    run.say(`notes ${name}: did not finish (${whyNot(e)}); dt check says whether a record is broken`)
+  }
+}
+
+/** Notes the import wrote that git does not have yet: a commit that was refused once is made by the next run. */
+function uncommitted(run: Run): string[] {
+  const dir = run.store.dir(run.store.descriptor("notes"))
+  const git = spawnSync("git", ["status", "--porcelain", "-z", "--untracked-files=all", "--", dir], {
+    cwd: run.ws.root,
+    encoding: "utf8",
+  })
+  const files = new Set(
+    String(git.stdout ?? "")
+      .split("\0")
+      .filter(l => /^(\?\?|A )/.test(l))
+      .map(l => path.basename(l.slice(3)))
+  )
+  return notesOf(run)
+    .filter(n => n.fields.author === AUTHOR && files.has(path.basename(run.store.ids("notes").get(n.id) ?? "")))
+    .map(n => n.id)
+}
+
 function sync(run: Run, commit: boolean): void {
-  importStep(run, inboxPlan(run))
-  matchStep(run)
-  transcribeStep(run)
-  tagStep(run)
+  step(run, "import", () => importStep(run, inboxPlan(run)))
+  step(run, "match", () => matchStep(run))
+  step(run, "transcribe", () => transcribeStep(run))
+  step(run, "tags", () => tagStep(run))
   if (run.dryRun) return
-  if (!run.wrote.size) return console.log("notes sync: nothing written")
-  const refs = [...run.wrote].map(id => `notes/${id}`)
-  if (!commit) return console.log(`notes sync: ${refs.length} written, not committed`)
+  const ids = [...new Set([...run.wrote, ...(commit ? uncommitted(run) : [])])]
+  if (!ids.length) return console.log("notes sync: nothing written")
+  if (!commit) return console.log(`notes sync: ${ids.length} written, not committed`)
+  const refs = ids.map(id => `notes/${id}`)
   for (const out of dt.commitPending(run.store, { only: refs, message: `notes: ${refs.length} from dt notes sync` })) {
     if (out.sha) console.log(`notes sync: ${out.rows.length} records committed (${out.sha.slice(0, 9)})`)
     else {
       run.failed++
-      console.log(
-        `notes sync: written, not committed (${String(out.blocked ?? out.failed ?? out.pending ?? out.outside ?? "nothing pending").split("\n")[0]})`
-      )
+      const why = String(out.blocked ?? out.failed ?? out.pending ?? out.outside ?? "nothing pending").split("\n")[0]
+      console.log(`notes sync: written, not committed (${why})`)
     }
   }
 }
@@ -200,11 +246,11 @@ function name(run: Run, pos: string[]): void {
 }
 
 function status(run: Run, held: boolean): number {
-  const plans = inboxPlan(run)
+  const { plans, unread } = inboxPlan(run)
   const s = run.settings
   console.log(
     `inbox: ${s.inboxes.length} folder${s.inboxes.length === 1 ? "" : "s"}${s.missingRoots ? ` (${s.missingRoots} not on this machine)` : ""} · to file ${plans.filter(p => p.action === "import").length}` +
-      ` · left for you ${plans.filter(p => p.action === "held").length}`
+      ` · left for you ${plans.filter(p => p.action === "held").length}${unread ? ` · could not be read ${unread}` : ""}`
   )
   const notes = notesOf(run).filter(n => n.fields.audio)
   const by = counted(notes.map(n => String(n.fields.transcription ?? "none")))

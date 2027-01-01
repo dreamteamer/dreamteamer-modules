@@ -49,12 +49,29 @@ export const minuteOf = (f: Fields) => {
 export const knowsTime = (f: Fields) =>
   f.sync?.no_time === undefined || Date.parse(f.sync.no_time) !== Date.parse(String(f.recorded_at))
 
+/** Whether a title starts with the marker as a word: after any digits and dashes, and not inside a longer word. */
+export function isPersonal(title: string, marker: string): boolean {
+  const word = marker.trim().toLowerCase()
+  if (!word) return false
+  const text = title.normalize("NFC").toLowerCase()
+  return [text, text.replace(/^[^\p{L}]+/u, "")].some(
+    t => t.startsWith(word) && !/^[\p{L}\p{N}]/u.test(t.slice(word.length))
+  )
+}
+
 /** What to do with every file. `named` says a person gave the file, so it is whole; `anyway` files it whatever would
- *  have held it. */
+ *  have held it. `archived` says that other bytes are archived under an id, by a Note since removed. */
 export function planImport(
   files: AudioFile[],
   notes: NoteRow[],
-  { marker = "Personal", minSeconds = 0, now = new Date(), named = false, anyway = false } = {}
+  {
+    marker = "Personal",
+    minSeconds = 0,
+    now = new Date(),
+    named = false,
+    anyway = false,
+    archived = (_id: string, _file: AudioFile): boolean => false,
+  } = {}
 ): Plan[] {
   const known = new Map(notes.filter(n => n.fields.fingerprint).map(n => [String(n.fields.fingerprint), n]))
   const minutes = new Set(notes.map(n => minuteOf(n.fields)).filter(m => m !== null))
@@ -72,8 +89,7 @@ export function planImport(
     const recorded_at = instant(date, time)
     const minute = time === null ? null : Math.floor(Date.parse(recorded_at) / 60000)
     if (!anyway) {
-      const personal = marker.trim() !== "" && title.toLowerCase().startsWith(marker.trim().toLowerCase())
-      if (personal) return { file, action: "held", why: "personal" }
+      if (isPersonal(title, marker)) return { file, action: "held", why: "personal" }
       if (file.seconds === null) return { file, action: "held", why: "unreadable" }
       if (file.seconds < minSeconds) return { file, action: "held", why: "too short" }
       // the store's own copy of a memo still being recorded, copied again when it was whole, has new bytes and this
@@ -81,7 +97,7 @@ export function planImport(
     }
     if (minute !== null) minutes.add(minute)
     const name = title || "Recording"
-    const id = noteId(date, name, file.sha, i => taken.has(i))
+    const id = noteId(date, name, file.sha, i => taken.has(i) || archived(i, file))
     taken.add(id)
     return {
       file,

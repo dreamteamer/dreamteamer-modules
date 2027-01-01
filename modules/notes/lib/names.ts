@@ -31,6 +31,10 @@ export interface ParsedName {
   dated: boolean
 }
 
+const DAY = /^(\d{4})[ \-_.](\d{1,2})[ \-_.](\d{1,2})(?!\d)(.*)$/s
+/** `0900`, `09.00`, `9:00`, `09-00-12`; four digits together, or an hour and minutes with a mark between them. */
+const TIME = /^(\d{2}(?=\d{2})|\d{1,2}(?=[:.\-h]))[:.\-h]?(\d{2})(?:[:.\-]\d{2})?(?=$|[\s_.,]|-(?!\d))/
+
 const realDay = (y: number, m: number, d: number) => {
   const at = new Date(Date.UTC(y, m - 1, d))
   return at.getUTCFullYear() === y && at.getUTCMonth() === m - 1 && at.getUTCDate() === d
@@ -40,14 +44,16 @@ const realDay = (y: number, m: number, d: number) => {
  *  takes the file's own day, which may be the day it was copied, and is marked so. */
 export function parseName(stem: string, mtime: Date): ParsedName {
   const clean = String(stem).normalize("NFC").replace(BIDI, "").trim()
-  const m = /^(\d{4})[ \-_.](\d{1,2})[ \-_.](\d{1,2})(?!\d)(.*)$/s.exec(clean)
+  const m = DAY.exec(clean)
   if (m && realDay(+m[1], +m[2], +m[3])) {
     const rest = m[4].replace(/^[\s\-_.,T]+/, "")
-    const t = /^(\d{2})[:.\-h]?(\d{2})(?:[:.\-]\d{2})?(?=$|[\s\-_.,])/.exec(rest)
+    // a second date after the first ("2031-03-05 2031-03-06 trip") is a title, not 20:31
+    const next = DAY.exec(rest)
+    const t = next && +next[1] >= 1900 && realDay(+next[1], +next[2], +next[3]) ? null : TIME.exec(rest)
     const timed = !!t && +t[1] < 24 && +t[2] < 60
     return {
       date: `${m[1]}-${pad(+m[2])}-${pad(+m[3])}`,
-      time: timed ? `${t[1]}:${t[2]}` : null,
+      time: timed ? `${pad(+t[1])}:${t[2]}` : null,
       title: (timed ? rest.slice(t[0].length) : rest).replace(/^[\s\-_.,]+/, "").trim(),
       dated: true,
     }

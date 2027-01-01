@@ -1,8 +1,8 @@
 // A calendar event as a call, in pure functions: no disk, no network, no clock but the one passed in.
 //
-// ONE WRITER PER FIELD. The calendar owns a call's times, its attendees and its event block. Its name, its status and
-// the people it linked are the calendar's only while they are what the sync last wrote (`event.wrote` keeps that), so a
-// person's change is never undone. Nothing else on the record is touched, and only a field that differs is written.
+// ONE WRITER PER FIELD. The calendar owns a call's times, its attendees and its event block. Its name and its status are the
+// calendar's only while they are what the sync last wrote, and of the people only those it linked itself, each kept with
+// the address it was linked by (`event.wrote`). So a person's change is never undone. Nothing else on the record is touched, and only a field that differs is written.
 import { createHash } from "node:crypto"
 
 export type Fields = Record<string, any>
@@ -119,10 +119,20 @@ export function callId(event: CalendarEvent): string {
 export const statusOf = (event: CalendarEvent, starts: string | undefined, now: number) =>
   event.status !== "cancelled" && Date.parse(String(starts)) > now ? "open" : "closed"
 
-/** The attendees who have a record, by address. */
-export const linked = (people: Attendee[], byEmail: Map<string, string>) => [
-  ...new Set(people.map(a => byEmail.get(a.email)).filter((r): r is string => !!r)),
-]
+/** Somebody on the invite who has a record. */
+export interface Linked {
+  email: string
+  ref: string
+}
+/** The attendees who have a record, each once. */
+export function linked(people: Attendee[], byEmail: Map<string, string>): Linked[] {
+  const out = new Map<string, Linked>()
+  for (const { email } of people) {
+    const ref = byEmail.get(email)
+    if (ref && !out.has(ref)) out.set(ref, { email, ref })
+  }
+  return [...out.values()]
+}
 
 const eventBlock = (event: CalendarEvent, calendar: string | undefined, wrote: Fields, had: Fields = {}) => {
   const link = event.htmlLink ?? had.link
@@ -142,7 +152,7 @@ export function newCall(
   { calendar, byEmail, now, author }: { calendar?: string; byEmail: Map<string, string>; now: number; author: string }
 ): Fields {
   const attendees = attendeesOf(event)
-  const participants = linked(attendees, byEmail)
+  const people = linked(attendees, byEmail)
   const name = cleanTitle(event.summary) || "(no title)"
   const starts = event.start?.dateTime
   const status = statusOf(event, starts, now)
@@ -152,9 +162,9 @@ export function newCall(
     starts,
     ...(event.end?.dateTime ? { ends: event.end.dateTime } : {}),
     status,
-    ...(participants.length ? { participants } : {}),
+    ...(people.length ? { participants: people.map(p => p.ref) } : {}),
     attendees,
-    event: eventBlock(event, calendar, { name, status, participants }),
+    event: eventBlock(event, calendar, { name, status, people }),
     author,
     ...(calendar ? { source: `calendar:${calendar}` } : {}),
     confidence: "normal",
@@ -178,14 +188,20 @@ export function changedCall(
     // an invite that hides its guests lists nobody: it never empties a list the call already holds
     if (people.length) {
       if (!same(stored.attendees, people)) out.attendees = people
-      const now_ = linked(people, byEmail)
-      const gone = (wrote.participants ?? []).filter((p: string) => !now_.includes(p))
+      const invited = new Set(people.map(p => p.email))
+      const ours: Linked[] = (wrote.people ?? []).filter((p: Linked) => invited.has(p.email))
       const have: string[] = stored.participants ?? []
-      // a person this sync linked and somebody took off stays off; one somebody added stays on
-      const removed = (wrote.participants ?? []).filter((p: string) => !have.includes(p))
-      const want = [...new Set([...have.filter(p => !gone.includes(p)), ...now_.filter(p => !removed.includes(p))])]
+      // somebody this sync linked goes when their address leaves the invite; anybody else is a person's own addition
+      const left = (wrote.people ?? []).filter((p: Linked) => !invited.has(p.email)).map((p: Linked) => p.ref)
+      const want = have.filter(ref => !left.includes(ref))
+      for (const p of linked(people, byEmail)) {
+        // one it linked before and that is no longer there was taken off by a person, and stays off
+        if (want.includes(p.ref) || ours.some(o => o.ref === p.ref || o.email === p.email)) continue
+        want.push(p.ref)
+        ours.push(p)
+      }
       if (!same(have, want)) out.participants = want
-      wrote.participants = now_
+      wrote.people = ours
     }
     const name = cleanTitle(event.summary)
     if (name && name !== wrote.name && stored.name === wrote.name) {
@@ -230,6 +246,13 @@ export function planCalls(
     }
     if (event?.id) seen.add(event.id)
     const have = event?.id ? byEvent.get(event.id) : undefined
+    const elsewhere =
+      have && opts.calendar && have.fields.event.calendar && have.fields.event.calendar !== opts.calendar
+    if (elsewhere) {
+      // one event on two calendars differs in its link and in who "self" is: the first it was read from keeps it
+      skip("kept from another calendar")
+      continue
+    }
     if (have) {
       const changes = changedCall(have.fields, event, opts)
       if (changes) actions.push({ type: "set", id: have.id, changes })

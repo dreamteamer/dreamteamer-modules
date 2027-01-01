@@ -113,3 +113,37 @@ test("one event read twice is one call; titles are cleaned, never invented", () 
     1
   )
 })
+
+test("only the people the calendar put on a call come off with it, and by address", () => {
+  const stored = newCall(event(), opts)
+  // Priya was added by hand; the invite then adds her and drops her again
+  const withPriya = { ...stored, participants: [...stored.participants, "contacts/priya-raman"] }
+  const known = { ...opts, byEmail: new Map([...byEmail, ["priya@northwind.example", "contacts/priya-raman"]]) }
+  const invited = event({ attendees: [...event().attendees, { email: "priya@northwind.example" }] })
+  const added = { ...withPriya, ...changedCall(withPriya, invited, known) }
+  assert.deepEqual({ ...added, ...changedCall(added, event(), known) }.participants, withPriya.participants)
+  // Dana's record gets another address: she is still on the invite
+  assert.equal(
+    changedCall(stored, event(), { ...opts, byEmail: new Map([["sam@harbor.example", "users/sam-diaz"]]) }),
+    null
+  )
+  // Dana leaves the invite
+  const without = event({ attendees: event().attendees.filter(a => a.displayName !== "Dana Oren") })
+  assert.deepEqual(changedCall(stored, without, opts)?.participants, ["users/sam-diaz"])
+  assert.notEqual(
+    stored.participants,
+    stored.event.wrote.people,
+    "two lists, so a hand edit of one is not an edit of both"
+  )
+})
+
+test("one event read from two calendars belongs to the first", () => {
+  const [a] = planCalls([event()], [], opts).actions
+  assert.ok(a.type === "add")
+  const other = planCalls([event({ htmlLink: "https://other.example/e" })], [{ id: a.id, fields: a.fields }], {
+    ...opts,
+    calendar: "home",
+  })
+  assert.equal(other.actions.length, 0)
+  assert.equal(other.report.skipped["kept from another calendar"], 1)
+})

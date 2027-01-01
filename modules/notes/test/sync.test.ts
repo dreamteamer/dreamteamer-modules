@@ -6,7 +6,15 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { spawnSync } from "node:child_process"
-import { cleanup, compileAndCheck, installPacked, run, virginWorkspace } from "../../../tests/helpers/workspace.ts"
+import {
+  cleanup,
+  compileAndCheck,
+  engineEntry,
+  installPacked,
+  run,
+  virginWorkspace,
+} from "../../../tests/helpers/workspace.ts"
+import activate from "../src/activate.ts"
 
 after(cleanup)
 
@@ -52,6 +60,8 @@ printf -- '---\\nname: recording\\norigin: audio\\ntranscription:\\n  engine: st
   return {
     root,
     env,
+    home,
+    tools,
     notes,
     /** put a memo in the inbox, there for five minutes already */
     drop(name: string, { seconds = 1800, text = "", folder = "inbox/notes", age = 300 } = {}) {
@@ -314,4 +324,204 @@ test("--commit commits the Notes it wrote and nothing else that is pending", () 
     /notes: 1 from dt notes sync\n\ndata\/notes\/\S+--memo\.note\.md\n$/
   )
   assert.match(git("status", "--porcelain"), /somebody-s-own-thought/)
+})
+
+test("recordings the transcriber always stops on hold up nothing that comes later, and end as failed", () => {
+  const w = workspace()
+  w.drop(`${stamp("08:00")} Crash a.m4a`, { text: "crash" })
+  w.drop(`${stamp("08:30")} Crash b.m4a`, { text: "crash" })
+  w.drop(`${stamp("10:00")} After.m4a`)
+  w.notes("sync")
+  assert.match(w.notes("sync").out, /1 transcribed · stopped on 2/)
+  const state = w.ids().map(id => /^transcription: (\w+)/m.exec(w.read(id))[1])
+  assert.deepEqual(state.sort(), ["done", "failed", "failed"])
+})
+
+test("a machine that stops on everything is tried a few times and then writes nothing more", () => {
+  const w = workspace()
+  w.drop(`${stamp("08:00")} Crash.m4a`, { text: "crash" })
+  for (let i = 0; i < 3; i++) assert.equal(w.notes("sync").status, 1)
+  const before = w.tree()
+  assert.match(w.notes("sync").out, /the transcriber stopped on it before 1/)
+  assert.equal(w.tree(), before)
+  assert.match(w.read(w.ids()[0]), /transcription: pending/)
+  // one it can read says the machine works, so the one it could not is the audio's fault
+  w.drop(`${stamp("10:00")} Good.m4a`)
+  assert.match(w.notes("sync").out, /1 transcribed · stopped on 1/)
+})
+
+test("a second pass that fails is not repeated, and the first transcript stays", () => {
+  const w = workspace()
+  w.drop(`${stamp("09:02")} Memo.m4a`)
+  w.notes("sync")
+  const [id] = w.ids()
+  w.call([event("weekly", "09:00", "10:00", 4)])
+  const audio = spawnSync("find", ["files", "-name", "*.m4a"], { cwd: w.root, encoding: "utf8" }).stdout.trim()
+  fs.writeFileSync(path.join(w.root, audio), "crash")
+  w.notes("sync")
+  w.notes("sync")
+  assert.equal(w.runs().length, 2)
+  assert.match(w.read(id), /transcription: done[^]*hello from the memo/)
+})
+
+test("with no ffprobe nothing is filed, and the line says what to install", () => {
+  const w = workspace()
+  w.drop(`${stamp("09:02")} Memo.m4a`)
+  const node = path.dirname(process.execPath)
+  const r = run(w.root, ["notes", "sync"], { ...w.env, PATH: `${node}:/usr/bin:/bin` })
+  assert.equal(r.status, 1)
+  assert.match(r.stdout, /1 in the inbox and nothing filed: ffprobe is not on PATH/)
+  assert.equal(w.inbox().length, 1)
+})
+
+test("a call the calendar's owner declined after it was read takes no recording", () => {
+  const w = workspace()
+  w.call([event("weekly", "09:00", "10:00")])
+  const declined = event("weekly", "09:00", "10:00")
+  declined.attendees[0].responseStatus = "declined"
+  w.call([declined])
+  w.drop(`${stamp("09:02")} Memo.m4a`)
+  assert.match(w.notes("sync").out, /linked 0 · not linked: solo 1/)
+})
+
+test("an archive name a removed Note left behind does not keep a new recording out", () => {
+  const w = workspace()
+  w.drop(`${stamp("09:00")} Memo.m4a`)
+  w.notes("sync")
+  assert.equal(run(w.root, ["rm", `notes/${w.ids()[0]}`]).status, 0)
+  w.drop(`${stamp("11:00")} Memo.m4a`)
+  assert.match(w.notes("sync").out, /filed 1/)
+  assert.match(w.ids()[0], /--memo--[0-9a-f]{4}$/)
+})
+
+test("a link a person made and took off is not replaced by a guess", () => {
+  const w = workspace()
+  w.call([event("weekly", "09:00", "10:00"), event("other", "13:00", "14:00")])
+  w.drop(`${stamp("15:30")} Memo.m4a`)
+  w.notes("sync")
+  const [id] = w.ids()
+  const other = run(w.root, ["list", "conversations", "--json"]).stdout
+  const ref = JSON.parse(other).find((c: any) => /other/.test(c.name ?? c.fields?.name)).id
+  assert.equal(run(w.root, ["set", `notes/${id}`, "--conversations", `conversations/${ref}`]).status, 0)
+  w.notes("sync")
+  run(w.root, ["set", `notes/${id}`, "--conversations", ""])
+  run(w.root, ["set", `notes/${id}`, "--recorded_at", "2031-03-05T09:02:00Z"])
+  assert.match(w.notes("sync").out, /linked 0/)
+})
+
+test("one broken Note is left out and the rest is done; no title is printed", () => {
+  const w = workspace()
+  w.drop(`${stamp("09:00")} Secret plan.m4a`)
+  w.notes("import")
+  fs.writeFileSync(`${w.root}/data/notes/2031-03-01--broken-title.note.md`, "---\nname: [Broken title\n---\n")
+  const r = w.notes("sync")
+  assert.equal(r.status, 1)
+  assert.match(r.out, /1 of the records could not be read/)
+  assert.match(r.out, /1 transcribed/)
+  assert.doesNotMatch(r.out, /[Bb]roken.title|Secret|secret/)
+})
+
+test("every file that stays in the inbox is counted, and a lost archive copy is put back", () => {
+  const w = workspace()
+  const f = w.drop(`${stamp("09:00")} Memo.m4a`)
+  const bytes = fs.readFileSync(f)
+  w.notes("import")
+  const audio = spawnSync("find", ["files", "-name", "*.m4a"], { cwd: w.root, encoding: "utf8" }).stdout.trim()
+  fs.rmSync(path.join(w.root, audio))
+  fs.writeFileSync(f, bytes)
+  settle(f, 300)
+  w.notes("import")
+  assert.deepEqual(fs.readFileSync(path.join(w.root, audio)), bytes)
+  assert.deepEqual(w.inbox(), [])
+  const locked = w.drop(`${stamp("11:00")} Locked.m4a`)
+  fs.chmodSync(locked, 0)
+  if (process.getuid?.() !== 0) assert.match(w.notes("import").out, /left where it is: could not be read 1/)
+  fs.chmodSync(locked, 0o600)
+})
+
+test("what a killed run left of a transcript is removed by the next one", () => {
+  const w = workspace()
+  w.drop(`${stamp("09:00")} Memo.m4a`)
+  w.notes("import")
+  fs.writeFileSync(
+    `${w.tools}/uv`,
+    '#!/bin/sh\nkill -9 $PPID\nmkdir -p "$TRANSCRIPTION_HOME/asr"; echo raw > "$TRANSCRIPTION_HOME/asr/$(basename "$6" .note.md).asr.json"\n',
+    { mode: 0o755 }
+  )
+  w.notes("transcribe")
+  spawnSync("sleep", ["0.5"])
+  assert.equal(fs.readdirSync(`${w.home}/asr`).length, 1, "the killed run left its raw output")
+  fs.writeFileSync(`${w.tools}/uv`, "#!/bin/sh\nexit 3\n", { mode: 0o755 })
+  w.notes("transcribe")
+  assert.equal(fs.readdirSync(`${w.home}/asr`).length, 0)
+})
+
+test("a lock from before this machine started is dead, and a dead lock is taken by one run only", async () => {
+  const w = workspace()
+  w.drop(`${stamp("09:00")} Memo.m4a`)
+  const file = `${w.root}/inbox/.dt-notes.lock`
+  fs.writeFileSync(file, JSON.stringify({ pid: 1, host: os.hostname(), at: Date.now() - 400 * 86_400_000 }))
+  assert.match(w.notes("import").out, /filed 1/)
+  fs.writeFileSync(file, JSON.stringify({ pid: 999999, host: os.hostname(), at: Date.now() }))
+  const { spawn } = await import("node:child_process")
+  const code = `import { lock } from ${JSON.stringify(path.resolve(import.meta.dirname, "../src/files.ts"))}
+const r = lock(${JSON.stringify(file)}); console.log(r ? "held" : "no"); await new Promise(ok => setTimeout(ok, 1500)); r?.()`
+  const got = await Promise.all(
+    Array.from(
+      { length: 8 },
+      () =>
+        new Promise<string>(ok => {
+          const c = spawn(process.execPath, ["--input-type=module", "-e", code])
+          let out = ""
+          c.stdout.on("data", d => (out += d))
+          c.on("close", () => ok(out.trim()))
+        })
+    )
+  )
+  assert.equal(got.filter(g => g === "held").length, 1, got.join(" "))
+})
+
+test("a commit that was refused is made by the next run", () => {
+  const w = workspace()
+  const git = (...a: string[]) => spawnSync("git", a, { cwd: w.root, encoding: "utf8" })
+  git("config", "user.name", "Sam Diaz")
+  git("config", "user.email", "sam@harbor.example")
+  git("add", "-A")
+  git("commit", "-qm", "start")
+  const hook = `${w.root}/.git/hooks/pre-commit`
+  fs.mkdirSync(path.dirname(hook), { recursive: true })
+  fs.writeFileSync(hook, "#!/bin/sh\nexit 1\n", { mode: 0o755 })
+  w.drop(`${stamp("09:00")} Memo.m4a`)
+  assert.equal(w.notes("sync", "--commit").status, 1)
+  fs.rmSync(hook)
+  assert.match(w.notes("sync", "--commit").out, /1 records? committed/)
+  assert.match(w.notes("sync", "--commit").out, /nothing written/)
+})
+
+test("the doctor warns when a file or a transcript waited for a day, and when the inbox is not there", async () => {
+  const w = workspace({ ready: false })
+  const api = await import(engineEntry())
+  const old = { PATH: process.env.PATH, home: process.env.TRANSCRIPTION_HOME }
+  Object.assign(process.env, w.env)
+  try {
+    activate(api)
+    const { doctorNotes } = await import("../src/doctor.ts")
+    const rows = (hours: number) =>
+      Object.fromEntries(
+        doctorNotes({ root: w.root, pkg: {} } as any, Date.now() + hours * 3_600_000).map(r => [r.label, r])
+      )
+    w.drop(`${stamp("09:00")} Memo.m4a`)
+    assert.equal(rows(0).inbox.state, "ok")
+    assert.equal(rows(26).inbox.state, "warn")
+    w.notes("sync")
+    assert.equal(rows(0).transcripts.state, "ok")
+    assert.equal(rows(26).transcripts.state, "warn")
+    assert.match(rows(26).transcripts.fix ?? "", /npm install @dreamteamer\/recordings/)
+    fs.writeFileSync(`${w.root}/.env`, `INBOX_FOLDERS=${w.root}/gone\nFILES_FOLDER=${w.root}/files\n`)
+    assert.equal(rows(0).inbox.state, "warn")
+  } finally {
+    process.env.PATH = old.PATH
+    if (old.home === undefined) delete process.env.TRANSCRIPTION_HOME
+    else process.env.TRANSCRIPTION_HOME = old.home
+  }
 })

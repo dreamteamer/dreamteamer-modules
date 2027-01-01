@@ -73,8 +73,12 @@ export function conversationsCommand(ws: Workspace, argv: string[]): number {
       } catch (e) {
         failed++
         report[a.type === "add" ? "added" : "updated"]--
-        // the record's id carries no title; the engine's first line names the field that was refused
-        console.error(`  ${a.id}: not written (${String((e as Error).message).split("\n")[0]})`)
+        // the fields it names, never their values: a value can be a title or an address
+        const text = String((e as Error).message)
+        const fields = [...new Set([...text.matchAll(/^\s*field ([\w.]+)/gm)].map(m => m[1]))]
+        console.error(
+          `  ${a.id}: not written (${fields.length ? `its ${fields.join(", ")} was refused` : "the engine refused it"})`
+        )
       }
   console.log(reportLine(report, { dryRun, failed }))
   return failed ? 1 : 0

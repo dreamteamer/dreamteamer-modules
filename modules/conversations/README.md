@@ -18,17 +18,20 @@ It stands alone. `participants` can point at `@dreamteamer/users` and `@dreamtea
 so any reader works. With `@dreamteamer/connectors-google-workspace` set up:
 
 ```bash
-npx dt-google-calendar events you@northwind.example primary 2031-03-01T00:00:00Z 2031-03-08T00:00:00Z --show-deleted > events.json
-npx dreamteamer conversations calls --from-events events.json --calendar work
+npx dt-google-calendar events you@northwind.example primary 2031-03-01T00:00:00Z 2031-03-08T00:00:00Z --show-deleted \
+  | npx dreamteamer conversations calls --from-events - --calendar work
 ```
 
-(or `| npx dreamteamer conversations calls --from-events -`)
+Piped like this, the invite's addresses are in no file. That connector depends on `@dreamteamer/meetings`; in a workspace
+without it, list `modules/connectors-google-workspace` in `dreamteamer.disable`, and its program still runs.
 
 - Each event is one call, found again by the event's id. Run it as often as you like: the second time writes nothing.
 - The calendar owns a call's times and its invite. A name, a status or a person **you** changed is kept.
 - A cancelled event closes its call and removes nothing. Pass `--show-deleted` to the reader, or a cancellation is not seen.
 - Not a call, and left out: an all-day entry, a working location, an absence, focus time, a birthday, something imported
   from mail, an event you declined, and one with nobody else on it.
-- People are linked by email address when they have a record. Nobody is made a contact.
+- People are linked by email address when they have a record. Nobody is made a contact, and somebody you added or took off
+  yourself stays that way.
+- An event on two calendars belongs to the one it was read from first.
 
 It prints counts, never a title or an address. The collection is `sensitive`, so it stays out of exports that honour that.

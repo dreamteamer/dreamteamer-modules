@@ -42,6 +42,13 @@ test("a filename gives a day, a time and a title only when it really holds them"
   assert.deepEqual(p("2031-03-05 2590 widgets"), ["2031-03-05", null, "2590 widgets", true], "25:90 is no time")
   assert.deepEqual(p("2031-13-05 x"), ["2031-03-09", null, "2031-13-05 x", false], "month 13 is no day")
   assert.deepEqual(p("New Recording 12"), ["2031-03-09", null, "New Recording 12", false])
+  assert.deepEqual(
+    p("2031-03-05 2031-03-06 trip"),
+    ["2031-03-05", null, "2031-03-06 trip", true],
+    "a second date is no time"
+  )
+  assert.deepEqual(p("2031 03 05 9.05 Weekly"), ["2031-03-05", "09:05", "Weekly", true])
+  assert.deepEqual(p("2031-03-05 120 ideas"), ["2031-03-05", null, "120 ideas", true])
   assert.match(instant("2031-03-05", "09:00"), /^2031-03-05T09:00:00[+-]\d{2}:\d{2}$/)
 })
 
@@ -85,6 +92,8 @@ test("what is left for a person, and that naming the file files it", () => {
     return p.action === "held" ? p.why : p.action
   }
   assert.equal(why(file("2031-03-05 0900 personal - doctor.m4a")), "personal")
+  assert.equal(why(file("2031-03-05 0900 12 - Personal c.m4a")), "personal")
+  assert.equal(why(file("2031-03-05 0900 Personalization plan.m4a")), "import", "a longer word is another word")
   assert.equal(why(file("2031-03-05 0900 personal.m4a"), { marker: "" }), "import", "an empty marker holds nothing")
   assert.equal(why(file("2031-03-05 0900 x.m4a", { seconds: null })), "unreadable")
   assert.equal(why(file("2031-03-05 0900 x.m4a", { seconds: 20 })), "import", "short is no reason by itself")
@@ -162,6 +171,11 @@ test("a transcript is made again once, when the default count met a call of anot
   )
   const mine = { audio: "x", ...doneChanges(filed, {}, SECTION, speakersFor(three, 1)) }
   assert.equal(recount(mine, three), false, "a person's count stands")
+  assert.equal(
+    recount({ ...filed, sync: { ...filed.sync, recounted: true } }, three),
+    false,
+    "tried once, whatever came of it"
+  )
   assert.equal(recount({ ...filed, speakers: { "Speaker 0": { name: "Sam" } } }, three), false, "named voices are kept")
   assert.equal(recount({ ...filed, content: filed.content + "edited" }, three), false, "a corrected transcript is kept")
 })
@@ -170,6 +184,11 @@ test("a call's size is its people, or who said yes when they are more, and never
   const yes = (n: number) => Array.from({ length: n }, () => ({ response: "accepted" }))
   assert.equal(callSize({ id: "c", participants: ["users/a"], attendees: yes(3) }), 3)
   assert.equal(callSize({ id: "c", attendees: yes(24) }), 8)
+  assert.equal(
+    callSize({ id: "c", attendees: [...yes(3), { response: "accepted", optional: true }] as any }),
+    4,
+    "an optional guest who came"
+  )
   assert.deepEqual(speakersFor({ id: "c", attendees: [{ response: "needsAction" }] }), { speakers: 2, from: "default" })
 })
 
@@ -208,6 +227,28 @@ test("naming a voice writes it into its turns only, can be changed, and keeps th
   const two: Fields = { ...one, ...nameSpeakers(one, new Map([["Speaker 0", { name: "Tom $& Whitfield" }]])) }
   assert.match(two.content, /^\[00:09\] Tom \$& Whitfield: so$/m)
   assert.deepEqual(two.speakers, { "Speaker 0": { name: "Tom $& Whitfield" } })
+  const both = {
+    ...note,
+    ...nameSpeakers(
+      note,
+      new Map([
+        ["Speaker 0", { name: "Dana" }],
+        ["Speaker 1", { name: "Sam" }],
+      ])
+    ),
+  }
+  const right = nameSpeakers(
+    both,
+    new Map([
+      ["Speaker 0", { name: "Sam" }],
+      ["Speaker 1", { name: "Dana" }],
+    ])
+  )
+  assert.match(
+    right.content,
+    /Sam: hello[^]*Dana: hi Dana[^]*Sam: so/,
+    "two voices named the wrong way round are swapped"
+  )
   assert.throws(() => nameSpeakers(note, new Map([["Speaker 7", { name: "X" }]])), /no turn of Speaker 7/)
 })
 

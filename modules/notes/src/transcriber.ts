@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process"
 import { dt } from "./engine.ts"
 import type { Fields } from "../lib/import.ts"
 import { split } from "../lib/transcript.ts"
+import { onPath, workspaceKey } from "./files.ts"
 import type { Settings } from "./settings.ts"
 
 const SCRIPT = "transcribe_meeting.py"
@@ -19,11 +20,6 @@ const FOLDERS = [
 export const folderOf = (root: string) =>
   FOLDERS.map(f => path.join(root, f)).find(f => fs.existsSync(path.join(f, SCRIPT))) ?? null
 
-const onPath = (tool: string) =>
-  (process.env.PATH ?? "")
-    .split(path.delimiter)
-    .filter(Boolean)
-    .some(d => fs.existsSync(path.join(d, tool)))
 const filled = (dir: string) => fs.existsSync(dir) && fs.readdirSync(dir).some(f => !f.startsWith("."))
 
 /** What stops this machine from transcribing, as the one line that fixes it; null when it is ready. */
@@ -31,6 +27,7 @@ export function notReady(root: string, s: Settings): string | null {
   if (!folderOf(root))
     return "the transcriber is not installed: npm install @dreamteamer/recordings (the README says how to use it without its collections)"
   for (const tool of ["uv", "ffmpeg"]) if (!onPath(tool)) return `${tool} is not on PATH: install it`
+  if (s.language && !["auto", "he", "en"].includes(s.language)) return "TRANSCRIPTION_LANGUAGE is not auto, he or en"
   const models = path.join(s.transcriptionHome, "models")
   const ready =
     fs.existsSync(path.join(s.transcriptionHome, "venv")) &&
@@ -48,6 +45,21 @@ const environment = (s: Settings, offline: boolean): NodeJS.ProcessEnv => ({
   ...(offline ? { UV_OFFLINE: "1", HF_HUB_OFFLINE: "1" } : {}),
 })
 
+const asrFolder = (s: Settings) => path.join(s.transcriptionHome, "asr")
+
+/** Remove what a run of this workspace left when it was killed: its throwaway record and its raw output, both of which
+ *  hold words of a transcript. Called under the workspace's lock, so nothing of a live run is there. */
+export function sweep(root: string, s: Settings): void {
+  for (const [dir, prefix] of [
+    [os.tmpdir(), `dt-notes-${workspaceKey(root)}-`],
+    [asrFolder(s), `note-${workspaceKey(root)}-`],
+  ]) {
+    if (!fs.existsSync(dir)) continue
+    for (const f of fs.readdirSync(dir))
+      if (f.startsWith(prefix)) fs.rmSync(path.join(dir, f), { recursive: true, force: true })
+  }
+}
+
 export type Transcribed = { info: Fields; section: string } | { failed: "no words" | "the transcriber stopped" }
 
 /** Transcribe one file. `no words` says the audio gave nothing; `the transcriber stopped` says nothing about the audio. */
@@ -57,9 +69,9 @@ export function transcribe(
   audio: string,
   { speakers, language }: { speakers: number; language?: string }
 ): Transcribed {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dt-notes-"))
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `dt-notes-${workspaceKey(root)}-`))
   // the transcriber names its raw output by the record's file name, so that name says nothing about the Note
-  const name = `note-${randomBytes(8).toString("hex")}`
+  const name = `note-${workspaceKey(root)}-${randomBytes(8).toString("hex")}`
   try {
     const record = path.join(dir, `${name}.note.md`)
     fs.writeFileSync(record, "---\nname: recording\norigin: audio\n---\n")
@@ -79,7 +91,7 @@ export function transcribe(
     return { info: read.transcription, section }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
-    fs.rmSync(path.join(s.transcriptionHome, "asr", `${name}.asr.json`), { force: true })
+    fs.rmSync(path.join(asrFolder(s), `${name}.asr.json`), { force: true })
   }
 }
 

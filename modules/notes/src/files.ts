@@ -2,7 +2,7 @@
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { createHash } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { spawnSync } from "node:child_process"
 import { AUDIO, type AudioFile } from "../lib/import.ts"
 
@@ -34,15 +34,21 @@ export function sha256(file: string): string {
   return h.digest("hex")
 }
 
-/** How long a recording runs, in seconds. null when ffprobe read no length; undefined when there is no ffprobe. */
-export function secondsOf(file: string): number | null | undefined {
+/** How long a recording runs, in seconds, or null when ffprobe read no length. */
+export function secondsOf(file: string): number | null {
   const r = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file], {
     encoding: "utf8",
   })
-  if (r.error) return undefined
-  const s = Number(String(r.stdout).trim())
+  const s = Number(String(r.stdout ?? "").trim())
   return r.status === 0 && Number.isFinite(s) && s > 0 ? s : null
 }
+
+/** Whether a program is on this process's PATH, which a schedule often starts with very little on. */
+export const onPath = (tool: string) =>
+  (process.env.PATH ?? "")
+    .split(path.delimiter)
+    .filter(Boolean)
+    .some(d => fs.existsSync(path.join(d, tool)))
 
 /** A file's size and change time, to the fraction the disk keeps. */
 export const markOf = (stat: fs.Stats) => `${stat.size}:${stat.mtimeMs}`
@@ -51,14 +57,12 @@ export const markOf = (stat: fs.Stats) => `${stat.size}:${stat.mtimeMs}`
 export function readAudio(file: string, now: number, held: (sha: string) => boolean): AudioFile {
   const stat = fs.statSync(file)
   const sha = sha256(file)
-  // with no ffprobe a length is unknown, not unreadable: 0 is a file nobody measured
-  const seconds = held(sha) ? 0 : secondsOf(file)
   return {
     path: file,
     sha,
     mtime: stat.mtime,
     mark: markOf(stat),
-    seconds: seconds === undefined ? 0 : seconds,
+    seconds: held(sha) ? 0 : secondsOf(file),
     // the time its content last changed, not the time it was moved here: a memo a connector just handed over is whole.
     // A file dated later than now, beyond a clock's drift, is not taken for one that is always arriving
     fresh: Math.abs(now - stat.mtimeMs) < SETTLE_MS,
@@ -101,44 +105,74 @@ const alive = (pid: number) => {
     return (e as NodeJS.ErrnoException).code === "EPERM"
   }
 }
-/** A lock from another machine (an inbox is often a synced folder) is held for this long, since its process cannot be
- *  asked. */
-const FOREIGN_MS = 6 * 3_600_000
+const HOUR = 3_600_000
+/** Whether the run that wrote a lock may still be going. One from before this machine started is not, whatever process has
+ *  its number now, and no run takes two days. A lock from another machine (an inbox is often a synced folder) cannot be
+ *  asked, so it holds for six hours. */
+function holds(text: string, file: string): boolean {
+  let held: { pid?: number; host?: string; at?: number }
+  try {
+    held = JSON.parse(text)
+  } catch {
+    held = { at: fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs } // half written
+  }
+  const at = Number(held.at ?? 0)
+  if (held.host !== os.hostname()) return Date.now() - at < 6 * HOUR
+  const started = Date.now() - os.uptime() * 1000
+  return at > started - 60_000 && Date.now() - at < 48 * HOUR && alive(Number(held.pid))
+}
 
-/** Take a lock file, or null while another run holds it. A lock whose process is gone is taken over. */
+/** Take a lock file, or null while another run holds it. A dead run's lock is moved aside first: a move is one act, so of
+ *  several runs that see it only one takes it, and what was moved is looked at again in case it was a live one. */
 export function lock(file: string): (() => void) | null {
   fs.mkdirSync(path.dirname(file), { recursive: true })
-  const mine = JSON.stringify({ pid: process.pid, host: os.hostname(), at: Date.now() })
-  for (let i = 0; i < 2; i++) {
+  const mine = JSON.stringify({
+    pid: process.pid,
+    host: os.hostname(),
+    at: Date.now(),
+    key: randomBytes(6).toString("hex"),
+  })
+  const read = (f: string) => {
+    try {
+      return fs.readFileSync(f, "utf8")
+    } catch {
+      return null
+    }
+  }
+  for (let i = 0; i < 3; i++) {
     try {
       fs.writeFileSync(file, mine, { flag: "wx" })
       return () => {
-        try {
-          if (fs.readFileSync(file, "utf8") === mine) fs.rmSync(file, { force: true })
-        } catch {
-          /* gone already */
-        }
+        if (read(file) === mine) fs.rmSync(file, { force: true })
       }
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e
     }
-    let held: { pid?: number; host?: string; at?: number } = {}
+    const text = read(file)
+    if (text === null) continue
+    if (holds(text, file)) return null
+    const aside = `${file}.${process.pid}.${randomBytes(4).toString("hex")}`
     try {
-      held = JSON.parse(fs.readFileSync(file, "utf8"))
+      fs.renameSync(file, aside)
     } catch {
-      /* half written or unreadable: judged by its age */
-      held = { host: "?", at: fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs }
+      continue // another run moved it first
     }
-    if (held.host === os.hostname() ? alive(Number(held.pid)) : Date.now() - Number(held.at ?? 0) < FOREIGN_MS)
-      return null
-    fs.rmSync(file, { force: true })
+    const moved = read(aside)
+    if (moved !== text)
+      try {
+        fs.linkSync(aside, file) // a live lock, taken between the look and the move: back where it was
+      } catch {
+        /* a newer one is there already */
+      }
+    fs.rmSync(aside, { force: true })
+    if (moved !== text) return null
   }
   return null
 }
 
+/** A short name for a workspace, for what it leaves outside itself. */
+export const workspaceKey = (root: string) =>
+  createHash("sha256").update(fs.realpathSync(root)).digest("hex").slice(0, 12)
+
 /** Where a workspace's own lock stands: beside the temporary files of this account, named by the workspace. */
-export const workspaceLock = (root: string) =>
-  path.join(
-    os.tmpdir(),
-    `dt-notes-${createHash("sha256").update(fs.realpathSync(root)).digest("hex").slice(0, 16)}.lock`
-  )
+export const workspaceLock = (root: string) => path.join(os.tmpdir(), `dt-notes-${workspaceKey(root)}.lock`)

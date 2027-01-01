@@ -27,7 +27,7 @@ export const machineWrote = (f: Fields) => {
 export function callSize(call: Call | undefined): number {
   if (!call) return 0
   const yes = (call.attendees ?? []).filter(
-    (a: Fields) => !a.optional && (a.organizer || a.response === "accepted" || a.response === "tentative")
+    (a: Fields) => a.organizer || a.response === "accepted" || a.response === "tentative"
   ).length
   return Math.min(Math.max((call.participants ?? []).length, yes), MAX_SPEAKERS)
 }
@@ -44,13 +44,14 @@ export function speakersFor(call: Call | undefined, person?: number): Asked {
 }
 
 /** Whether a transcript is made again: only one asked for with the default, now on a call of another size. The count
- *  ASKED for is compared, never the count found, since somebody on a call may not speak; the new run is `call`, so this
- *  is true once. A Note whose voices are named, or whose transcript somebody corrected, is left. */
+ *  ASKED for is compared, never the count found, since somebody on a call may not speak. It is tried once, whatever came
+ *  of it (`sync.recounted`). A Note whose voices are named, or whose transcript somebody corrected, is left. */
 export function recount(f: Fields, call: Call | undefined): boolean {
   const info = f.transcription_info ?? {}
   const want = speakersFor(call)
   return (
     f.transcription === "done" &&
+    !f.sync?.recounted &&
     info.speakers_from === "default" &&
     want.from === "call" &&
     want.speakers !== info.speakers_hint &&
@@ -85,21 +86,27 @@ export const failedChanges = (f: Fields, day: string, why = "no words"): Fields 
   f.transcription === "done" ? null : { transcription: "failed", transcription_info: { generated: day, notes: why } }
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-const turnOf = (label: string) => new RegExp(`^(\\[\\d+:\\d{2}\\] )?${escape(label)}:`, "gm")
-
-/** Say who the voices are: each `Speaker N` that starts a turn is written by name, and the map kept beside it. */
+/** Say who the voices are: each `Speaker N` that starts a turn is written by name, and the map kept beside it. All the
+ *  names change in one pass, so two voices named the wrong way round can be swapped. */
 export function nameSpeakers(f: Fields, names: Map<string, { name: string; ref?: string }>): Fields {
   const { typed, section } = split(f.content)
   const speakers: Fields = { ...(f.speakers ?? {}) }
-  let out = section
+  const shown = (label: string): string => speakers[label]?.name ?? label
+  const to = new Map<string, string>()
   for (const [label, who] of names) {
-    const now = speakers[label]?.name ?? label
-    if (Object.entries(speakers).some(([l, s]) => l !== label && s.name === now))
+    const now = shown(label)
+    if (Object.keys(speakers).some(l => l !== label && shown(l) === now))
       throw new Error(`${label} shares the name ${now} with another voice: transcribe it again to tell them apart`)
-    if (!turnOf(now).test(out)) throw new Error(`no turn of ${label} in the transcript`)
-    out = out.replace(turnOf(now), (_m, time) => `${time ?? ""}${who.name}:`)
-    speakers[label] = { name: who.name, ...(who.ref ? { ref: who.ref } : {}) }
+    if (!new RegExp(`^(\\[\\d+:\\d{2}\\] )?${escape(now)}:`, "m").test(section))
+      throw new Error(`no turn of ${label} in the transcript`)
+    to.set(now, who.name)
   }
+  const any = [...to.keys()].map(escape).sort((a, b) => b.length - a.length)
+  const out = section.replace(
+    new RegExp(`^(\\[\\d+:\\d{2}\\] )?(${any.join("|")}):`, "gm"),
+    (_m, time, now) => `${time ?? ""}${to.get(now)}:`
+  )
+  for (const [label, who] of names) speakers[label] = { name: who.name, ...(who.ref ? { ref: who.ref } : {}) }
   // a transcript somebody corrected keeps its own stamp, so it stays theirs
   return {
     content: typed + out,

@@ -9,17 +9,21 @@ transcribed on your own machine with the voices told apart, and tagged. The comm
 
 ## Install
 
-`dreamteamer init` seeds a small starter collection that is also called `notes`. This module replaces it, so remove the
-starter first, or `dt compile` stops and names the two files:
+`dreamteamer init` seeds a small starter collection that is also called `notes`. This module replaces it, so the starter goes
+first, or `dt compile` stops and names the two files. If you already kept notes in it, make their `title` a `name` before
+you remove it, and they carry over as they are:
 
 ```bash
+npx dreamteamer rename-field notes --name title --to name      # only if the starter holds notes
 rm modules/default/collections/notes.collection.yaml
+```
+
+Then install:
+
+```bash
 npm install @dreamteamer/notes
 npm install @dreamteamer/conversations @dreamteamer/recordings     # calls to link to, and the transcriber
 ```
-
-Already kept notes in the starter? Run `dt rename-field notes --name title --to name` before you remove it, and they
-carry over as they are.
 
 `@dreamteamer/recordings` brings the offline transcriber. Its own collections, and the `meetings` they hang off, are an
 older model of the same thing: switch the module off and only its transcriber is used. In `package.json`, beside the two
@@ -41,7 +45,8 @@ npx dreamteamer compile
 npx dreamteamer notes transcriber setup          # prints the size of the models; add --yes to download them
 ```
 
-`ffmpeg` and `uv` have to be on PATH. `conversations` and `recordings` are both optional: without the first a Note is linked
+`ffmpeg` (with its `ffprobe`) and `uv` have to be on PATH, for a schedule as well: `cron` and launch agents start with a
+very short one. `conversations` and `recordings` are both optional: without the first a Note is linked
 to nothing, without the second it stays `pending`.
 
 | in `.env` | for |
@@ -94,14 +99,24 @@ keeps what it is given. Without it the Notes wait in your workspace until you ha
 These take judgment, so a session does them and no script calls a model: `/notes-speakers` and `/notes-summarize`. By hand:
 
 ```bash
-npx dreamteamer notes name notes/2031-03-05--northwind-weekly 0=contacts/dana-oren 1="Sam Diaz"
+npx dreamteamer notes name notes/2031-03-05--northwind-weekly 0="Dana Oren" 1="Sam Diaz"
 npx dreamteamer notes transcribe notes/2031-03-05--northwind-weekly --redo --speakers 3
 ```
 
+A voice can also be a record, `0=contacts/dana-oren`, where `@dreamteamer/contacts` or `@dreamteamer/users` is installed.
+
 ## Voice Memos and Google Calendar
 
-The connectors depend on `recordings` and `meetings`. With `modules/recordings` switched off, `@dreamteamer/connectors-macos`
-does not compile either; list `modules/connectors-macos` beside it and run its program directly:
+The connectors depend on `recordings` and `meetings`, so in a workspace that does without those they do not compile. Switch
+them off the same way and run their programs directly:
+
+```json
+{
+  "dreamteamer": {
+    "disable": ["modules/recordings", "modules/connectors-macos", "modules/connectors-google-workspace"]
+  }
+}
+```
 
 ```bash
 npx dt-voice-memos                               # copies new memos into <inbox>/meeting-recordings/

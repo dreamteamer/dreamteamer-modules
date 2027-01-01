@@ -3,10 +3,10 @@
 import fs from "node:fs"
 import path from "node:path"
 import type { Workspace } from "dreamteamer"
-import { dt, type Api } from "./engine.ts"
+import { type Api } from "./engine.ts"
 import { audioFile, type Settings } from "./settings.ts"
-import { archive, markOf, readAudio, toTrash, walk } from "./files.ts"
-import { notReady, transcribe as runTranscriber } from "./transcriber.ts"
+import { archive, markOf, onPath, readAudio, sha256, toTrash, walk } from "./files.ts"
+import { notReady, sweep, transcribe as runTranscriber } from "./transcriber.ts"
 import { archivePath, planImport, type AudioFile, type Fields, type NoteRow, type Plan } from "../lib/import.ts"
 import { durationMs, match, unmatched, type Call } from "../lib/match.ts"
 import { doneChanges, failedChanges, recount, skip, speakersFor } from "../lib/transcript.ts"
@@ -23,9 +23,41 @@ export interface Run {
   /** lines for the person: counts and reasons, never a title or a file name */
   say: (line: string) => void
   failed: number
+  /** whether the records that could not be read were said once already */
+  toldUnread?: boolean
 }
 
-export const notesOf = (r: Run) => [...r.store.readAll("notes")] as NoteRow[]
+/** Why the engine refused a write, in words that hold no title: the fields it named, else the kind of error. */
+export function whyNot(e: unknown): string {
+  const text = String((e as Error)?.message ?? e)
+  const fields = [...new Set([...text.matchAll(/^\s*field ([\w.]+)/gm)].map(m => m[1]))]
+  return fields.length
+    ? `its ${fields.join(", ")} was refused`
+    : ((e as NodeJS.ErrnoException)?.code ?? "the engine refused it")
+}
+
+/** A collection's records. One that cannot be read (broken by hand, gone since it was listed) is left out and counted. */
+export function rowsOf(r: Run, collection: string): NoteRow[] {
+  try {
+    return [...r.store.readAll(collection)] as NoteRow[]
+  } catch {
+    const rows: NoteRow[] = []
+    let unread = 0
+    for (const id of r.store.ids(collection).keys())
+      try {
+        rows.push({ id, fields: r.store.read(collection, id).fields as Fields })
+      } catch {
+        unread++
+      }
+    if (unread && !r.toldUnread) {
+      r.toldUnread = true
+      r.failed++
+      r.say(`  ${unread} of the records could not be read and were left out: dt check names them`)
+    }
+    return rows
+  }
+}
+export const notesOf = (r: Run) => rowsOf(r, "notes")
 export const has = (r: Run, collection: string) => {
   try {
     return !!r.store.descriptor(collection)
@@ -46,33 +78,30 @@ function write(r: Run, id: string, changes: Fields): boolean {
     return true
   } catch (e) {
     r.failed++
-    r.say(
-      `  a Note was not written: ${String((e as Error).message)
-        .split("\n")[0]
-        .replaceAll(id, "<id>")}`
-    )
+    r.say(`  a Note was not written: ${whyNot(e)}`)
     return false
   }
 }
 
 /** Every inbox file and what becomes of it. */
-export function inboxPlan(r: Run, { files, anyway = false }: { files?: string[]; anyway?: boolean } = {}): Plan[] {
+export function inboxPlan(r: Run, { files, anyway = false }: { files?: string[]; anyway?: boolean } = {}) {
   const notes = notesOf(r)
   const known = new Set(notes.map(n => n.fields.fingerprint))
   const paths = files ?? [...new Set(r.settings.inboxes.flatMap(i => i.folders.flatMap(f => walk(f))))]
   const read: AudioFile[] = []
+  let unread = 0
   for (const p of paths)
     try {
       read.push(readAudio(p, Date.now(), sha => known.has(`sha256:${sha}`)))
     } catch {
-      r.failed++ // moved or not downloaded since it was listed: the next run looks again
+      unread++ // not ours to read, not downloaded, or moved since it was listed
     }
-  return planImport(read, notes, {
-    marker: r.settings.marker,
-    minSeconds: r.settings.minSeconds,
-    named: !!files,
-    anyway,
-  })
+  const archived = (id: string, file: AudioFile) => {
+    const at = r.settings.filesFolder && path.join(r.settings.filesFolder, archivePath(id, file.path))
+    return !!at && fs.existsSync(at) && sha256(at) !== file.sha
+  }
+  const { marker, minSeconds } = r.settings
+  return { plans: planImport(read, notes, { marker, minSeconds, named: !!files, anyway, archived }), unread }
 }
 
 const rootOf = (r: Run, file: string) =>
@@ -90,8 +119,7 @@ function release(r: Run, file: AudioFile) {
   }
 }
 
-export function importStep(r: Run, plans: Plan[]): void {
-  const n = { filed: 0, refused: [] as string[] }
+export function importStep(r: Run, { plans, unread }: { plans: Plan[]; unread: number }): void {
   if (!r.settings.inboxes.length) {
     r.say(
       `notes import: ${r.settings.missingRoots ? "no INBOX_FOLDERS folder is on this machine" : "INBOX_FOLDERS is not set"}`
@@ -99,55 +127,70 @@ export function importStep(r: Run, plans: Plan[]): void {
     if (!plans.length) return
   }
   const todo = plans.filter(p => p.action === "import")
-  if (todo.length && !r.settings.filesFolder && !r.dryRun) {
-    r.failed++
-    r.say(`notes import: ${todo.length} to file, and FILES_FOLDER is not a folder on this machine; nothing was moved`)
+  const stop = !plans.length
+    ? null
+    : !onPath("ffprobe")
+      ? "ffprobe is not on PATH (it comes with ffmpeg), so no length can be read"
+      : todo.length && !r.settings.filesFolder
+        ? "FILES_FOLDER is not a folder on this machine"
+        : null
+  if (stop) {
+    if (!r.dryRun) r.failed++
+    r.say(`notes import: ${plans.length} in the inbox and nothing filed: ${stop}`)
     return
   }
+  let filed = 0
+  const stay: string[] = plans.flatMap(p => (p.action === "duplicate" ? ["the same file twice"] : []))
+  for (let i = 0; i < unread; i++) stay.push("could not be read")
   for (const p of r.dryRun ? [] : plans) {
     if (p.action === "known") {
-      // a run that died after it filed this one: finish it, once its archived copy is proved
-      const kept = audioFile(p.note.fields.audio, r.settings)
-      if (kept && archive(p.file.path, kept, p.file.sha) === null) release(r, p.file)
+      // dropped again, or a run died after it filed this one: its archived copy is proved, or put back, and it goes
+      const kept = /^\$\{env:FILES_FOLDER\}\/(.+)$/.exec(String(p.note.fields.audio ?? ""))?.[1]
+      const at = kept
+        ? r.settings.filesFolder && path.join(r.settings.filesFolder, kept)
+        : audioFile(p.note.fields.audio, r.settings)
+      if (at && archive(p.file.path, at, p.file.sha) === null) release(r, p.file)
+      else stay.push("a Note has it, and its archived copy is not the same")
     }
     if (p.action !== "import") continue
     const refused = archive(p.file.path, path.join(r.settings.filesFolder, archivePath(p.id, p.file.path)), p.file.sha)
     if (refused) {
-      n.refused.push(refused)
+      stay.push(refused)
+      r.failed++
       continue
     }
     try {
       r.store.add("notes", p.fields, { id: p.id })
     } catch (e) {
       r.failed++
-      r.say(
-        `  a Note was not written: ${String((e as Error).message)
-          .split("\n")[0]
-          .replaceAll(p.id, "<id>")}`
-      )
+      r.say(`  a Note was not written: ${whyNot(e)}`)
       continue // the archived copy stays: the next run takes it as its own
     }
     r.wrote.add(p.id)
-    n.filed++
+    filed++
     release(r, p.file)
   }
   const held = counted(plans.flatMap(p => (p.action === "held" ? [p.why] : [])))
   const arriving = plans.filter(p => p.action === "arriving").length
-  r.failed += n.refused.length
   r.say(
-    `notes import: ${plans.length} in the inbox · ${r.dryRun ? `would file ${todo.length}` : `filed ${n.filed}`}` +
+    `notes import: ${plans.length + unread} in the inbox · ${r.dryRun ? `would file ${todo.length}` : `filed ${filed}`}` +
       (arriving ? ` · still arriving ${arriving} (changed in the last minute: run it again)` : "") +
       (held ? ` · left for you: ${held}` : "") +
-      (n.refused.length ? ` · refused: ${counted(n.refused)}` : "")
+      (stay.length ? ` · left where it is: ${counted(stay)}` : "")
   )
 }
 
-/** Every call a recording can be of, by id: a cancelled one is not. */
+/** Every call a recording can be of, by id: not one that was cancelled or that the calendar's owner declined. */
 export function callsOf(r: Run): Map<string, Call> {
   const out = new Map<string, Call>()
   if (!has(r, "conversations")) return out
-  for (const { id, fields } of r.store.readAll("conversations") as Iterable<NoteRow>)
-    if (fields.channel === "meeting" && fields.event?.status !== "cancelled") out.set(id, { ...fields, id } as Call)
+  for (const { id, fields } of rowsOf(r, "conversations"))
+    if (
+      fields.channel === "meeting" &&
+      fields.event?.status !== "cancelled" &&
+      !(fields.attendees ?? []).some((a: Fields) => a?.self && a.response === "declined")
+    )
+      out.set(id, { ...fields, id } as Call)
   return out
 }
 const callOf = (f: Fields, calls: Map<string, Call>) =>
@@ -164,6 +207,9 @@ export function matchStep(r: Run, only?: string[]): void {
   let linked = 0
   for (const { id, fields } of notesOf(r)) {
     if (only && !only.includes(id)) continue
+    // a link a person made is kept in mind, so that taking it off is not an invitation to guess
+    if (fields.audio && fields.conversations?.length && !fields.sync?.matched && !r.dryRun)
+      write(r, id, { sync: { ...(fields.sync ?? {}), match: "linked", matched: fields.conversations[0] } })
     if (!unmatched(fields)) continue
     const found = match(fields, calls)
     if ("call" in found) {
@@ -188,72 +234,85 @@ export interface TranscribeOptions {
   speakers?: number
   language?: string
 }
+/** A recording the transcriber stopped on this often is tried again only once it has read another in the same run. */
+const STOPS = 3
 
 export function transcribeStep(r: Run, { only, redo = false, speakers, language }: TranscribeOptions = {}): void {
   const calls = callsOf(r)
   const skipped: string[] = []
-  const todo: { id: string; fields: Fields; audio: string; again: boolean }[] = []
+  const todo: { id: string; fields: Fields; audio: string; again: boolean; stops: number }[] = []
   for (const { id, fields } of notesOf(r)) {
     if (only && !only.includes(id)) continue
-    const again = recount(fields, callOf(fields, calls))
+    const again = !only && recount(fields, callOf(fields, calls))
     const why = skip(fields, { redo: (redo && !!only) || again })
     if (why) {
       if (only || (fields.transcription === "pending" && why !== "no audio")) skipped.push(why)
       continue
     }
     const audio = audioFile(fields.audio, r.settings)
-    if (audio) todo.push({ id, fields, audio, again })
+    if (audio) todo.push({ id, fields, audio, again, stops: only ? 0 : (fields.sync?.stops ?? 0) })
     else skipped.push("its audio is not on this machine")
   }
   const minutes = Math.round(todo.reduce((sum, t) => sum + durationMs(t.fields.duration), 0) / 60_000)
-  const rest = skipped.length ? ` · not run: ${counted(skipped)}` : ""
-  if (r.dryRun) return r.say(`notes transcribe: would transcribe ${todo.length} (${minutes} minutes of audio)${rest}`)
+  const rest = () => (skipped.length ? ` · not run: ${counted(skipped)}` : "")
+  if (r.dryRun) return r.say(`notes transcribe: would transcribe ${todo.length} (${minutes} minutes of audio)${rest()}`)
+  sweep(r.ws.root, r.settings)
   const stop = todo.length ? notReady(r.ws.root, r.settings) : null
   if (stop) return r.say(`notes transcribe: ${todo.length} waiting, and this machine cannot yet: ${stop}`)
+  // what was never tried goes first, so a recording that stops the transcriber holds up nothing that came after it
+  todo.sort((a, b) => a.stops - b.stops || Date.parse(a.fields.recorded_at) - Date.parse(b.fields.recorded_at))
   let done = 0
   let none = 0
   const stopped: string[] = []
-  todo.sort((a, b) => Date.parse(a.fields.recorded_at) - Date.parse(b.fields.recorded_at))
   for (const t of todo) {
+    const works = done + none > 0
     // two in a row and nothing done: it is the machine, and the rest would only stop too
-    if (stopped.length > 1 && !done && !none) break
+    if (stopped.length > 1 && !works) break
+    if (t.stops >= STOPS && !works) {
+      skipped.push("the transcriber stopped on it before")
+      continue
+    }
     const asked = speakersFor(callOf(t.fields, calls), speakers)
     const out = runTranscriber(r.ws.root, r.settings, t.audio, { speakers: asked.speakers, language })
-    // written only over the Note this run started from: a person may have opened it meanwhile
-    const now = r.store.read("notes", t.id).fields as Fields
-    if (String(now.content ?? "") !== String(t.fields.content ?? "")) {
-      skipped.push("it changed while it was transcribed")
+    // written only over the Note this run started from: a person may have opened it, or removed it, meanwhile
+    let now: Fields | null = null
+    try {
+      now = r.store.read("notes", t.id).fields as Fields
+    } catch {
+      /* gone */
+    }
+    if (!now || String(now.content ?? "") !== String(t.fields.content ?? "")) {
+      skipped.push(now ? "it changed while it was transcribed" : "it was removed while it was transcribed")
       continue
     }
-    if ("failed" in out) {
-      if (out.failed === "no words") {
-        none++
-        const changes = failedChanges(now, localDay(new Date()))
-        if (changes) write(r, t.id, changes)
-        continue
-      }
+    const sync = { ...(now.sync ?? {}), ...(t.again ? { recounted: true } : {}) }
+    delete sync.stops
+    if (!("failed" in out)) {
+      if (write(r, t.id, doneChanges({ ...now, sync }, out.info, out.section, asked))) done++
+    } else if (out.failed === "no words") {
+      none++
+      const changes = { ...failedChanges(now, localDay(new Date())), ...(t.again ? { sync } : {}) }
+      if (Object.keys(changes).length) write(r, t.id, changes)
+    } else {
       stopped.push(t.id)
-      continue
+      if (!only) write(r, t.id, { sync: { ...sync, stops: t.stops + 1 } })
     }
-    if (write(r, t.id, doneChanges(now, out.info, out.section, asked))) done++
   }
-  if (stopped.length && (done || none)) {
+  if (stopped.length && done + none > 0) {
     // it read other audio in this run, so it is this audio it cannot read
     for (const id of stopped) {
-      const changes = failedChanges(
-        r.store.read("notes", id).fields as Fields,
-        localDay(new Date()),
-        "the transcriber stopped on it"
-      )
+      const now = r.store.read("notes", id).fields as Fields
+      const changes = failedChanges(now, localDay(new Date()), "the transcriber stopped on it")
       if (changes) write(r, id, changes)
     }
   } else if (stopped.length) {
     r.failed++
-    r.say("  the transcriber stopped before it finished, on every recording it was given; none was marked")
+    r.say("  the transcriber stopped before it finished, on every recording it was given; none was marked failed")
   }
+  const again = todo.filter(t => t.again).length
   r.say(
-    `notes transcribe: ${done} transcribed${todo.some(t => t.again) ? ` (${todo.filter(t => t.again).length} again, for their call's size)` : ""}` +
-      `${none ? ` · no words in ${none}` : ""}${stopped.length ? ` · stopped on ${stopped.length}` : ""}${skipped.length ? ` · not run: ${counted(skipped)}` : ""}`
+    `notes transcribe: ${done} transcribed${again ? ` (${again} again, for their call's size)` : ""}` +
+      `${none ? ` · no words in ${none}` : ""}${stopped.length ? ` · stopped on ${stopped.length}` : ""}${rest()}`
   )
 }
 
