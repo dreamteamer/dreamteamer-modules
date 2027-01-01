@@ -9,18 +9,23 @@ transcribed on your own machine with the voices told apart, and tagged. The comm
 
 ## Install
 
-```bash
-npm install @dreamteamer/notes
-npm install @dreamteamer/conversations @dreamteamer/recordings     # calls to link to, and the transcriber
-```
-
-If the workspace already keeps a `notes` collection of its own, the two meet and `dt compile` stops, naming both files.
-Older versions of `dreamteamer init` made one, as a starter. Nothing removes it for you. If you kept notes in it, make
-their `title` a `name` first and they carry over as they are; then remove the definition, never the records:
+**First, if the workspace already keeps a `notes` collection of its own.** `dreamteamer init` up to 0.59.0 makes one, as a
+starter, in `modules/default/collections/`. Two collections cannot have one name, so with it there this package is
+refused (`name collision on collection "notes"`), and nothing removes it for you. Do this before installing: afterwards
+the workspace no longer compiles, and a rename needs it to. If you kept notes in it, make their `title` a `name` and
+they carry over as they are; then remove the definition, never the records:
 
 ```bash
 npx dreamteamer rename-field notes --name title --to name      # only if it holds notes
-rm modules/default/collections/notes.collection.yaml
+git rm modules/default/collections/notes.collection.yaml
+git commit -m "notes come from @dreamteamer/notes"
+```
+
+Then:
+
+```bash
+npm install @dreamteamer/notes
+npm install @dreamteamer/conversations @dreamteamer/recordings     # calls to link to, and the transcriber
 ```
 
 `@dreamteamer/recordings` brings the offline transcriber. Its own collections, and the `meetings` they hang off, are an

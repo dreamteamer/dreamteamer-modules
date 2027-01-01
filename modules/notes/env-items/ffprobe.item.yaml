@@ -1,0 +1,9 @@
+# Without it no recording is filed. The recordings module declares the same key in the same words, so the two merge.
+name: ffprobe
+description: Reads each incoming recording's duration when it is imported.
+kind: tool
+needed: required
+needed_by: [skills/working-with-notes]
+tool:
+  name: ffprobe
+instructions: It comes with ffmpeg — brew install ffmpeg (macOS).

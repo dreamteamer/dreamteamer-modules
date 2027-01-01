@@ -5,10 +5,11 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { spawnSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import {
   cleanup,
   compileAndCheck,
+  editPkg,
   engineEntry,
   installPacked,
   run,
@@ -17,6 +18,9 @@ import {
 import activate from "../src/activate.ts"
 
 after(cleanup)
+
+const git = (root: string, ...args: string[]) =>
+  execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.invalid", ...args], { cwd: root })
 
 /** A workspace with the two modules, an empty inbox, and a machine that can transcribe: `tools` are its programs. */
 function workspace({ conversations = true, ready = true } = {}) {
@@ -200,12 +204,45 @@ test("notes kept in the starter an older init made carry over once their title i
     "name: notes\nrecord_title: '{{ title }}'\ndescription: A dated note.\nids:\n  from: '{{ created | date }}--{{ title | slug }}'\n  pattern: ^\\d{4}-\\d{2}-\\d{2}--[a-z0-9-]+$\nfields:\n  title:\n    type: string\n    required: true\n  body:\n    type: markdown\n    body: true\n"
   )
   assert.equal(run(root, ["compile"]).status, 0)
+  git(root, "add", "modules")
+  git(root, "commit", "-qm", "the starter", "--allow-empty")
   assert.equal(run(root, ["add", "notes", "--title", "An early thought"]).status, 0)
   const renamed = run(root, ["rename-field", "notes", "--name", "title", "--to", "name"])
   assert.equal(renamed.status, 0, renamed.stdout + renamed.stderr)
+  // the README's own two lines, before the install
+  git(root, "rm", "-q", "modules/default/collections/notes.collection.yaml")
+  git(root, "commit", "-qm", "notes come from @dreamteamer/notes")
   installPacked(root, ["notes"])
   compileAndCheck(root)
   assert.match(run(root, ["list", "notes"]).stdout, /An early thought/)
+})
+
+test("setup names the two folders Notes cannot do without, and ffprobe, until they are there", () => {
+  const root = virginWorkspace()
+  installPacked(root, ["notes"])
+  editPkg(root, pkg => delete pkg.dreamteamer.vars)
+  fs.writeFileSync(path.join(root, ".env"), "")
+  compileAndCheck(root)
+  const bin = path.join(root, "only-git-and-node")
+  fs.mkdirSync(bin)
+  for (const tool of ["git", "node"])
+    fs.symlinkSync(
+      tool === "node" ? process.execPath : execFileSync("which", ["git"], { encoding: "utf8" }).trim(),
+      path.join(bin, tool)
+    )
+  const unit = (env: Record<string, string>) => {
+    const r = run(root, ["status", "--json"], { HOME: root, FILES_FOLDER: "", INBOX_FOLDERS: "", ...env })
+    const row = JSON.parse(r.stdout).setup.find((l: { package: string }) => l.package === "@dreamteamer/notes")
+    return { state: row.state, says: JSON.stringify(row) }
+  }
+  const bare = unit({ PATH: bin })
+  assert.notEqual(bare.state, "ready", bare.says)
+  for (const name of ["Notes archive folder", "Notes inbox folders", "ffprobe"])
+    assert.match(bare.says, new RegExp(name), bare.says)
+  fs.writeFileSync(path.join(bin, "ffprobe"), "#!/bin/sh\nexit 0\n", { mode: 0o755 })
+  for (const d of ["files", "inbox"]) fs.mkdirSync(path.join(root, d))
+  const set = unit({ PATH: bin, FILES_FOLDER: path.join(root, "files"), INBOX_FOLDERS: path.join(root, "inbox") })
+  assert.equal(set.state, "ready", set.says)
 })
 
 test("what is still arriving, personal or unreadable stays in the inbox, and naming the file files it", () => {
