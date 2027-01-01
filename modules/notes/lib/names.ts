@@ -47,7 +47,7 @@ export function parseName(stem: string, mtime: Date): ParsedName {
   const m = DAY.exec(clean)
   if (m && realDay(+m[1], +m[2], +m[3])) {
     const rest = m[4].replace(/^[\s\-_.,T]+/, "")
-    // a second date after the first ("2031-03-05 2031-03-06 trip") is a title, not 20:31
+    // a second date right after the first belongs to the title: its year is no time of day
     const next = DAY.exec(rest)
     const t = next && +next[1] >= 1900 && realDay(+next[1], +next[2], +next[3]) ? null : TIME.exec(rest)
     const timed = !!t && +t[1] < 24 && +t[2] < 60
