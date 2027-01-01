@@ -39,6 +39,7 @@ function workspace({ conversations = true, ready = true } = {}) {
     "uv",
     `[ "$UV_OFFLINE" = 1 ] || exit 9
 echo "$*" >> "${root}/uv.log"
+[ -f "${root}/during.sh" ] && . "${root}/during.sh"
 record="$6"; audio="$7"; n="$9"
 grep -q '^crash' "$audio" && exit 3
 if grep -q '^silent' "$audio"; then body=""; else body="[00:00] Speaker 0: hello from the memo
@@ -215,6 +216,32 @@ test("notes kept in the starter an older init made carry over once their title i
   installPacked(root, ["notes"])
   compileAndCheck(root)
   assert.match(run(root, ["list", "notes"]).stdout, /An early thought/)
+})
+
+test("what a person changes while the audio is transcribed again is kept, with the transcript it was made on", () => {
+  const w = workspace()
+  w.drop(`${stamp("09:00")} Memo.m4a`)
+  w.notes("sync")
+  const [id] = w.ids()
+  const note = `${w.root}/data/notes/${id}.note.md`
+  const filed = w.read(id)
+  const edits: [string, string, string][] = [
+    ["a voice named", "transcription: done", 'transcription: done\nspeakers: {"Speaker 0": {name: Sam Diaz}}'],
+    ["a remark", "transcription_info:", "transcription_info:\n  notes: the end was cut by hand"],
+    ["a word", "hello from the memo", "hello from the memorial"],
+  ]
+  for (const [what, from, to] of edits)
+    for (const ends of ["", "exit 3"]) {
+      const edited = filed.replace(from, to)
+      assert.notEqual(edited, filed, what)
+      fs.writeFileSync(note, filed)
+      fs.writeFileSync(`${w.root}/edited.md`, edited)
+      // the stand-in transcriber runs this before it answers, or stops
+      fs.writeFileSync(`${w.root}/during.sh`, `cp "${w.root}/edited.md" "${note}"\n${ends}\n`)
+      const r = w.notes("transcribe", `notes/${id}`, "--redo")
+      assert.equal(w.read(id), edited, `${what}: ${r.out}`)
+      assert.match(r.out, /0 transcribed .*it changed while it was transcribed 1/, what)
+    }
 })
 
 test("setup names the two folders Notes cannot do without, and ffprobe, until they are there", () => {

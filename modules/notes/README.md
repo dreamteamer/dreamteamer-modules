@@ -9,11 +9,11 @@ transcribed on your own machine with the voices told apart, and tagged. The comm
 
 ## Install
 
-**First, if the workspace already keeps a `notes` collection of its own.** `dreamteamer init` up to 0.59.0 makes one, as a
-starter, in `modules/default/collections/`. Two collections cannot have one name, so with it there this package is
-refused (`name collision on collection "notes"`), and nothing removes it for you. Do this before installing: afterwards
-the workspace no longer compiles, and a rename needs it to. If you kept notes in it, make their `title` a `name` and
-they carry over as they are; then remove the definition, never the records:
+**First, if the workspace already keeps a `notes` collection of its own.** Most releases of `dreamteamer init` made one as
+a starter: look for `modules/default/collections/notes.collection.yaml`. Two collections cannot have one name, so with
+it there this package is refused (`name collision on collection "notes"`), and nothing removes it for you. Do this
+before installing: afterwards the workspace no longer compiles, and a rename needs it to. If you kept notes in it, make
+their `title` a `name` and they carry over as they are; then remove the definition, never the records:
 
 ```bash
 npx dreamteamer rename-field notes --name title --to name      # only if it holds notes

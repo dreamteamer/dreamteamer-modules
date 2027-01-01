@@ -241,6 +241,9 @@ export interface TranscribeOptions {
 /** A recording the transcriber stopped on this often is tried again only once it has read another in the same run. */
 export const STOPS = 3
 
+/** What a new transcript replaces on a Note. */
+const TRANSCRIPT = ["content", "speakers", "transcription_info"]
+
 export function transcribeStep(r: Run, { only, redo = false, speakers, language }: TranscribeOptions = {}): void {
   const calls = callsOf(r)
   const skipped: string[] = []
@@ -278,14 +281,15 @@ export function transcribeStep(r: Run, { only, redo = false, speakers, language 
     }
     const asked = speakersFor(callOf(t.fields, calls), speakers)
     const out = runTranscriber(r.ws.root, r.settings, t.audio, { speakers: asked.speakers, language })
-    // written only over the Note this run started from: a person may have opened it, or removed it, meanwhile
+    // written only over the Note this run started from: a person may have removed it meanwhile, or corrected its text,
+    // named a voice or left a remark on its transcript
     let now: Fields | null = null
     try {
       now = r.store.read("notes", t.id).fields as Fields
     } catch {
       /* gone */
     }
-    if (!now || String(now.content ?? "") !== String(t.fields.content ?? "")) {
+    if (!now || TRANSCRIPT.some(k => JSON.stringify(now[k] ?? null) !== JSON.stringify(t.fields[k] ?? null))) {
       skipped.push(now ? "it changed while it was transcribed" : "it was removed while it was transcribed")
       continue
     }
