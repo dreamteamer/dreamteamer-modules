@@ -29,9 +29,10 @@ const rows = Object.fromEntries(
     .filter(m => m[1] !== "module")
     .map(m => [m[1], m[3].trim()])
 )
-/** A setup unit: a lib/ file named for it (`<name>Setup.ts`, or `<id>-setup.mjs` before the TypeScript rename) exporting SETUP_UNIT. */
+/** A setup unit: items alone, which the engine makes a unit for; or a lib/ file named for it (`<name>Setup.ts`, or `<id>-setup.mjs` before the TypeScript rename) exporting SETUP_UNIT. */
 const shipsUnit = m => {
   const lib = path.join(MODULES, m, "lib")
+  if (fs.existsSync(path.join(MODULES, m, "env-items"))) return true
   return (
     fs.existsSync(lib) &&
     fs

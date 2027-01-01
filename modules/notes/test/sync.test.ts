@@ -193,8 +193,12 @@ test("a transcriber that stops on everything marks nothing and fails the run", (
   for (const id of w.ids()) assert.match(w.read(id), /transcription: pending/)
 })
 
-test("notes kept in the starter collection carry over once their title is a name", () => {
+test("notes kept in the starter an older init made carry over once their title is a name", () => {
   const root = virginWorkspace()
+  fs.writeFileSync(
+    path.join(root, "modules", "default", "collections", "notes.collection.yaml"),
+    "name: notes\nrecord_title: '{{ title }}'\ndescription: A dated note.\nids:\n  from: '{{ created | date }}--{{ title | slug }}'\n  pattern: ^\\d{4}-\\d{2}-\\d{2}--[a-z0-9-]+$\nfields:\n  title:\n    type: string\n    required: true\n  body:\n    type: markdown\n    body: true\n"
+  )
   assert.equal(run(root, ["compile"]).status, 0)
   assert.equal(run(root, ["add", "notes", "--title", "An early thought"]).status, 0)
   const renamed = run(root, ["rename-field", "notes", "--name", "title", "--to", "name"])

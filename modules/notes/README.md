@@ -9,20 +9,18 @@ transcribed on your own machine with the voices told apart, and tagged. The comm
 
 ## Install
 
-`dreamteamer init` seeds a small starter collection that is also called `notes`. This module replaces it, so the starter goes
-first, or `dt compile` stops and names the two files. If you already kept notes in it, make their `title` a `name` before
-you remove it, and they carry over as they are:
-
-```bash
-npx dreamteamer rename-field notes --name title --to name      # only if the starter holds notes
-rm modules/default/collections/notes.collection.yaml
-```
-
-Then install:
-
 ```bash
 npm install @dreamteamer/notes
 npm install @dreamteamer/conversations @dreamteamer/recordings     # calls to link to, and the transcriber
+```
+
+If the workspace already keeps a `notes` collection of its own, the two meet and `dt compile` stops, naming both files.
+Older versions of `dreamteamer init` made one, as a starter. Nothing removes it for you. If you kept notes in it, make
+their `title` a `name` first and they carry over as they are; then remove the definition, never the records:
+
+```bash
+npx dreamteamer rename-field notes --name title --to name      # only if it holds notes
+rm modules/default/collections/notes.collection.yaml
 ```
 
 `@dreamteamer/recordings` brings the offline transcriber. Its own collections, and the `meetings` they hang off, are an

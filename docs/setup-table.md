@@ -4,8 +4,8 @@
 engine — `dt install @dreamteamer/<module> --from <one folder of tarballs>`, never the registry — and
 holds its `dt status` line to the outcome this table declares. Four outcomes:
 
-- **unit** — the module ships a setup unit (`lib/<name>Setup.ts` exporting `SETUP_UNIT`): it has
-  inputs or a machine prerequisite, and `status` reads `configured` / `blocked` / `ready` honestly.
+- **unit** — the module ships a setup unit (`lib/<name>Setup.ts` exporting `SETUP_UNIT`), or items alone
+  (`env-items/`), for which the engine makes one: it has inputs or a machine prerequisite, and `status` reads `configured` / `blocked` / `ready` honestly.
 - **no setup** — nothing to set up; `status` reads `no setup`, with `needs: KEY` when the module
   declares an env key or var nobody set.
 - **library** — a package other packages build on (none today): it
@@ -35,7 +35,7 @@ holds its `dt status` line to the outcome this table declares. Four outcomes:
 | meetings | contacts, companies, users | no setup | |
 | metrics | users | no setup | |
 | notebooklm | — | unit | — (the vendor CLI, a login) |
-| notes | — | no setup (needs FILES_FOLDER) | |
+| notes | — | unit | files and inbox folders (items only: FILES_FOLDER, INBOX_FOLDERS) |
 | perspective | — | unit | asana_pat |
 | projects | users | no setup | |
 | proofs | — | no setup | |

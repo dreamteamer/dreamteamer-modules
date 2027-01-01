@@ -1,0 +1,8 @@
+# A list, so an env-var: the engine's path probe reads one path. Shared with the recordings module, as FILES_FOLDER is.
+name: Notes inbox folders
+description: The folders, one or more, whose notes subfolder new audio is filed from.
+kind: env-var
+needed: required
+needed_by: [skills/working-with-notes]
+reference: true
+instructions: Give one root, or several separated by commas; the subfolder read in each is NOTES_INBOX_SUBFOLDERS.

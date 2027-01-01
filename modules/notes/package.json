@@ -30,10 +30,6 @@
 		"description": "What one person captures: a memo, a recording, a thought. `dt notes sync` files, links and transcribes new audio.",
 		"engine": ">=0.57.0",
 		"extension": "./dist/src/activate.js",
-		"vars": [
-			"FILES_FOLDER",
-			"INBOX_FOLDERS"
-		],
 		"peer_collections": [
 			"conversations",
 			"projects"

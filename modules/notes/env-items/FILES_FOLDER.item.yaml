@@ -1,0 +1,9 @@
+# Shared with the recordings module, which declares the same key: compile builds one record listing both. `reference:
+# true` keeps it among the variables a record's path may be written with (`audio: ${env:FILES_FOLDER}/…`).
+name: Notes archive folder
+description: The folder filed audio is kept under, in its notes subfolder, outside git.
+kind: path
+needed: required
+needed_by: [skills/working-with-notes]
+input: path
+reference: true
