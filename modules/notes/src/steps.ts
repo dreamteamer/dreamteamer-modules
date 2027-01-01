@@ -241,8 +241,20 @@ export interface TranscribeOptions {
 /** A recording the transcriber stopped on this often is tried again only once it has read another in the same run. */
 export const STOPS = 3
 
-/** What a new transcript replaces on a Note. */
-const TRANSCRIPT = ["content", "speakers", "transcription_info"]
+/** What a new transcript is made from or replaces on a Note. */
+const TRANSCRIPT = ["audio", "content", "speakers", "transcription", "transcription_info"]
+/** The Note as it is now, or why what the transcriber said of `before` is not written on it: a person may have removed
+ *  it meanwhile, corrected its text, named a voice or left a remark on its transcript. */
+function unchanged(r: Run, id: string, before: Fields): Fields | string {
+  let now: Fields
+  try {
+    now = r.store.read("notes", id).fields as Fields
+  } catch {
+    return "it was removed while it was transcribed"
+  }
+  const same = TRANSCRIPT.every(k => JSON.stringify(now[k] ?? null) === JSON.stringify(before[k] ?? null))
+  return same ? now : "it changed while it was transcribed"
+}
 
 export function transcribeStep(r: Run, { only, redo = false, speakers, language }: TranscribeOptions = {}): void {
   const calls = callsOf(r)
@@ -270,7 +282,8 @@ export function transcribeStep(r: Run, { only, redo = false, speakers, language 
   todo.sort((a, b) => a.stops - b.stops || Date.parse(a.fields.recorded_at) - Date.parse(b.fields.recorded_at))
   let done = 0
   let none = 0
-  const stopped: string[] = []
+  let again = 0
+  const stopped: typeof todo = []
   for (const t of todo) {
     const works = done + none > 0
     // two in a row and nothing done: it is the machine, and the rest would only stop too
@@ -281,43 +294,41 @@ export function transcribeStep(r: Run, { only, redo = false, speakers, language 
     }
     const asked = speakersFor(callOf(t.fields, calls), speakers)
     const out = runTranscriber(r.ws.root, r.settings, t.audio, { speakers: asked.speakers, language })
-    // written only over the Note this run started from: a person may have removed it meanwhile, or corrected its text,
-    // named a voice or left a remark on its transcript
-    let now: Fields | null = null
-    try {
-      now = r.store.read("notes", t.id).fields as Fields
-    } catch {
-      /* gone */
-    }
-    if (!now || TRANSCRIPT.some(k => JSON.stringify(now[k] ?? null) !== JSON.stringify(t.fields[k] ?? null))) {
-      skipped.push(now ? "it changed while it was transcribed" : "it was removed while it was transcribed")
+    const now = unchanged(r, t.id, t.fields)
+    if (typeof now === "string") {
+      skipped.push(now)
       continue
     }
     const sync = { ...(now.sync ?? {}), ...(t.again ? { recounted: true } : {}) }
     delete sync.stops
     if (!("failed" in out)) {
-      if (write(r, t.id, doneChanges({ ...now, sync }, out.info, out.section, asked))) done++
+      if (write(r, t.id, doneChanges({ ...now, sync }, out.info, out.section, asked))) {
+        done++
+        if (t.again) again++
+      }
     } else if (out.failed === "no words") {
       none++
       const changes = { ...failedChanges(now, localDay(new Date())), ...(t.again ? { sync } : {}) }
       if (Object.keys(changes).length) write(r, t.id, changes)
     } else {
-      stopped.push(t.id)
+      stopped.push(t)
       if (!only) write(r, t.id, { sync: { ...sync, stops: t.stops + 1 } })
     }
   }
   if (stopped.length && done + none > 0) {
     // it read other audio in this run, so it is this audio it cannot read
-    for (const id of stopped) {
-      const now = r.store.read("notes", id).fields as Fields
-      const changes = failedChanges(now, localDay(new Date()), "the transcriber stopped on it")
-      if (changes) write(r, id, changes)
+    for (const t of stopped) {
+      const now = unchanged(r, t.id, t.fields)
+      if (typeof now === "string") skipped.push(now)
+      else {
+        const changes = failedChanges(now, localDay(new Date()), "the transcriber stopped on it")
+        if (changes) write(r, t.id, changes)
+      }
     }
   } else if (stopped.length) {
     r.failed++
     r.say("  the transcriber stopped before it finished, on every recording it was given; none was marked failed")
   }
-  const again = todo.filter(t => t.again).length
   r.say(
     `notes transcribe: ${done} transcribed${again ? ` (${again} again, for their call's size)` : ""}` +
       `${none ? ` · no words in ${none}` : ""}${stopped.length ? ` · stopped on ${stopped.length}` : ""}${rest()}`

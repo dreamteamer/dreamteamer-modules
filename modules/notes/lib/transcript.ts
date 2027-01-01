@@ -45,7 +45,8 @@ export function speakersFor(call: Call | undefined, person?: number): Asked {
 
 /** Whether a transcript is made again: only one asked for with the default, now on a call of another size. The count
  *  ASKED for is compared, never the count found, since somebody on a call may not speak. It is tried once, whatever came
- *  of it (`sync.recounted`). A Note whose voices are named, or whose transcript somebody corrected, is left. */
+ *  of it (`sync.recounted`). A Note whose voices are named, or whose transcript somebody corrected or left a remark on, is left: the
+ *  remark is where a cut made by hand is written down, and the audio still holds what was cut. */
 export function recount(f: Fields, call: Call | undefined): boolean {
   const info = f.transcription_info ?? {}
   const want = speakersFor(call)
@@ -56,6 +57,7 @@ export function recount(f: Fields, call: Call | undefined): boolean {
     want.from === "call" &&
     want.speakers !== info.speakers_hint &&
     !Object.keys(f.speakers ?? {}).length &&
+    !info.notes &&
     machineWrote(f)
   )
 }

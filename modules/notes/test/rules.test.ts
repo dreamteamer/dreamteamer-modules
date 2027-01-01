@@ -180,6 +180,8 @@ test("a transcript is made again once, when the default count met a call of anot
   )
   assert.equal(recount({ ...filed, speakers: { "Speaker 0": { name: "Sam" } } }, three), false, "named voices are kept")
   assert.equal(recount({ ...filed, content: filed.content + "edited" }, three), false, "a corrected transcript is kept")
+  const remark = { ...filed.transcription_info, notes: "the end was cut by hand" }
+  assert.equal(recount({ ...filed, transcription_info: remark }, three), false, "a transcript with a remark is kept")
 })
 
 test("a call's size is its people, or who said yes when they are more, and never a whole invite list", () => {

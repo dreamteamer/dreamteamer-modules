@@ -244,6 +244,30 @@ test("what a person changes while the audio is transcribed again is kept, with t
     }
 })
 
+test("a recording the transcriber stopped on, changed or removed while the next one runs, is left to its person", () => {
+  const w = workspace()
+  const first = (edit: string) => {
+    w.drop(`${stamp("08:00")} Crash.m4a`, { text: "crash" })
+    w.drop(`${stamp("09:00")} Good.m4a`)
+    w.notes("import")
+    const crash = `${w.root}/data/notes/${w.ids().find(id => id.includes("crash"))}.note.md`
+    // run by the stand-in transcriber, when it is given the second recording
+    fs.writeFileSync(`${w.root}/during.sh`, `case "$7" in *good*) ${edit.replaceAll("NOTE", `"${crash}"`)};; esac\n`)
+    const r = w.notes("transcribe")
+    return { r, left: fs.existsSync(crash) ? fs.readFileSync(crash, "utf8") : null }
+  }
+  const gone = first("rm NOTE")
+  assert.equal(gone.r.status, 0, gone.r.out)
+  assert.match(gone.r.out, /1 transcribed .*it was removed while it was transcribed 1/)
+  assert.equal(gone.left, null)
+
+  for (const id of w.ids()) fs.rmSync(`${w.root}/data/notes/${id}.note.md`)
+  const typed = first("printf 'typed by hand\\n' >> NOTE")
+  assert.match(typed.r.out, /1 transcribed .*it changed while it was transcribed 1/)
+  assert.match(typed.left, /transcription: pending/)
+  assert.match(typed.left, /typed by hand/)
+})
+
 test("setup names the two folders Notes cannot do without, and ffprobe, until they are there", () => {
   const root = virginWorkspace()
   installPacked(root, ["notes"])
