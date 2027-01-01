@@ -96,7 +96,8 @@ A Note that is committed brings the call it is on, with its invite's addresses, 
 - A call you take off a Note is not linked again; the tag `no-call` stops the matching for good.
 - A recording left for you is listed by `dt notes status --held`; `dt notes import <file> --anyway` files it.
 - A transcript is made again only once, when a Note filed with the default of two speakers turns out to be on a call of
-  another size, and never after you named its voices or chose the number yourself.
+  another size, and never after you named its voices, chose the number yourself or left a remark in
+  `transcription_info.notes`. What you change while the audio is being transcribed is kept, and that transcript dropped.
 
 ## Naming voices and writing recaps
 

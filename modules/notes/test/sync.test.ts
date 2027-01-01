@@ -229,6 +229,8 @@ test("what a person changes while the audio is transcribed again is kept, with t
     ["a voice named", "transcription: done", 'transcription: done\nspeakers: {"Speaker 0": {name: Sam Diaz}}'],
     ["a remark", "transcription_info:", "transcription_info:\n  notes: the end was cut by hand"],
     ["a word", "hello from the memo", "hello from the memorial"],
+    ["the audio it points at", "audio: ", "audio: other/"],
+    ["the state", "transcription: done", "transcription: pending"],
   ]
   for (const [what, from, to] of edits)
     for (const ends of ["", "exit 3"]) {
@@ -266,6 +268,34 @@ test("a recording the transcriber stopped on, changed or removed while the next 
   assert.match(typed.r.out, /1 transcribed .*it changed while it was transcribed 1/)
   assert.match(typed.left, /transcription: pending/)
   assert.match(typed.left, /typed by hand/)
+})
+
+test("a recording the transcriber stops on is marked in that run, however its person's text is laid out", () => {
+  const w = workspace()
+  w.drop(`${stamp("08:00")} Crash.m4a`, { text: "crash" })
+  w.drop(`${stamp("09:00")} Good.m4a`)
+  w.notes("import")
+  const crash = `${w.root}/data/notes/${w.ids().find(id => id.includes("crash"))}.note.md`
+  fs.writeFileSync(crash, `${fs.readFileSync(crash, "utf8").trimEnd()}\n\n\ntyped by hand, and no last line break`)
+  const r = w.notes("transcribe")
+  assert.match(r.out, /1 transcribed · stopped on 1$/m)
+  assert.match(fs.readFileSync(crash, "utf8"), /transcription: failed/)
+  assert.match(fs.readFileSync(crash, "utf8"), /typed by hand, and no last line break/)
+})
+
+test("a transcript that would be made again for its call, edited meanwhile, is not counted as made", () => {
+  const w = workspace()
+  w.drop(`${stamp("09:02")} Memo.m4a`)
+  w.notes("sync")
+  const [id] = w.ids()
+  w.call([event("weekly", "09:00", "10:00", 3)])
+  w.notes("match")
+  const edited = w.read(id).replace("hello from the memo", "hello from the memorial")
+  fs.writeFileSync(`${w.root}/edited.md`, edited)
+  fs.writeFileSync(`${w.root}/during.sh`, `cp "${w.root}/edited.md" "${w.root}/data/notes/${id}.note.md"\n`)
+  const r = w.notes("transcribe")
+  assert.match(r.out, /notes transcribe: 0 transcribed · not run: it changed while it was transcribed 1$/m)
+  assert.equal(w.read(id), edited)
 })
 
 test("setup names the two folders Notes cannot do without, and ffprobe, until they are there", () => {

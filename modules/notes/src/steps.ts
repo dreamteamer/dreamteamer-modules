@@ -243,15 +243,19 @@ export const STOPS = 3
 
 /** What a new transcript is made from or replaces on a Note. */
 const TRANSCRIPT = ["audio", "content", "speakers", "transcription", "transcription_info"]
+/** A Note's fields as they are now, or null when it is gone. */
+function readNote(r: Run, id: string): Fields | null {
+  try {
+    return r.store.read("notes", id).fields as Fields
+  } catch {
+    return null
+  }
+}
 /** The Note as it is now, or why what the transcriber said of `before` is not written on it: a person may have removed
  *  it meanwhile, corrected its text, named a voice or left a remark on its transcript. */
 function unchanged(r: Run, id: string, before: Fields): Fields | string {
-  let now: Fields
-  try {
-    now = r.store.read("notes", id).fields as Fields
-  } catch {
-    return "it was removed while it was transcribed"
-  }
+  const now = readNote(r, id)
+  if (!now) return "it was removed while it was transcribed"
   const same = TRANSCRIPT.every(k => JSON.stringify(now[k] ?? null) === JSON.stringify(before[k] ?? null))
   return same ? now : "it changed while it was transcribed"
 }
@@ -311,16 +315,20 @@ export function transcribeStep(r: Run, { only, redo = false, speakers, language 
       const changes = { ...failedChanges(now, localDay(new Date())), ...(t.again ? { sync } : {}) }
       if (Object.keys(changes).length) write(r, t.id, changes)
     } else {
-      stopped.push(t)
       if (!only) write(r, t.id, { sync: { ...sync, stops: t.stops + 1 } })
+      // as that write left it: it may set the text's spacing straight, which is nobody's edit
+      stopped.push({ ...t, fields: readNote(r, t.id) ?? now })
     }
   }
+  let stops = stopped.length
   if (stopped.length && done + none > 0) {
     // it read other audio in this run, so it is this audio it cannot read
     for (const t of stopped) {
       const now = unchanged(r, t.id, t.fields)
-      if (typeof now === "string") skipped.push(now)
-      else {
+      if (typeof now === "string") {
+        skipped.push(now)
+        stops--
+      } else {
         const changes = failedChanges(now, localDay(new Date()), "the transcriber stopped on it")
         if (changes) write(r, t.id, changes)
       }
@@ -331,7 +339,7 @@ export function transcribeStep(r: Run, { only, redo = false, speakers, language 
   }
   r.say(
     `notes transcribe: ${done} transcribed${again ? ` (${again} again, for their call's size)` : ""}` +
-      `${none ? ` · no words in ${none}` : ""}${stopped.length ? ` · stopped on ${stopped.length}` : ""}${rest()}`
+      `${none ? ` · no words in ${none}` : ""}${stops ? ` · stopped on ${stops}` : ""}${rest()}`
   )
 }
 
